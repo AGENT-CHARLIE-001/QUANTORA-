@@ -1,0 +1,83 @@
+# QUANTORA · Implementation register
+
+**Planning complete · Implementation unassigned**  
+All 33 rows start in the backlog. No task is active, verified or merged. The coordinator records changes in the dispatch log below. Read [COMMON.md](COMMON.md), [development plan](docs/DEVELOPMENT_PLAN.md), [review protocol](docs/REVIEW_PROTOCOL.md) and the relevant [feature cases](docs/QUANTORA-Feature-Specifications.md) before claiming work.
+
+## Dispatch log
+
+No dispatches yet. The first four independent tasks are P1-01 through P1-04. Assign a coordinator first. Only that coordinator edits this log and COMMON.md. Before starting each task, append a completed assignment record from section 2 of the review protocol with the actual owner, fresh reviewer, full accepted base SHA, contract revision, branch, paths, reservations, dependencies, acceptance IDs and integration order. Record state, candidate SHA, evidence link, findings and resulting main SHA as they become available.
+
+- **C** = Codex, **L** = Claude Code, **I** = integration coordinator, **M** = single named migration owner, **E** = evaluation author. These are proposed leads. Name a distinct worker for each concurrent row. Where capacity is limited, queue work in dependency order.
+- **After** lists prerequisite IDs. Require accepted inputs at the assigned base. Same-day dependencies run sequentially. Row order breaks ties for integration. Day targets are relative to kickoff.
+- **Paths** are repository-relative proposals. A trailing slash reserves the entire subtree. All unlisted files are read-only. Reuse requires explicit release by the previous writer, even when a dependency is already integrated. Include shared paths in the assignment's reservations. The proposed frontend lock assumes npm. Confirm the package manager in P1-01 and amend the reservation before using a different lock.
+- **Checks** refer to feature cases, Q-001, security scenarios from the [evaluation strategy](docs/EVALUATION_STRATEGY.md) or milestone gates G1–G6 in the plan. Each feature ID covers all its applicable variants. Include tests with every implementation. Apply [security](docs/SECURITY.md), [workflow](docs/AGENT_WORKFLOWS.md), [context](docs/CONTEXT_ENGINEERING.md) and [permission](docs/TOOL_PERMISSIONS.md) checks across affected tasks.
+
+## P1 · Foundation and contract freeze
+
+| ID | Day | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|
+| P1-01 | 1 | I | — | `backend/pyproject.toml`<br>`backend/uv.lock`<br>`frontend/package.json`<br>`frontend/package-lock.json`<br>`compose.yaml`<br>`backend/Dockerfile`<br>`frontend/Dockerfile`<br>`.env.example`<br>`.gitignore`<br>`.github/workflows/` | G1 | Pin toolchains, isolated PostgreSQL and Redis, offline CI and build commands. Expose missing suites as pending. |
+| P1-02 | 1 | C | — | `backend/app/contracts/`<br>`contracts/examples/`<br>`backend/tests/contracts/` | Q-001 | Define Pydantic envelopes for all 13 routes and canonical success, missing-stop and denial examples. |
+| P1-03 | 1 | L | — | `frontend/index.html`<br>`frontend/vite.config.ts`<br>`frontend/tsconfig.json`<br>`frontend/src/main.tsx`<br>`frontend/src/shell/`<br>`frontend/tests/shell/` | F08 | Mount React shell with simulation banner, responsive navigation and accessible empty states. |
+| P1-04 | 1–2 | E | — | `evals/datasets/`<br>`evals/fixtures/`<br>`evals/rubric.md` | F10 | Derive independent expectations for 75 workflow, 10 routing and 15 critical cases. Version the clock, labels and review samples. |
+| P1-05 | 2 | M | P1-01 | `backend/alembic.ini`<br>`backend/alembic/`<br>`backend/app/db/`<br>`backend/tests/db/` | F06, F09 | Single migration head, clean upgrade, repeatable seed, owner keys and ledger constraints. |
+| P1-06 | 2 | C | P1-01, P1-02 | `contracts/openapi.json`<br>`backend/scripts/export_openapi.py` | G1 | Export versioned schema from contracts. Validate examples and check runtime schema parity again at integration. |
+| P1-07 | 2 | L | P1-03, P1-06 | `frontend/src/api/`<br>`frontend/tests/api/` | Q-001 | Generate typed client and consume canonical mock data. Fail on incompatible envelopes. |
+| P1-08 | 2 | C | P1-01 | `backend/scripts/probes/`<br>`backend/tests/probes/` | G1 | Prepare isolated model and market probes. Test denied activation offline. Record permitted smoke results separately. |
+
+## P2 · Seeded investigation and paper ledger
+
+| ID | Day | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|
+| P2-01 | 3 | C | P1-05, P1-06 | `backend/app/core/`<br>`backend/app/modules/access/`<br>`backend/tests/access/` | G2 | JWT, API keys, scopes, health, login, ownership, size, rate and time limits. Check safe error envelopes. |
+| P2-02 | 3 | C | P1-04, P1-06 | `backend/app/modules/market/`<br>`backend/app/integrations/market/`<br>`backend/tests/market/` | F04, F05 | Fixture source and isolated Upstox and NSE MCP read ports. Reject stale or future inputs and test bounded retries. |
+| P2-03 | 3 | C | P1-02, P1-04 | `backend/app/modules/analytics/`<br>`backend/app/modules/rules/`<br>`backend/tests/analytics/` | F01, F02, F03, F05 | Decimal reconstruction, comparisons, strategy checks and versioned risk rules. Test exact thresholds. |
+| P2-04 | 4 | L | P1-05, P2-03 | `backend/app/modules/paper/`<br>`backend/tests/paper/` | F06, S09 | Implement portfolio, trades, preview, confirm and advance. Race keys, test rollback, expiry and intraday close versus delivery carry. |
+| P2-05 | 4 | C | P2-01, P2-03 | `backend/app/modules/investigations/`<br>`backend/tests/investigations/` | Q-001, F09 | Seed a fixture-only investigation service with owned retrieval and evidence. Test missing stop and foreign 404. |
+| P2-06 | 3–4 | L | P1-07 | `frontend/src/dashboard/`<br>`frontend/src/paper/`<br>`frontend/tests/dashboard/`<br>`frontend/tests/paper/` | F06, F08 | Render ECharts with table and evidence drawer. Require explicit confirmation and show stale preview errors. |
+| P2-07 | 5 | I | P1-08, P2-02, P2-04, P2-05, P2-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G2 | Wire first slice and paper endpoints. Verify Q-001, cross-account denial and cash 100000 → 80000 → 100500. |
+
+## P3 · Bounded workflows and reports
+
+| ID | Day | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|
+| P3-01 | 6 | C | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Implement LangGraph router, typed tool registry, context policy, fixture and NVIDIA clients. Share 3 model rounds, 8 tool calls and 60 active seconds. |
+| P3-02 | 6 | C | P2-07 | `backend/app/modules/investigations/`<br>`backend/app/worker/`<br>`backend/tests/investigations/` | F07, F09 | Implement job leases, PostgreSQL checkpoints, scoped clarification, cancellation and atomic report completion. Test resume without budget reset. |
+| P3-03 | 7 | C | P3-01 | `backend/app/agents/autopsy/`<br>`backend/app/agents/guard/`<br>`backend/tests/autopsy/`<br>`backend/tests/guard/` | F01, F05 | Produce cited monetary findings and read-only proposal checks. No execution tool. |
+| P3-04 | 7 | L | P3-01 | `backend/app/agents/drift/`<br>`backend/app/agents/psychology/`<br>`backend/tests/drift/`<br>`backend/tests/psychology/` | F02, F03 | Check rule versions, sample sufficiency and behavioural hypotheses. Reject unsupported causal claims. |
+| P3-05 | 6–7 | L | P2-07 | `frontend/src/reports/`<br>`frontend/tests/reports/` | F08, F09 | Render report, evidence links and partial states. Recover saved report by ID. |
+| P3-06 | 6–7 | C | P2-07 | `backend/app/cli/`<br>`backend/tests/cli/` | Q-001, F05 | Implement investigate, report and preview over authenticated REST. Check safe errors and no order submission. |
+| P3-07 | 8 | I | P3-02, P3-03, P3-04, P3-05, P3-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G3 | Bind worker and four workflows. Remove seeded shortcut. Check REST, CLI and chart against independent labels. |
+
+## P4 · Claim verification and chat
+
+| ID | Day | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|
+| P4-01 | 9 | C | P3-07 | `backend/app/agents/claims/`<br>`backend/tests/claims/` | F04 | Verify market claims against eligible snapshots only. Exercise ambiguity, unavailable evidence and provider failure. |
+| P4-02 | 9 | C | P3-07 | `backend/app/routes/`<br>`backend/tests/events/` | F07 | Implement authenticated SSE, replay and disconnect recovery. Test clarify and cancel races. |
+| P4-03 | 9 | L | P3-07 | `frontend/src/chat/`<br>`frontend/src/api/`<br>`frontend/tests/chat/`<br>`frontend/tests/api/` | F07, F08 | Authenticated fetch stream, follow-ups, cancellation and visible partial outcomes. Prevent duplicate events. |
+| P4-04 | 10 | I | P4-01, P4-02, P4-03 | `backend/app/main.py`<br>`frontend/src/shell/`<br>`backend/tests/integration/`<br>`contracts/openapi.json` | G4 | Register all five subgraphs and connect chat. Verify all 13 routes, generated types, multi-intent, restart and time cutoffs. |
+
+## P5 · Reliability and evaluation
+
+| ID | Day | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|
+| P5-01 | 11 | C | P4-04 | `backend/app/integrations/telemetry/`<br>`backend/app/main.py`<br>`backend/tests/reliability/` | F11 | Correlate Structlog events and optional masked Langfuse traces. Exercise timeouts, canary redaction and exporter outage. |
+| P5-02 | 11 | L | P4-04 | `frontend/tests/e2e/`<br>`frontend/src/dashboard/`<br>`frontend/src/chat/` | F06, F07, F08 | Test keyboard and table access, denied states, paper retries and investigation recovery. |
+| P5-03 | 11 | E | P3-07 | `evals/runner/`<br>`evals/tests/`<br>`backend/tests/permissions/`<br>`evals/run.py`<br>`evals/__init__.py` | F10 | Validate dataset, score separate modes, run independent 55-pair matrix and prove a critical regression exits nonzero. |
+| P5-04 | 12 | I | P5-01, P5-02, P5-03 | `evals/results.json`<br>`evals/report.md`<br>`evals/connected/`<br>`.github/workflows/` | G5 | Run fixed suite and CI on integrated code. Record reviewer rubric scores, failures, timings and separate connected status. |
+| P5-05 | 12 | E | P5-04 | `evals/baseline.json` | F10 | Only publish a separate baseline after fresh reproduction and approval. Block invalid or failing candidates. |
+
+## P6 · Reproduction and release review
+
+| ID | Day | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|
+| P6-01 | 13 | L | P5-05 | `README.md`<br>`docs/demo/` | G6 | Document clean setup, API and CLI examples, permissions, evals, demo and limitations. Verify from a fresh checkout. |
+| P6-02 | 14 | I | P6-01 | `evals/results.json`<br>`evals/report.md` | G6 | Rerun on frozen code after corrections. Record source SHA in artifacts. Obtain independent verdict on final tree and send release evidence to Charlie. |
+
+## Handoff and exceptions
+
+1. Create an isolated worktree on `feature/<phase>-<task>-<owner>`. Check the base and existing edits. A parent may split a task only after the coordinator assigns disjoint child paths and reviewers. Return evidence in the task channel. Never let two workers edit this register.
+2. Move through ready, active, review, verified, integrated and done using the protocol. Mark unresolved dependencies blocked. For changes_requested, preserve finding IDs and resubmit a new SHA. Codex and Claude Code normally cross-review. Assign a fresh non-author for combined verification.
+3. For a defect, add a numbered child task under the affected row with exact paths, failing case and retest requirements. Keep the next dependent gate blocked. For example, a duplicate paper fill returns to P2-04, requires the S09 race test and invalidates downstream financial evidence until rerun.
+4. Keep code and reports distinguishable. Generate results against the frozen source SHA, commit artifacts separately and compare the final tree to that source. Rerun if any executable input, dataset, policy or configuration changed. Store the final review outside the reviewed tree. Charlie decides release.
