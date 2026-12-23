@@ -1,0 +1,293 @@
+# QUANTORA · REST, CLI and event contracts
+
+**ARGUS v1 · FastAPI and React integration baseline · 23 December 2026**  
+Design specification for the 14-day build. Examples use fictional accounts and instruments. No running service is implied.
+
+[Database schema](DATABASE_SCHEMA.md) · [LLD](LLD.md) · [HLD](HLD.md) · [Feature specifications](QUANTORA-Feature-Specifications.md)
+
+## 1. Conventions
+
+All paths are relative to `/api/v1`. Use JSON UTF-8 except the SSE response. Pydantic v2 models define request and response schemas. Publish the generated OpenAPI document when implemented and check examples against it in CI. Treat field removal, incompatible type changes and new required inputs as breaking changes.
+
+- Authenticate with one header, either `Authorization: Bearer <jwt>` or `X-API-Key: <key>`. Reject both together. No secrets in URLs, event payloads or logs. Leave health and local login unauthenticated. Provision scoped keys outside the public API during local setup.
+- Derive account and scopes from the verified principal. Reject unknown command fields, including owner, role, provider URL, price override on execution and arbitrary tool names. A reviewer gets only the review identity and explicitly authorised diagnostics.
+- IDs are opaque strings. Dates use YYYY-MM-DD. Instants include a timezone offset. Use UTC for transport or an explicit exchange offset. Session dates use Asia/Kolkata. Money is a decimal string in INR with at most six fractional digits. Display at two decimals. Whole quantities are positive JSON integers. A missing mark is null, never zero.
+- Limit JSON bodies to 64 KiB including streamed input. Limit each question to 4,000 characters. Enforce 10 new investigations per principal per minute. Proposed defaults for local development are two simultaneous SSE connections per principal and five login attempts per source per minute. Return Retry-After in seconds on throttling.
+- Return X-Request-ID on every response. A trace_id correlates an investigation or failed command with local logs. Never include private reasoning. Use Cache-Control: no-store for account data, credentials and streams.
+- The server controls mode. `offline_replay` uses seeded inputs and labelled recorded steps. `connected_evaluation` uses approved model calls on eligible synthetic data. Degradation preserves mode and adds limitations. No local model or real trading route exists.
+
+## 2. Endpoint inventory
+
+Scope names are exact. New local login and simulation-clock routes complete the existing LLD for the demo. The proposed replay permission is separate from paper confirmation.
+
+| Method | Path | Scope | Success |
+|---|---|---|---|
+| GET | /health | Public | 200 ready, 503 unavailable |
+| POST | /auth/token | Local login | 200 access token |
+| GET | /portfolio | portfolio:read | 200 account snapshot |
+| GET | /trades | portfolio:read | 200 page of trades and fills |
+| POST | /rules | rules:write | 201 immutable rule version |
+| POST | /paper/previews | paper:preview | 200 check result |
+| POST | /paper/orders | paper:confirm | 201 receipt, including identical retry |
+| POST | /paper/advance | paper:advance | 200 clock and session outcomes |
+| POST | /investigations | investigations:run | 202 accepted |
+| GET | /investigations/{id} | investigations:read | 200 current state or report |
+| GET | /investigations/{id}/events | investigations:read | 200 text/event-stream |
+| POST | /investigations/{id}/clarify | investigations:run | 202 resumed |
+| POST | /investigations/{id}/cancel | investigations:run | 200 current state |
+
+A workflow must also have permission for every underlying read. F01, F02, F03 and F05 require portfolio:read. F04 never receives account tools. Chat cannot use paper:confirm, paper:advance or rules:write. Review diagnostics remain local artifacts or a separately authorised trace view.
+
+## 3. Access and portfolio
+
+**GET /health** — Return `{"status":"ready"}` only if mandatory persistence and quota enforcement are ready. Return 503 with a generic unavailable code otherwise. Optional cloud adapters never block offline startup.
+
+**POST /auth/token** — Input `{"login":"demo-learner","password":"<local-password>"}`. Verify the server-generated local credential. Return `{"access_token":"<jwt>","token_type":"Bearer","expires_in":900}`. Proposed 15-minute lifetime. Verify signature, approved algorithm, issuer, audience, expiry and subject. Login again after expiry. Return the same 401 for unknown user or bad password. No sign-up or refresh endpoint in v1.
+
+**GET /portfolio** — Optional as_of defaults to current replay_at. Reject a future replay instant with 422. Reconstruct historical balances from the ledger. Include current account revision for commands. For incomplete marks return null totals and identify missing instruments. All amounts below are before fees.
+
+```json
+{
+  "account_id": "acct_demo",
+  "account_revision": 7,
+  "dataset_id": "fixture-v1",
+  "as_of": "2026-12-15T10:00:00+05:30",
+  "replay_at": "2026-12-15T10:00:00+05:30",
+  "simulated": true,
+  "cash": "100000.00",
+  "realised_gross_pnl": "0.00",
+  "unrealised_gross_pnl": "0.00",
+  "equity": "100000.00",
+  "positions": [],
+  "missing_marks": []
+}
+```
+
+Each position carries trade_id, instrument_id, symbol, segment, state, open_qty, average_entry, mark, mark_at, source and unrealised_gross_pnl. Omit no nullable fields. A closed position belongs in trade history.
+
+**GET /trades** — Optional symbol, segment (intraday or delivery), from_date and to_date inclusive by entry session, cursor and limit (default 25, range 1–100). Sort opened_at DESC, trade_id DESC. Bind the opaque cursor to principal, filters and snapshot revision. Return 409 CURSOR_STALE if the underlying account changed. Start a fresh page on that error. Empty results are 200 with items [] and next_cursor null.
+
+```json
+{
+  "items": [{
+    "trade_id": "Q-001",
+    "instrument_id": "sim_abc",
+    "symbol": "ABC",
+    "segment": "intraday",
+    "state": "closed",
+    "opened_at": "2026-12-15T10:15:00+05:30",
+    "closed_at": "2026-12-15T11:42:00+05:30",
+    "gross_pnl": "-4500.00",
+    "fills": [
+      {"fill_id":"f1","order_id":"o1","side":"buy","quantity":100,"price":"1500.00","executed_at":"2026-12-15T10:15:00+05:30"},
+      {"fill_id":"f2","order_id":"o2","side":"sell","quantity":100,"price":"1455.00","executed_at":"2026-12-15T11:42:00+05:30"}
+    ]
+  }],
+  "next_cursor": null
+}
+```
+
+**POST /rules** — A user explicitly confirms a complete typed rule set. Natural-language proposals stay drafts until this call. Require the expected active version, reject stale versions with 409 and retroactive effective times with 422. Increment account revision. Earlier plans retain their original version.
+
+```json
+{
+  "expected_version": 1,
+  "effective_at": "2026-12-16T09:15:00+05:30",
+  "config": {
+    "max_risk": "1000.00",
+    "max_projected_daily_loss": "3000.00",
+    "max_entries": 5,
+    "max_exposure_pct": "25.00",
+    "earliest_entry_ist": "09:30",
+    "require_above_sma20": false
+  }
+}
+```
+
+Require positive limits, exposure ≤ 100 and valid HH:mm. Return rule_id, version, effective_at and config. No arbitrary expressions or executable code.
+
+## 4. Paper commands
+
+The following example starts with a separate fresh simulation account and fictional ABC quoted at ₹200. Q-001 is a seeded historical example. Use a wall-clock expiry independent of the replay instant.
+
+**POST /paper/previews** — Supply instrument_id, segment, side and quantity. A buy requires a positive stop below the current simulated price. A sell requires the matching trade_id and full remaining quantity, with no stop. Invalid field types return 422. Domain violations return 200 with all confirmed failures. A missing required snapshot yields incomplete unless another rule is already violated. Both outcomes have null preview_id and expires_at.
+
+```json
+{"instrument_id":"sim_abc","segment":"intraday","side":"buy","quantity":100,"stop":"190.00"}
+```
+
+```json
+{
+  "status":"compliant",
+  "preview_id":"pv_007",
+  "expires_at":"2026-12-23T08:01:00Z",
+  "replay_at":"2026-12-15T10:00:00+05:30",
+  "quote":{"id":"q7","price":"200.00","source":"fixture-v1","at":"2026-12-15T10:00:00+05:30"},
+  "rule_version":1,
+  "checks":[
+    {"rule":"stop_below_entry","actual":"190.00","threshold":"200.00","state":"pass"},
+    {"rule":"planned_risk","actual":"1000.00","threshold":"1000.00","state":"pass"},
+    {"rule":"projected_daily_loss","actual":"1000.00","threshold":"3000.00","state":"pass"},
+    {"rule":"daily_entries","actual":1,"threshold":5,"state":"pass"},
+    {"rule":"exposure_pct","actual":"20.00","threshold":"25.00","state":"pass"},
+    {"rule":"cash_required","actual":"20000.00","threshold":"100000.00","state":"pass"}
+  ],
+  "evidence":["q7","rule-v1","acct_demo-rev7"]
+}
+```
+
+Checks use pass, violation or unknown. A conforming exit checks ownership, quantity, session and fill price separately. Entry limits must not trap an existing position. Previews may store a short-lived snapshot but never mutate balances.
+
+**POST /paper/orders** — Require `Idempotency-Key` and `{"preview_id":"pv_007","confirmed":true}`. Return the durable receipt below. Only explicitly confirmed executable previews qualify.
+
+```json
+{
+  "order_id":"ord_008",
+  "trade_id":"trd_008",
+  "fill_id":"fill_008",
+  "status":"filled",
+  "simulated":true,
+  "quantity":100,
+  "price":"200.00",
+  "cash_after":"80000.00",
+  "account_revision":8
+}
+```
+
+**POST /paper/advance** — Proposed simulator-only command. Require Idempotency-Key and `{"expected_revision":8,"to":"2026-12-15T15:30:00+05:30"}`. Advance strictly forward within the seeded calendar. Process crossed sessions in order. Return replay_at, account_revision, auto_closed_trade_ids and unresolved_trade_ids. Do not generate a price for missing data. A repeated advance with the same key returns the stored outcome. No broker action is possible.
+
+**Idempotency** — Use an opaque 16–128 character key per user intent. Bind it to principal, operation and canonical request. Reuse it after an uncertain response. A matching committed receipt wins even after expiration. Changed payload with that key → 409 IDEMPOTENCY_CONFLICT. Different key on a consumed preview → 409 PREVIEW_CONSUMED. Changed quote, clock, rules, account or expiry → 409 PREVIEW_STALE. Obtain a fresh preview and explicit consent. Never silently retry writes.
+
+## 5. Investigations and follow-ups
+
+**POST /investigations** — Require a nonempty question or a deduplicated workflows list from F01–F05. Explicit IDs bypass model classification. Optional trade_ids (≤100), instrument_id, as_of, thread_id and typed inputs. Default as_of to the replay clock. Validate workflow inputs using a discriminated schema. A free-text ambiguity can result in needs_clarification. A structurally invalid explicit command returns 422.
+
+| ID | Required context after resolution | Result |
+|---|---|---|
+| F01 | One closed trade, optional benchmark and hypothetical toggle | Fill timeline, gross P&L, planned risk, hypothetical section and limitations |
+| F02 | Selection of up to 100 trades and timeframe, optional rule reference | Rule status, version, thresholds, compliance and coverage |
+| F03 | Date range defaulting to 30 replay calendar days, optional segment | Group counts, exclusions, medians and sample status |
+| F04 | Claim text in question or inputs, optional symbol, ≤5 atomic claims | Original and interpreted claims, observed values, verdict and source time |
+| F05 | Instrument, entry, quantity, segment and stop | Read-only risk checks. No executable ID |
+
+For multiple explicit workflows, key inputs by workflow ID. Shared trade_ids and as_of apply to all relevant workflows. Ask for clarification on conflicting references. Never fetch an unrelated trade through thread history.
+
+```json
+{
+  "question":"Why did I lose more than planned? Did I break my rules?",
+  "workflows":["F01","F02"],
+  "trade_ids":["Q-001"],
+  "as_of":"2026-12-15T12:00:00+05:30"
+}
+```
+
+```json
+{
+  "investigation_id":"inv_001",
+  "thread_id":"th_001",
+  "trace_id":"tr_001",
+  "status":"queued",
+  "revision":1,
+  "stream_url":"/api/v1/investigations/inv_001/events"
+}
+```
+
+**GET /investigations/{id}** — Always return investigation_id, thread_id, trace_id, revision, status, mode, as_of and workflows. Queued or running responses can include current_stage. A paused response adds clarification with field and question. Failed responses carry a safe error. A terminal report includes findings, sources and limitations. Partial reports preserve verified findings and missing sections. The client renders hypothetical scenarios separately.
+
+```json
+{
+  "investigation_id":"inv_001",
+  "thread_id":"th_001",
+  "trace_id":"tr_001",
+  "revision":3,
+  "status":"completed",
+  "mode":"offline_replay",
+  "as_of":"2026-12-15T12:00:00+05:30",
+  "workflows":["F01","F02"],
+  "findings":[
+    {"kind":"gross_pnl","inr":"-4500.00","evidence":["E1","E2"]},
+    {"kind":"planned_risk","inr":"2000.00","evidence":["E1","E3"]},
+    {"kind":"limit_excess","inr":"1000.00","evidence":["E1","E3"]},
+    {"kind":"loss_beyond_plan","inr":"2500.00","evidence":["E1","E2","E3"]}
+  ],
+  "sources":[
+    {"id":"E1","ref":"fixture-v1/Q-001/buy","at":"2026-12-15T10:15:00+05:30"},
+    {"id":"E2","ref":"fixture-v1/Q-001/sell","at":"2026-12-15T11:42:00+05:30"},
+    {"id":"E3","ref":"fixture-v1/Q-001/plan-v1","at":"2026-12-15T10:10:00+05:30"}
+  ],
+  "limitations":["Gross amounts exclude charges. Exit price does not establish intent."]
+}
+```
+
+For Q-001, E3 supplies the ₹1,480 stop and ₹1,000 ceiling. Include accessible evidence details in the actual source objects where permitted. Never expose filesystem paths or raw provider URLs as executable links. Each citation resolves inside its own report.
+
+**POST /investigations/{id}/clarify** — Accept only the requested field, for example `{"expected_revision":4,"field":"trade_id","value":"Q-001"}`. Verify ownership and field schema, resume the same job and return the 202 envelope with a newer revision. Reject obsolete replies with 409. Maximum two clarification cycles. A follow-up after completion creates a new job via POST /investigations with the authorised thread_id.
+
+**POST /investigations/{id}/cancel** — Empty body. Return the investigation ID, revision and resulting status. Repeating a cancel on any terminal state preserves that state. The worker stops pending calls and ignores late results. No paper transaction is reversed.
+
+## 6. Progress events
+
+**GET /investigations/{id}/events** — Send Accept: text/event-stream via authenticated fetch. Return UTF-8 text/event-stream, disable buffering and omit secrets from URLs. IDs increase per investigation independently of state revision. Event data is JSON. Blank lines separate events.
+
+```text
+id: 1
+event: queued
+data: {"investigation_id":"inv_001"}
+
+id: 2
+event: workflow_started
+data: {"workflow":"F01"}
+
+id: 3
+event: tool_completed
+data: {"tool":"reconstruct","outcome":"ok","elapsed_ms":24}
+
+id: 4
+event: finding
+data: {"kind":"gross_pnl","evidence":["E1","E2"]}
+
+id: 5
+event: workflow_started
+data: {"workflow":"F02"}
+
+id: 6
+event: terminal
+data: {"status":"completed","investigation_id":"inv_001"}
+
+```
+
+For a pause, emit needs_clarification with field, question and revision, then close. Terminal statuses are completed, partial, failed and cancelled. Close after one terminal event. Send comment heartbeats during inactivity. Resume with Last-Event-ID and replay only later events. Deduplicate by investigation and sequence. If history is unavailable return 409 EVENT_WINDOW_EXPIRED before streaming. Fetch current report instead. A disconnected client does not cancel the investigation.
+
+## 7. Errors, CLI and test gates
+
+```json
+{"code":"PREVIEW_STALE","message":"The replay price changed. Review a new preview before confirming.","retryable":false,"trace_id":"tr_001"}
+```
+
+| HTTP | Handling |
+|---|---|
+| 401 / 403 | Invalid credential or insufficient scope. Reauthenticate or request appropriate access |
+| 404 | Missing or foreign object. Do not expose owner information |
+| 409 | State conflict. Refresh relevant data or reconcile the original key |
+| 413 / 422 | Too large or invalid. Return safe field paths, never echoed secrets |
+| 429 | Respect Retry-After. Bound total waiting by the investigation deadline |
+| 500 / 503 | Unexpected failure or required dependency unavailable. Show trace ID. Reconcile uncertain writes before retry |
+
+A contradiction or insufficient evidence is a valid finding. After 202, provider failures belong in job status and events. One investigation has at most 60 active seconds per execution window, three model rounds and eight logical tools across branches. Keep remaining call budgets on clarification. Retry only transient reads, at most twice.
+
+### Example calls for the planned client
+
+```bash
+BASE=http://localhost:8000/api/v1
+curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"workflows":["F01","F02"],"trade_ids":["Q-001"],"as_of":"2026-12-15T12:00:00+05:30"}' \
+  "$BASE/investigations"
+# Set ID to the returned investigation_id.
+curl -N -H "Authorization: Bearer $TOKEN" "$BASE/investigations/$ID/events"
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/investigations/$ID"
+quantora investigate --trade Q-001 --workflow F01,F02 --as-of 2026-12-15T12:00:00+05:30 --json
+```
+
+The CLI reads credentials from the environment. Proposed exit codes are 0 completed, 2 invalid request, 3 authentication or scope error, 4 incomplete or paused, 5 failed or cancelled. Emit machine-readable results to stdout and progress to stderr.
+
+**Integration checks** — Test both credentials, ownership on every read and stream, strict envelope validation, SSE replay, stale confirmation, concurrent keys, missing quotes, 429, timeouts and unavailable model. Match Q-001 across REST, CLI, UI and the offline runner. Verify the dashboard displays incomplete results without interpreting null as zero. A second engineer should compare generated OpenAPI to this contract before independent frontend and backend changes merge.
