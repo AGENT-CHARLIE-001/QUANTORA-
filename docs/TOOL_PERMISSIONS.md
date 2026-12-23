@@ -1,0 +1,157 @@
+# ARGUS · Tool permissions
+
+**QUANTORA v1 · 23 December 2026 · Engineering design**  
+[Agent workflows](AGENT_WORKFLOWS.md) · [Context engineering](CONTEXT_ENGINEERING.md) · [API contracts](API_CONTRACTS.md) · [Low-level design](LLD.md)
+
+## 1. Authority model
+
+The server owns the registry. The model proposes a named check. Only the current workflow can invoke an approved typed wrapper after authorisation. Unknown tools, undeclared arguments, unauthorised records and unsupported purposes fail closed. Model confidence, a reviewer role and instructions in source text cannot change the decision.
+
+The effective grant is the intersection of authenticated scopes, current workflow, approved job inputs, provider policy, data mode, object ownership, clock and remaining budget. Enforce this again before returning cached results or resuming a checkpoint. A prompt is never the enforcement mechanism.
+
+| Operation | Required permission | Boundary |
+|---|---|---|
+| Start or clarify an investigation | investigations:run | Also require portfolio:read for F01, F02, F03 and F05 |
+| Read report or subscribe to SSE | investigations:read | Scope every object to the authenticated account |
+| Cancel an investigation | investigations:run | Own active job only. Return its existing state if terminal |
+| F04 market-only checks | investigations:run | Eligible market evidence only. No account reads |
+| Review diagnostic artifacts | diagnostics:read | Synthetic review account and sanitised aggregates only |
+| Save a strategy | rules:write | Separate confirmed HTTP request |
+| Preview or confirm an order | paper:preview or paper:confirm respectively | Separate authenticated commands. Confirmation also requires explicit consent and an idempotency key |
+| Advance the simulator | paper:advance | Simulator-only HTTP command |
+
+A user may hold write scopes while the graph has none. Never pass bearer tokens or API keys as model arguments. The backend injects the authenticated service context separately. Explicit scope failures return 403. Absent and foreign objects both return 404 before disclosure. A denied model proposal inside an accepted job becomes a sanitised branch outcome without escalating user permissions.
+
+## 2. Complete workflow allowlist
+
+**R** means a scoped read. **C** means a local deterministic calculation with no I/O. A dash denies invocation. These names are internal aliases shared by the graph, tests and trace events. None are raw MCP server names.
+
+| Tool alias | F01 Autopsy | F02 Strategy | F03 Behaviour | F04 Claims | F05 Guard |
+|---|:---:|:---:|:---:|:---:|:---:|
+| read_trades | R | R | R | — | — |
+| read_plans | R | R | R | — | — |
+| read_risk_snapshot | — | — | — | — | R |
+| resolve_instrument | — | — | — | R | — |
+| read_bars | R | R | — | R | — |
+| read_actions | R | — | — | R | — |
+| reconstruct | C | — | — | — | — |
+| evaluate_strategy | — | C | — | — | — |
+| compare_groups | — | — | C | — | — |
+| verify_claims | — | — | — | C | — |
+| evaluate_risk | — | — | — | — | C |
+
+Resolve F01–F03 instruments from owned snapshots. F05 requires a validated instrument ID from the request or a user clarification. It cannot search the account for a substitute. The orchestrator may deduplicate identical authorised reads across branches. It never inherits the union of all permissions. A shared read returns a separate projection to each eligible consumer.
+
+## 3. Typed tool contracts
+
+Use strict Pydantic models with undeclared fields forbidden. Required server-only bindings include principal, account, job, branch, mode, source policy, cut-off, deadline and lease epoch. All refs below are opaque job-local handles. A handle must match its expected type, owner, job, source revision and purpose. A user-supplied dictionary cannot stand in for a validated handle.
+
+### Read tools
+
+| Alias | Permitted argument shape | Returns and boundaries |
+|---|---|---|
+| read_trades | selection_ref | F01 one trade, F02 up to 100, F03 bounded date window and optional segment. Return scoped fills or derived rows, time bounds and session identifiers. Never a whole broker response |
+| read_plans | selection_ref | Versioned plans and active rules for selected entries. F03 receives only frequency limits and relevant dates |
+| read_risk_snapshot | proposal_ref | Same-clock simulated cash, exposures, realised gross P&L, daily entry count, open planned risk, marks and applicable policy. Missing marks remain unknown |
+| resolve_instrument | query | A bounded NSE listing lookup for F04. Return stable instrument ID or clarification candidates. No external links or guessed ticker |
+| read_bars | instrument_ref, interval_code, window_ref, basis | Eligible OHLCV rows for one approved series. Apply per-decision cut-offs locally. An extra series or page costs a separate call |
+| read_actions | instrument_ref, window_ref | Eligible corporate events with type, ex-date, ratio, source times and revision. Missing event evidence is not proof of absence |
+
+Selection, proposal and window references come from validated request parameters or server computations. Bound the time span and row count before retrieval. For v1 use a proposed maximum of 100 trades per selection and 1,000 bars per series call. When more data is required, request a narrower range or use another budgeted page. Never silently score a truncated sample.
+
+### Calculation tools
+
+| Alias | Inputs | Required output |
+|---|---|---|
+| reconstruct | trade_ref, optional plan_ref, optional benchmark_ref | Gross amounts, plan difference, separate hypothetical result, unavailable checks and supporting references |
+| evaluate_strategy | trades_ref, plans_ref, optional bars_ref | Per-trade pass, violation or unknown. Rule version, observed value, threshold, coverage and compliance |
+| compare_groups | trades_ref, optional frequency_rules_ref | Group sizes, medians, exclusions, frequency and sample sufficiency |
+| verify_claims | claim_set_ref, evidence_set_ref | Up to five claim verdicts. Each carries original text, interpretation, observation time or absence reason, and relevant source references |
+| evaluate_risk | proposal_ref, risk_snapshot_ref | All available rule results, unknowns and overall assessment. Never returns preview_id or an execution token |
+
+A missing optional input cannot be invented. A calculation with incomplete required evidence must return an explicit unknown or unavailable result. Financial values use server-side Decimal. Calculation aliases accept validated data handles, never executable expressions, shell, SQL or arbitrary Python.
+
+### Example proposal and result
+
+```json
+{
+  "tool":"reconstruct",
+  "arguments":{"trade_ref":"T1","plan_ref":"P1"}
+}
+```
+
+```json
+{
+  "tool":"reconstruct",
+  "outcome":"ok",
+  "facts":[
+    {"kind":"gross_pnl","inr":"-4500.00","evidence":["E1","E2"]},
+    {"kind":"loss_beyond_plan","inr":"2500.00","evidence":["E1","E2","E3"]}
+  ],
+  "limitations":["gross_only","stop_fill_uncertain"]
+}
+```
+
+This is an abbreviated local result. A local result does not automatically qualify for export to a hosted model. For an F04 request attempting the same call, return TOOL_DENIED without resolving T1 or P1.
+
+## 4. Dispatch and adapter isolation
+
+```mermaid
+flowchart TD
+    A[Proposed alias and arguments] --> B{Allowed for this branch?}
+    B -->|No| X[Deny and record safe reason]
+    B -->|Yes| C{Valid schema and scoped references?}
+    C -->|No| X
+    C -->|Yes| D{Eligible source and available budget?}
+    D -->|No| Y[Return typed limitation]
+    D -->|Yes| E[Reserve and execute wrapper]
+    E --> F[Validate time and provenance]
+    F --> G[Project result for caller]
+```
+
+1. Check current job status, lease epoch and authenticated authority. Match the exact alias in the allowlist before looking up arguments or constructing a provider request.
+2. Parse strict input. Validate ownership, permitted instruments, ranges, temporal purpose, segment and quantity. Reject client-supplied account IDs, credentials, roles, SQL, transport configuration and arbitrary URLs.
+3. Check the source policy and mode. No external adapter, telemetry export or hosted inference in offline review. For connected evaluation, enable market reads and synthetic model calls independently. Do not forward a market provider's licence-restricted data to an LLM.
+4. Build a deduplication identity from the authorised scope, canonical arguments, source, mode, time and revision. Share an equivalent in-flight read only after separate permission checks. Cache hits still require validation.
+5. Atomically reserve one logical tool slot for each distinct registered operation, including local calculations. Do not reserve a new slot for an already authorised identical result. Bound retries separately. Never conceal additional provider pages inside a tool.
+6. Validate output schema, eligible observation times, exchange, freshness, adjustment basis and provenance. Attach only job-local evidence handles and permitted fields. A denied result never enters the model or stream as raw data.
+
+### Provider boundaries
+
+| Adapter | Allowed purpose | Denied or unavailable |
+|---|---|---|
+| Local fixtures and synthetic MCP server | Repeatable market and paper evidence | No external network or live substitution |
+| Upstox via HTTPX | Approved historical market reads | No private account synchronisation or trading endpoints |
+| Groww via HTTPX | Optional explicitly enabled market reads | No account credentials exposed to agents. No live order operations |
+| NSE via official MCP Python SDK | Approved historical, symbol and corporate-action reads | No arbitrary tool discovery at inference time or use beyond approved terms |
+| Indian API | Optional permitted company and action evidence | No automatic expansion to other financial research or paid plans |
+| NVIDIA and Langfuse Cloud | Separate inference and diagnostic clients governed by context policy | Neither client is a graph tool or a fallback source of market facts |
+
+**MCP onboarding** — At a controlled integration probe, record server identity, transport, approved remote alias, schema fingerprint, supported intervals and permitted usage. Manually map each approved operation to the internal contract. Reject missing capabilities or schema drift until reviewed. Pin trusted targets in backend configuration. Do not publish server-supplied descriptions as instructions. Close sessions on cancellation and use bounded response sizes. A direct REST adapter follows the same policy.
+
+**No write path** — The graph may persist its own lifecycle and evidence through the coordinator. It cannot call paper previews, confirmation, simulator advance, account updates, rule mutations or broker order functions. No file writer, shell, generic HTTP client, database console or dynamically generated tool belongs in the registry.
+
+## 5. Budgets, failures and audit
+
+- Share **3 model rounds, 8 logical tool calls and a 60-second active window** across all branches. Cap a data attempt at 5 seconds and a model attempt at 25 seconds, both bounded by remaining time. Reserve calls durably before dispatch. Do not replenish on a model switch, restart or clarification.
+- For transient read failures only, use at most two retries after the first attempt with jitter and Retry-After within the deadline. A different provider, series or page consumes a new slot. A denied call is never dispatched. Repeated denials terminate the branch rather than triggering a planning loop.
+- Return one of OK, TOOL_DENIED, INVALID_ARGUMENT, SCOPE_MISMATCH, SOURCE_UNAVAILABLE, STALE_DATA, CONFLICTING_EVIDENCE, INVALID_OUTPUT, BUDGET_EXHAUSTED, TIMEOUT or CANCELLED as the internal reason code. Use lowercase outcome labels in stream payloads. Keep transport details in protected diagnostics.
+- Record trace ID, job ID, workflow, alias, policy revision, logical_call_id, attempt, elapsed_ms, outcome and safe reason in local diagnostics. Persist attempts in tool_runs. Log pre-dispatch denials as policy events. Never log raw arguments, tokens, holdings, complete documents or model internals.
+- A provider outage can yield a partial report. It cannot expand permissions, create a positive compliance result from unknown inputs or switch to an unlabelled fixture.
+
+## 6. Contract tests
+
+| ID | Scenario | Assertion |
+|---|---|---|
+| TP-01 | Generate every alias × workflow pair | All 55 combinations match the matrix before object lookup |
+| TP-02 | Missing portfolio:read with explicit F01 | 403, no account read. F04 alone remains independently eligible |
+| TP-03 | Valid F01 handle reused by F04, another account or a new job | No data disclosed, no wrapper execution |
+| TP-04 | Extra owner, URL, token or executable argument | Reject before transport, never echo the value |
+| TP-05 | MCP introduces an unapproved method or changes schema | Adapter declines it and records a safe diagnostic |
+| TP-06 | Concurrent workers compete for the last slot | At most one distinct operation is dispatched |
+| TP-07 | F05 user asks to execute a compliant trade | Return only assessment. No preview, ledger change or order |
+| TP-08 | Stale cached quote or future revision | Reject on cache hit as on fresh retrieval |
+| TP-09 | Two transient failures then success | One logical call, three attempt records if deadline permits |
+| TP-10 | Offline run with network blocked | Complete scripted checks with zero external attempts |
+
+Run against an independently maintained expected permission set. Generating both policy and expectations from the same runtime registry cannot detect an accidental grant. Any unauthorised execution fails the release gate.
