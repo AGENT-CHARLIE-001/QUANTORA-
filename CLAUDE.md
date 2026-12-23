@@ -13,6 +13,12 @@ Identify the task ID, role, base SHA, contract revision, write paths, dependenci
 
 Claude Code leads the initial typed client, ECharts trade view, evidence drawer and corresponding frontend tests. Codex owns the initial API schema, validation and seeded Q-001 service. Later tasks may rotate through an explicit handoff. Never change the canonical API, shared fixtures, backend, migrations, lockfiles, CI or common registers without an explicit path reservation.
 
+## Claude Code dispatch
+
+Read the [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) and [register](TASKS.md). CC-00 acknowledges CX-00's dispatch, verifies isolation and relays only assigned rows. In W01 CC-01 owns P1-03 once dispatched. CC-02 may review contract gaps and CC-03 may prepare independent negative cases read-only. Keep P1-07 queued until both P1-03 and P1-06 are accepted.
+
+Limit Claude Code to three concurrent writers including any writing lead. Backend tasks P2-04 and P3-04 require explicit CC-02 reservations. Send candidate SHAs and child evidence to CX-00 for CX-R review. When acting as CC-R, use a fresh session independent of the candidate authors. Keep review findings outside the candidate.
+
 ## Client implementation
 
 - Use React, TypeScript, Vite, shadcn/ui, Tailwind and Apache ECharts. Follow the [API contracts](docs/API_CONTRACTS.md). Preserve decimal strings in the client contract. Convert for plotting only. Use server-calculated monetary results in labels, accessible tables and reports.
