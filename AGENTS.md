@@ -22,6 +22,12 @@ For a parallel phase, delegate independent subtasks to available Codex subagents
 
 The parent tracks reservations, reviews every returned diff and consolidates the task report. Do not assign another writer to a delegated path. Do not launch another lead agent or recursively delegate beyond the phase plan.
 
+## Codex dispatch
+
+Use the [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) and [register](TASKS.md) together. When designated CX-00, publish complete dispatch records before any child writes. W01 gives CX-01 the build files, CX-02 the API examples and CX-03 independent evaluation labels. Pass P1-03 to CC-00 through the agreed channel. Wait for acknowledgement. Do not launch a second implementation of that task.
+
+Cap Codex at three concurrent writers including a writing coordinator. Supply each worker its row, pinned inputs and handoff template. Verify returned paths, then request CC-R review of each candidate. In CX-R mode inspect Claude Code changes read-only. Use a separate fresh reviewer for the combined gate. Only CX-00 may update shared status while designated coordinator.
+
 ## Code Review Rules
 
 When assigned review, inspect the exact candidate as a non-author. Verify ownership, evidence, contracts, tests and failure paths independently. Return findings with file references and reproduction steps. Do not modify the candidate under review. Route fixes back to its author.
