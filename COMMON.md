@@ -39,6 +39,12 @@ A reviewer must be able to reproduce the calculations and see the evidence and u
 
 A task narrows work within these contracts. A mock, generated file, chat summary or earlier branch cannot silently change them. If two accepted sources disagree, identify the conflicting sections and affected paths, notify the coordinator and continue independent work. Keep the safer behaviour pending resolution. Charlie owns changes to product scope, external data use, cost and release.
 
+## Parallel execution
+
+The [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) maps the [task register](TASKS.md) to 16 waves. At kickoff CX-00 is the proposed integration coordinator. CC-00 directs Claude Code workers and sends their evidence to CX-00. Only the designated coordinator may change assignments, record decisions here or integrate authorised changes. Charlie retains scope and release authority.
+
+Exchange exact commit IDs through the task channel. Acknowledge the accepted revision before writing. Review each row in a fresh opposite-team session, then verify the combined candidate independently. A planned slot grants no write access. Queue excess work and keep every unreserved path read-only.
+
 ## One writer per change
 
 | Area | Default lead | Boundary |
