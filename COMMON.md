@@ -88,3 +88,12 @@ Accepted documentation base 7f9f72dd2265a2eec072663882aaa27ecdceccab. CX-00 alon
 - Security §5 and workflows §4 specify a fresh active window only on valid clarification. Preserve consumed call counters throughout. Confirm window semantics against the feature overall deadline before runtime work.
 - Review unspecified evidence detail and workflow result fields with consumers before freezing examples. Missing stop leaves gross intact. Keep historical Q-001 separate from fresh paper cash.
 - Python project lives in backend while evals lives at repository root. CI must resolve both paths. Runner, migrations, exported OpenAPI and typed client are later dependencies. No W01 claim of G1 or connected readiness.
+
+
+### Candidate handoff
+
+[W01 dispatch](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/78f3d1744fdf160492fc249b9225a098f35efa92) and [current review requests](TASKS.md#w01-review-requests--24-december-2026). P1-01, P1-02 and P1-04 are in review. P1-03 awaits CC-00 evidence. No accepted changes to D-001 through D-003. No combined gate has run.
+
+- P1-01-D1–D3 propose digest-pinned images with mounted source, separate PostgreSQL roles and npm with shadcn-compatible primitives. The app profile depends on future migrations and entry points. Use a fresh Compose project. The author smoke volume persists without reusable test passwords.
+- CX02-D1/D2 propose workflow-keyed typed inputs, optional source details, verdicts, clarification and exit-check shapes. These fill unspecified API v1 details. Consumer review is required before publishing generated types.
+- P1-04-D1/D2 separate synthetic records from labels and isolate S15 connected evidence. The rubric explains the two F04 verdict spelling mappings. These cases have not been scored.

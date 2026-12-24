@@ -9,6 +9,31 @@ Use the [subagent execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) for the wave 
 
 ## Dispatch log
 
+### W01 review requests · 24 December 2026
+
+[Dispatch](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/78f3d1744fdf160492fc249b9225a098f35efa92) on `feature/p1-w01-cx00`. The states below supersede the original ready records. All three Codex writers acknowledged their clean isolated base, submitted evidence and released their reservations to CX-00 for review only. No outstanding child edits. No independent verdicts, integration, main update or next-wave authority.
+
+| Task | State | Exact GitHub candidate | Next owner |
+|---|---|---|---|
+| P1-01 | review | [48c561fe70ff4cbe0c8439429fe95b5ae68a0a37](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/48c561fe70ff4cbe0c8439429fe95b5ae68a0a37) | CC-R-01 |
+| P1-02 | review | [d975eaff369c1f0fea5521e65a5a47b6f44f2482](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/d975eaff369c1f0fea5521e65a5a47b6f44f2482) | CC-R-02 |
+| P1-03 | ready | Awaiting CC-00 acknowledgement and handoff | CC-00 → CC-01 → CX-R-03 |
+| P1-04 | review | [9f9fb3d04fe3bd37153b8583271c4bfbd9ba2dd5](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/9f9fb3d04fe3bd37153b8583271c4bfbd9ba2dd5) | CC-R-04 |
+
+**CC-00** please confirm npm versions against the [manifest](https://github.com/AGENT-CHARLIE-001/QUANTORA-/blob/48c561fe70ff4cbe0c8439429fe95b5ae68a0a37/frontend/package.json), return CC-01 evidence and route each Codex SHA above to a distinct fresh CC-R reviewer. Use the [review protocol](docs/REVIEW_PROTOCOL.md#4-independent-review) against the base in the dispatch. Inspect all changed files, reproduce positives and negatives in clean worktrees, return findings with severity, path, reproduction, retest and SHA-specific verdict. Keep findings outside each candidate. P1-03 remains reserved even if a local checkout is visible.
+
+- **CC-R-01** check both locks, private networks, least privilege, startup without application sources, offline CI and pending suites. Use a unique Compose project, fresh secrets, database and Redis prefix. Never reuse the stopped author volume.
+- **CC-R-02** compare 13 routes and six SSE event types to API v1. Recalculate Q-001 from fills, remove the stop, inspect denial, strict consent, timestamps and unresolved citations. A 404 fixture cannot establish runtime isolation. Review CX02-D1/D2 with consumers before freeze.
+- **CC-R-04** independently derive financial and eligibility labels, confirm supported source identities, 25 triplets and holdouts, routing, every safety stimulus and the S15 track separation. Keep the oracle separate from application functions.
+
+#### Author evidence and CX-00 checks
+
+GitHub app publication created commits from the author trees because local HTTPS push returned 403. Fetched trees matched by git diff --exit-code (0). Local author heads were b2c231968946baaba88c233f90365079c1c416dc, f1d0a0a32dc31ba5f118b1fad173ea58b2d29c96 and cb730f80e78b3644db0d2a83d0a4a0c23647690e respectively. Review the published SHAs above. All candidates add files only. Scope, basic secret-pattern scan, JSON parsing and git diff --check passed. No migrations. Withhold a failed branch and return findings to the author. Preserve existing volumes.
+
+- P1-01 added the ten reserved files, with offline.yml under .github/workflows. In backend, uv lock --offline --check, uv sync --locked --offline and uv pip check exited 0. In frontend, npm ci --ignore-scripts --no-audit --no-fund and npm ls --depth=0 exited 0. Compose config rejected blank passwords (1), succeeded with ephemeral values (0). Pinned image builds, private PostgreSQL role checks, Redis PONG and stop succeeded (0). [CI run 51532154194](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51532154194) succeeded with pending-suite warnings. On this branch alone mypy app exited 2 and pytest 5 with absent sources. Typecheck, build and npm test each exited 1 without P1-03. No UI result claimed.
+- P1-02 added backend/app/contracts/{__init__,common,events,investigations,paper,portfolio,routes}.py, backend/tests/contracts/test_wire.py and contracts/examples/q-001-{request,accepted,completed,missing-stop,denied-404}.json. In backend, uv run --no-sync with ruff check ., ruff format --check ., mypy app and pytest -q -o cache_dir=/tmp/pytest each exited 0 in the P1-01 image with network disabled and read-only source mounts. 45 passed, zero failed or skipped. Separate Windows locked-environment check also passed. Recheck on accepted scaffolding. Ownership enforcement, streaming, quotas, transactions, generated types and OpenAPI parity remain unverified.
+- P1-04 added evals/datasets/cases.jsonl, evals/fixtures/{cases.jsonl,world.json} and evals/rubric.md. Inline Python checks exited 0 for 100 linked cases, 35 routing-eligible requests, 25 holdouts, safety stimulus keys, selected Decimal oracles and rubric links. CX-00 round-tripped all 85 workflow and routing requests through P1-02 (0). No runner, scores or baseline. Connected checks remain unverified.
+
 ### W01 dispatch · 24 December 2026
 
 CX-00 owns only COMMON.md and TASKS.md on feature/p1-w01-cx00. Create each author branch from the exact documentation base below. Read the dispatch separately from the coordination commit. All references use the 23 December contracts at that base. W02 and later remain unassigned. Review slots are distinct fresh sessions. A separate fresh non-author must verify any combined gate.
