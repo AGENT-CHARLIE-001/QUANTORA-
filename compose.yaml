@@ -1,0 +1,127 @@
+# Copy .env.example to .env and set unique local values per worktree.
+# W01: docker compose up -d --wait
+# Build images: docker compose --profile app build
+# After migrations, API and shell land: docker compose --profile app up
+x-python: &python
+  build: ./backend
+  profiles: [app]
+  networks: [data]
+  volumes:
+    - ./backend:/work/backend:ro
+
+x-db: &db
+  PGHOST: postgres
+  PGDATABASE: ${POSTGRES_DB:?Choose an isolated database}
+  QUANTORA_MODE: offline_replay
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Choose an isolated database}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate a local bootstrap password}
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?Generate a local migration password}
+      APP_PASSWORD: ${APP_PASSWORD:?Generate a local application password}
+    configs:
+      - source: roles
+        target: /docker-entrypoint-initdb.d/01-roles.sh
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs: [/data]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    <<: *python
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *db
+      PGUSER: quantora_migrator
+      PGPASSWORD: ${MIGRATOR_PASSWORD:?Generate a local migration password}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    <<: *python
+    networks: [data, web]
+    ports:
+      - "127.0.0.1:${API_PORT:-8001}:8000"
+    environment:
+      <<: *db
+      PGUSER: quantora_app
+      PGPASSWORD: ${APP_PASSWORD:?Generate a local application password}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_PREFIX: ${REDIS_PREFIX:?Choose a worktree prefix}
+      ALLOWED_ORIGIN: http://127.0.0.1:${UI_PORT:-5173}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    profiles: [app]
+    networks: [web]
+    ports:
+      - "127.0.0.1:${UI_PORT:-5173}:5173"
+    environment:
+      VITE_API_BASE_URL: http://127.0.0.1:${API_PORT:-8001}/api/v1
+    volumes:
+      - type: bind
+        source: ./frontend/src
+        target: /work/frontend/src
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./frontend/index.html
+        target: /work/frontend/index.html
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./frontend/tsconfig.json
+        target: /work/frontend/tsconfig.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./frontend/vite.config.ts
+        target: /work/frontend/vite.config.ts
+        read_only: true
+        bind: {create_host_path: false}
+
+networks:
+  data:
+    internal: true
+  web:
+
+volumes:
+  pgdata:
+
+# Bootstrap login roles on new project volumes only. Schema belongs to Alembic.
+configs:
+  roles:
+    content: |
+      #!/bin/sh
+      set -e
+      psql -v ON_ERROR_STOP=1 --username postgres --dbname "$$POSTGRES_DB" <<'SQL'
+      \getenv migrator_password MIGRATOR_PASSWORD
+      \getenv app_password APP_PASSWORD
+      CREATE ROLE quantora_migrator LOGIN PASSWORD :'migrator_password';
+      CREATE ROLE quantora_app LOGIN PASSWORD :'app_password';
+      GRANT CREATE, USAGE ON SCHEMA public TO quantora_migrator;
+      SQL

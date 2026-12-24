@@ -1,0 +1,81 @@
+name: Offline foundation
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  foundation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Validate local configuration and private infrastructure
+        run: |
+          export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          export MIGRATOR_PASSWORD=$(openssl rand -hex 32)
+          export APP_PASSWORD=$(openssl rand -hex 32)
+          compose() { docker compose --env-file .env.example -p quantora-ci "$@"; }
+          compose --profile app config --quiet
+          compose up --wait --wait-timeout 90
+          compose exec -T redis redis-cli ping | grep -x PONG
+          compose exec -T postgres psql -U postgres -d "$(compose exec -T postgres printenv POSTGRES_DB)" -Atc \
+            "SELECT NOT has_schema_privilege('quantora_app','public','CREATE')
+             AND has_schema_privilege('quantora_migrator','public','CREATE')" | grep -x t
+          compose stop
+
+      - name: Install locked dependencies in pinned Python and Node images
+        run: |
+          docker build -t quantora-python backend
+          docker build -t quantora-node frontend
+
+      - name: Check Python without external network
+        run: |
+          docker run --rm --network none -v "$PWD:/work:ro" quantora-python sh -ec '
+            if find . -name "*.py" | grep -q .; then
+              uv run --no-sync ruff check .
+              uv run --no-sync ruff format --check .
+            else
+              echo "::warning::Pending Ruff (Python sources absent)"
+            fi
+            if [ -d app ]; then
+              uv run --no-sync mypy app
+            else
+              echo "::warning::Pending mypy (backend/app absent)"
+            fi
+            if [ -d tests ]; then
+              uv run --no-sync pytest -o cache_dir=/tmp/pytest
+            else
+              echo "::warning::Pending Pytest (backend/tests absent)"
+            fi
+          '
+
+      - name: Check TypeScript and components without external network
+        run: |
+          docker run --rm --network none -v "$PWD/frontend:/source:ro" quantora-node sh -ec '
+            cp -R /source/. .
+            if [ -d src ]; then
+              npm run build
+            else
+              echo "::warning::Pending TypeScript and Vite (frontend/src absent)"
+            fi
+            if [ -d tests ]; then
+              npm test
+            else
+              echo "::warning::Pending Vitest (frontend/tests absent)"
+            fi
+          '
+
+      - name: Check offline evaluation availability
+        run: |
+          if [ -f evals/run.py ]; then
+            docker run --rm --network none --user "$(id -u):$(id -g)" \
+              -v "$PWD:/work" -e PYTHONPATH=/work:/work/backend \
+              quantora-python uv run --no-sync python -m evals.run --mode offline
+          else
+            echo "::warning::Pending offline evaluation (evals/run.py absent)"
+          fi
