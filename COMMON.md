@@ -9,10 +9,10 @@ Applies to Codex, Claude Code, their delegated workers and reviewers. Read at ta
 |---|---|
 | Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
 | Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | Planning complete. No implementation, passed runtime checks or connected provider validation claimed |
-| Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). Designate one coordinator before dispatching P1-01 through P1-04 |
+| Phase | Phase 1 W01 only. Offline implementation authorised. No merge or provider activation |
+| Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CX-00 coordinates W01 |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
-| Active assignments | None at this baseline. The coordinator records assignments in the task register when issued |
+| Active assignments | See [W01 dispatch](TASKS.md#dispatch-log) for exact reservations and review slots |
 
 ## Shared goal and constraints
 
@@ -79,3 +79,12 @@ Default leads describe responsibility, not permission to edit an entire tree. Th
 For each new engineering decision, the task author records ID, alternatives, chosen behaviour, reason, affected consumers, risk, review status and commit in the handoff. The coordinator adds a dated summary and evidence link here after review. Mark superseded decisions with their successor. Never treat a proposed entry as accepted.
 
 **Q-001 agreement test** — 100 shares bought at ₹1,500 and sold at ₹1,455 yield gross P&L −₹4,500. The ₹1,480 stop implies ₹2,000 planned risk. The plan exceeded the ₹1,000 ceiling by ₹1,000. Realised loss exceeded the plan by ₹2,500. Keep these distinct and link E1, E2 and E3 to the right findings.
+
+## W01 coordination · 24 December 2026
+
+Accepted documentation base 7f9f72dd2265a2eec072663882aaa27ecdceccab. CX-00 alone maintains both registers. CC-00 acknowledgement and dependency confirmation pending. Retain all reservations until explicit handover.
+
+- API §§2–3 governs all 13 routes and opened_at / trade_id descending order. Feature §1 and LLD §2 list subsets and LLD describes execution-time sorting. Do not add routes beyond the API inventory.
+- Security §5 and workflows §4 specify a fresh active window only on valid clarification. Preserve consumed call counters throughout. Confirm window semantics against the feature overall deadline before runtime work.
+- Review unspecified evidence detail and workflow result fields with consumers before freezing examples. Missing stop leaves gross intact. Keep historical Q-001 separate from fresh paper cash.
+- Python project lives in backend while evals lives at repository root. CI must resolve both paths. Runner, migrations, exported OpenAPI and typed client are later dependencies. No W01 claim of G1 or connected readiness.

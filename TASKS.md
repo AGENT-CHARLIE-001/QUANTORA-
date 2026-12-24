@@ -1,7 +1,7 @@
 # QUANTORA · Implementation register
 
-**Planning complete · Implementation unassigned**  
-All 33 rows start in the backlog. No task is active, verified or merged. The coordinator records changes in the dispatch log below. Read [COMMON.md](COMMON.md), [development plan](docs/DEVELOPMENT_PLAN.md), [review protocol](docs/REVIEW_PROTOCOL.md) and the relevant [feature cases](docs/QUANTORA-Feature-Specifications.md) before claiming work.
+**Phase 1 · W01 only**
+The dispatch log controls current assignments. All later waves remain queued. Read [COMMON.md](COMMON.md), [development plan](docs/DEVELOPMENT_PLAN.md), [review protocol](docs/REVIEW_PROTOCOL.md) and the relevant [feature cases](docs/QUANTORA-Feature-Specifications.md) before claiming work.
 
 ## Scheduled roles
 
@@ -9,7 +9,68 @@ Use the [subagent execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) for the wave 
 
 ## Dispatch log
 
-No dispatches yet. The first four independent tasks are P1-01 through P1-04. Assign a coordinator first. Only that coordinator edits this log and COMMON.md. Before starting each task, append a completed assignment record from section 2 of the review protocol with the actual owner, fresh reviewer, full accepted base SHA, contract revision, branch, paths, reservations, dependencies, acceptance IDs and integration order. Record state, candidate SHA, evidence link, findings and resulting main SHA as they become available.
+### W01 dispatch · 24 December 2026
+
+CX-00 owns only COMMON.md and TASKS.md on feature/p1-w01-cx00. Create each author branch from the exact documentation base below. Read the dispatch separately from the coordination commit. All references use the 23 December contracts at that base. W02 and later remain unassigned. Review slots are distinct fresh sessions. A separate fresh non-author must verify any combined gate.
+
+```yaml
+- task: "P1-01"
+  owner: "CX-01"
+  reviewer: "CC-R-01"
+  base_sha: "7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  contract_ref: "docs/HLD.md v1 and companion contracts @ 7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  branch: "feature/p1-01-cx01"
+  write_paths: ["backend/pyproject.toml","backend/uv.lock","frontend/package.json","frontend/package-lock.json","compose.yaml","backend/Dockerfile","frontend/Dockerfile",".env.example",".gitignore",".github/workflows/"]
+  shared_reservations: ["backend/pyproject.toml","backend/uv.lock","frontend/package.json","frontend/package-lock.json","compose.yaml","backend/Dockerfile","frontend/Dockerfile",".env.example",".gitignore",".github/workflows/"]
+  depends_on: []
+  acceptance_ids: ["G1"]
+  integration_order: 1
+  state: "ready"
+- task: "P1-02"
+  owner: "CX-02"
+  reviewer: "CC-R-02"
+  base_sha: "7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  contract_ref: "docs/API_CONTRACTS.md v1 and companion contracts @ 7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  branch: "feature/p1-02-cx02"
+  write_paths: ["backend/app/contracts/","contracts/examples/","backend/tests/contracts/"]
+  shared_reservations: ["contracts/examples/"]
+  depends_on: []
+  acceptance_ids: ["Q-001"]
+  integration_order: 2
+  state: "ready"
+- task: "P1-03"
+  owner: "CC-01"
+  reviewer: "CX-R-03"
+  base_sha: "7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  contract_ref: "docs/QUANTORA-Feature-Specifications.md v1 and companion contracts @ 7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  branch: "feature/p1-03-cc01"
+  write_paths: ["frontend/index.html","frontend/vite.config.ts","frontend/tsconfig.json","frontend/src/main.tsx","frontend/src/shell/","frontend/tests/shell/"]
+  shared_reservations: []
+  depends_on: []
+  acceptance_ids: ["F08"]
+  integration_order: 3
+  state: "ready"
+- task: "P1-04"
+  owner: "CX-03"
+  reviewer: "CC-R-04"
+  base_sha: "7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  contract_ref: "docs/EVALUATION_STRATEGY.md v1 and companion contracts @ 7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  branch: "feature/p1-04-cx03"
+  write_paths: ["evals/datasets/","evals/fixtures/","evals/rubric.md"]
+  shared_reservations: []
+  depends_on: []
+  acceptance_ids: ["F10"]
+  integration_order: 4
+  state: "ready"
+```
+
+#### CC-00 handoff and validation
+
+Acknowledge the dispatch commit, base, clean isolated worktree, branch, paths and resources through the task channel before writing. Relay only P1-03 to CC-01. CC-02 may inspect API gaps and CC-03 prepare QA scenarios read-only. Send any dependency requests to CX-00. Keep npm manifests and locks with CX-01. Proposed interface pending acknowledgement uses React with TypeScript, Vite and React plugin, Tailwind with Vite plugin, shadcn-compatible primitives, Apache ECharts, Vitest, jsdom and Testing Library. Use npm ci, npm run typecheck, npm run build and npm test in frontend once scaffolding is available. Test simulation labelling, responsive keyboard navigation and distinct empty, unavailable and zero states. Reserve loopback port 5174 for CC-01. No shared database or Redis. No client generation or chart work in W01.
+
+CX-01 uses Compose project quantora-w01-cx01, private project volumes, database quantora_w01_cx01, Redis prefix w01:cx01: and loopback 8001/5173 only. Check locked sync, npm ci, Compose config and builds where available. CX-02 and CX-03 need no listening services. Run Ruff check and format check, mypy app and pytest in backend for contracts, including strict failures, missing stop and foreign 404. Validate dataset IDs, labels, groups, holdouts, references and independent amounts offline. Rerun against accepted scaffolding before verification. No provider calls or telemetry.
+
+Return the full [author record](docs/REVIEW_PROTOCOL.md#3-author-handoff) outside the candidate with reviewer, isolation, dependencies, remaining child work and explicit reservation release or retention. Publish branch and exact SHA for opposite-team review. No merge authority.
 
 - **C** = Codex, **L** = Claude Code, **I** = integration coordinator, **M** = single named migration owner, **E** = evaluation author. These are proposed leads. Name a distinct worker for each concurrent row. Where capacity is limited, queue work in dependency order.
 - **After** lists prerequisite IDs. Require accepted inputs at the assigned base. Same-day dependencies run sequentially. Row order breaks ties for integration. Day targets are relative to kickoff.
