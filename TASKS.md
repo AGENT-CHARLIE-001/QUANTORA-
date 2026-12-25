@@ -1,6 +1,6 @@
 # QUANTORA · Implementation register
 
-**Phase 1 · W01 only**
+**Phase 1 · W01 merged · W02 on hold**
 The dispatch log controls current assignments. All later waves remain queued. Read [COMMON.md](COMMON.md), [development plan](docs/DEVELOPMENT_PLAN.md), [review protocol](docs/REVIEW_PROTOCOL.md) and the relevant [feature cases](docs/QUANTORA-Feature-Specifications.md) before claiming work.
 
 ## Scheduled roles
@@ -8,6 +8,12 @@ The dispatch log controls current assignments. All later waves remain queued. Re
 Use the [subagent execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) for the wave sequence, prompts and escalation rules. Writer and reviewer codes are proposed slots. CX means Codex and CC means Claude Code. Each R slot requires a fresh non-author. The lead column identifies accountability. For P1-01 the coordinator delegates the listed build paths to CX-01. CX-00 retains status and integration authority. Wave numbers indicate scheduling, while After identifies actual dependencies. Require the preceding phase gate before integrating the next phase.
 
 ## Dispatch log
+
+### W01 authorised merge · 25 December 2026
+
+**P1-01, P1-02, P1-03 and P1-04 are done for their reviewed W01 scopes.** CX-00 confirmed the authorised fast-forward from 7f9f72dd2265a2eec072663882aaa27ecdceccab to [0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa) on main. CX-R-W01 independently verified the combined candidate below. GitHub and local main match the exact reviewed SHA and tree `acebab19438a374cf164fd5e3141ca0002965274`. Fetch, ancestry check and git diff --exit-code against feature/p1-w01-combined passed. No force push, additional main commit or outstanding W01 path reservation.
+
+This entry supersedes earlier merge restrictions for that single transition. Preserve all open findings, milestones and scope limitations. G1 remains pending. Contract freeze requires a separate decision. [W02 planning register](https://github.com/AGENT-CHARLIE-001/QUANTORA-/blob/feature/p1-w02-cx00/TASKS.md#dispatch-log) is on hold pending explicit user instruction. No provider activation.
 
 ### W01 combined verdict · 25 December 2026
 

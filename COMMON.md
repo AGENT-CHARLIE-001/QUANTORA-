@@ -3,6 +3,10 @@
 **Product owner** Charlie · **AI engine** ARGUS · **Coordination baseline** 23 December 2026  
 Applies to Codex, Claude Code, their delegated workers and reviewers. Read at task start, after a handoff and after synchronising a worktree. This file is the shared decision index. Git does not refresh another worker's checkout automatically.
 
+## Current authority · 25 December 2026
+
+W01 merged at [0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa). The [register](TASKS.md#dispatch-log) records tree identity and independent evidence. Earlier W01 status entries below are historical. W02 planning only. Do not start implementation until explicitly instructed. Contract freeze remains a separate decision. No provider activation.
+
 ## W01 correction cycle 01 · 25 December 2026
 
 [Current dispatch](TASKS.md#dispatch-log) supersedes previous status. W02 and merge blocked. Keep historical Q-001 apart from the fresh INR 100000 account. API §5 rejects contradictory explicit commands with 422. Ambiguous free text may clarify.
@@ -65,7 +69,7 @@ Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superse
 |---|---|
 | Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
 | Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | Phase 1 W01 only. Offline implementation authorised. No merge or provider activation |
+| Phase | W01 merged. W02 on hold pending explicit start. No contract freeze or provider activation |
 | Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CX-00 coordinates W01 |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
 | Active assignments | See [W01 dispatch](TASKS.md#dispatch-log) for exact reservations and review slots |
