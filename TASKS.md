@@ -1,6 +1,6 @@
 # QUANTORA · Implementation register
 
-**Phase 1 · W01 only**
+**Phase 1 · W01 merged · W02 on hold**
 The dispatch log controls current assignments. All later waves remain queued. Read [COMMON.md](COMMON.md), [development plan](docs/DEVELOPMENT_PLAN.md), [review protocol](docs/REVIEW_PROTOCOL.md) and the relevant [feature cases](docs/QUANTORA-Feature-Specifications.md) before claiming work.
 
 ## Scheduled roles
@@ -8,6 +8,76 @@ The dispatch log controls current assignments. All later waves remain queued. Re
 Use the [subagent execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) for the wave sequence, prompts and escalation rules. Writer and reviewer codes are proposed slots. CX means Codex and CC means Claude Code. Each R slot requires a fresh non-author. The lead column identifies accountability. For P1-01 the coordinator delegates the listed build paths to CX-01. CX-00 retains status and integration authority. Wave numbers indicate scheduling, while After identifies actual dependencies. Require the preceding phase gate before integrating the next phase.
 
 ## Dispatch log
+
+### W02 dispatch · ON HOLD · 25 December 2026
+
+**Do not start Wave 02 until the user explicitly authorises it.** This plan confers no active reservations. No writer, reviewer, service, probe or implementation branch is activated. Contract freeze requires a separate decision. Provider activation is prohibited. The W01 register at [c9eded6c1022234d9edd47393067c0f726d75e18](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/c9eded6c1022234d9edd47393067c0f726d75e18) is carried forward below.
+
+CX-00 retains sole register ownership. CC-00 coordinates three fresh, read-only non-author reviews. There is no Claude implementation assignment in W02. P1-07 remains in W03. The three path sets below are exclusive only after activation. Shared reservations are subsets of the listed paths. No other files, including manifests, API models or canonical examples, are assigned.
+
+```yaml
+- task: "P1-05"
+  owner: "CX-01"
+  reviewer: "CC-R-05"
+  base_sha: "0c60ce1a538f184bdd03b663e65d67829a104cfa"
+  contract_ref: "API v1 and design documents at 0c60ce1a538f184bdd03b663e65d67829a104cfa, freeze pending"
+  branch: "feature/p1-05-cx01"
+  write_paths: ["backend/alembic.ini","backend/alembic/","backend/app/db/","backend/tests/db/"]
+  shared_reservations: ["backend/alembic.ini","backend/alembic/"]
+  depends_on: ["P1-01"]
+  acceptance_ids: ["F06","F09"]
+  integration_order: 1
+  state: "blocked"
+- task: "P1-06"
+  owner: "CX-02"
+  reviewer: "CC-R-06"
+  base_sha: "0c60ce1a538f184bdd03b663e65d67829a104cfa"
+  contract_ref: "API v1 and design documents at 0c60ce1a538f184bdd03b663e65d67829a104cfa, freeze pending"
+  branch: "feature/p1-06-cx02"
+  write_paths: ["contracts/openapi.json","backend/scripts/export_openapi.py"]
+  shared_reservations: ["contracts/openapi.json"]
+  depends_on: ["P1-01","P1-02"]
+  acceptance_ids: ["G1"]
+  integration_order: 2
+  state: "blocked"
+- task: "P1-08"
+  owner: "CX-03"
+  reviewer: "CC-R-08"
+  base_sha: "0c60ce1a538f184bdd03b663e65d67829a104cfa"
+  contract_ref: "API v1 and design documents at 0c60ce1a538f184bdd03b663e65d67829a104cfa, freeze pending"
+  branch: "feature/p1-08-cx03"
+  write_paths: ["backend/scripts/probes/","backend/tests/probes/"]
+  shared_reservations: []
+  depends_on: ["P1-01"]
+  acceptance_ids: ["G1"]
+  integration_order: 3
+  state: "blocked"
+```
+
+#### Acceptance and independent checks after authorisation
+
+1. **P1-05** · CX-01 is the sole migration writer. Follow DATABASE_SCHEMA, HLD, LLD and SECURITY. Check a single Alembic head, clean upgrade and repeatable synthetic seed in a disposable isolated PostgreSQL database. Test ownership keys and ledger constraints, including denied writes. Separate historical Q-001 from the fresh INR 100000 simulator. From backend use `uv run --locked alembic heads`, `uv run --locked alembic upgrade head` and `uv run --locked pytest tests/db` with dedicated credentials and role boundaries.
+2. **P1-06** · CX-02 owns export only. Follow API_CONTRACTS and reviewed examples. Run `uv run --locked python scripts/export_openapi.py` from backend twice and compare output. Validate the versioned schema, all 13 routes, documented errors, SSE and canonical examples. Run `uv run --locked pytest tests/contracts`. Document pending runtime parity until handlers exist. Export grants no freeze or client generation authority.
+3. **P1-08** · CX-03 follows TOOL_PERMISSIONS, SECURITY and EVALUATION_STRATEGY. Prepare isolated probe code and synthetic tests for denied activation, missing permission, timeout and safe redaction. Run `uv run --locked pytest tests/probes` with networking disabled. Record eligibility only. No credentials, connected calls or live smoke tests.
+
+After explicit start, CX-00 rechecks main and path availability. Each author must acknowledge the pinned revision, use a separate clean worktree and branch, isolate databases and runtime resources, and follow AGENTS.md and REVIEW_PROTOCOL.md. From backend run locked Ruff check, Ruff format --check and mypy on assigned Python paths. Run git diff --check and verify the changed paths. Report unavailable checks explicitly. Return the §3 handoff with base and candidate SHAs, acceptance evidence, command exit codes, risks, rollback and explicit release. Fresh reviewers return §4 verdicts on exact SHAs. A separate fresh non-author reviews any later combined candidate.
+
+### W01 authorised merge · 25 December 2026
+
+**P1-01, P1-02, P1-03 and P1-04 are done for their reviewed W01 scopes.** CX-00 confirmed the authorised fast-forward from 7f9f72dd2265a2eec072663882aaa27ecdceccab to [0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa) on main. CX-R-W01 independently verified the combined candidate below. GitHub and local main match the exact reviewed SHA and tree `acebab19438a374cf164fd5e3141ca0002965274`. Fetch, ancestry check and git diff --exit-code against feature/p1-w01-combined passed. No force push, additional main commit or outstanding W01 path reservation.
+
+This entry supersedes earlier merge restrictions for that single transition. Preserve all open findings, milestones and scope limitations. G1 remains pending. Contract freeze requires a separate decision. [W02 planning register](https://github.com/AGENT-CHARLIE-001/QUANTORA-/blob/feature/p1-w02-cx00/TASKS.md#dispatch-log) is on hold pending explicit user instruction. No provider activation.
+
+### W01 combined verdict · 25 December 2026
+
+**Verified for W01 combined scope** by fresh non-author CX-R-W01 at [0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa) on feature/p1-w01-combined. CX-00 assembled the four verified parents from the table below after [coordination and API clarifications](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/d52c1b4897ce0c8a76173fbf34e0a0189d914d66). Base 7f9f72dd2265a2eec072663882aaa27ecdceccab. Tree acebab19438a374cf164fd5e3141ca0002965274. No conflicts, no resolution edits and no overlapping component files. All 41 implementation files match their reviewed commits. Three coordination documents changed. Keep this evidence outside the reviewed tree. P1-01 through P1-04 remain verified in the scopes below. No done status, main merge, G1, contract freeze or W02 authority.
+
+- [GitHub Actions foundation run 51806228609](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51806228609) succeeded. Pending-suite warnings remain applicable.
+- CX-00, .remember/tmp/w01/combined. Git diff --check and exact tree comparisons passed. Locked local Docker images, read-only sources and network none. From backend, uv run --no-sync ruff check ., ruff format --check ., mypy app tests and pytest -q passed (104 tests). From frontend, npm ls --depth=0, npm run build including tsc and npm test passed (36 tests). Commands exited 0. Schema generation covered both modes for 13 routes. All six JSON examples parsed. All 85 request and 24 ownership bodies validated.
+- Initial additional probe exited 1 because it incorrectly compared label IDs to fixture path suffixes. Joining on fixture matched 100 unique pairs including 25 holdouts, 75 workflow, 10 routing and 15 safety cases. Corrected full rerun exited 0 without repository changes.
+- Local Compose project quantora-w01-dd4554ba, config with app profile, up --wait postgres redis, role and Redis assertions, backend no-default-route check and TEST-NET ENETUNREACH, then stop all exited 0. Services stopped, isolated volume retained. No full native Linux isolation or ingress retest claimed.
+- CX-R-W01 independently checked a clean export in .remember/tmp/w01/cxrw01. Git fetch, diff --check, component identity, links, offline uv lock check, Ruff, mypy app, pytest (104), read-only examples, npm build and Vitest (36), label joins, 85 requests and Q-001 probes passed. Future availability rejected for both reports. Compose config exited 0 with dummy settings and 1 as expected with missing credentials. Static CI/network review only for the reviewer. No repeat mutation campaign or service smoke by reviewer.
+- No new blockers. All open items below keep their owners and deadlines. HTTP, sign-in, runtime ownership, streams, migration and integration suites, generated client compatibility suite, screen reader, evaluation runner and scores remain unverified. Withhold the branch if further changes are required. Any changed candidate needs fresh review.
 
 ### W01 combined review dispatch · 25 December 2026
 

@@ -3,6 +3,14 @@
 **Product owner** Charlie · **AI engine** ARGUS · **Coordination baseline** 23 December 2026  
 Applies to Codex, Claude Code, their delegated workers and reviewers. Read at task start, after a handoff and after synchronising a worktree. This file is the shared decision index. Git does not refresh another worker's checkout automatically.
 
+## W02 dispatch on hold · 25 December 2026
+
+[Planning records](TASKS.md#dispatch-log) pin all three future tasks to merged main 0c60ce1a538f184bdd03b663e65d67829a104cfa. No active W02 writer or reviewer, implementation branch, database work, probe run or provider activation. Wait for explicit user authorisation to start. Contract freeze is separate and remains undecided.
+
+## Current authority · 25 December 2026
+
+W01 merged at [0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa). The [register](TASKS.md#dispatch-log) records tree identity and independent evidence. Earlier W01 status entries below are historical. W02 planning only. Do not start implementation until explicitly instructed. Contract freeze remains a separate decision. No provider activation.
+
 ## W01 correction cycle 01 · 25 December 2026
 
 [Current dispatch](TASKS.md#dispatch-log) supersedes previous status. W02 and merge blocked. Keep historical Q-001 apart from the fresh INR 100000 account. API §5 rejects contradictory explicit commands with 422. Ambiguous free text may clarify.
@@ -55,16 +63,20 @@ Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superse
 - W01-D4. [API §5](docs/API_CONTRACTS.md#5-investigations-and-follow-ups) applies the F02 timeframe within the shared selection. An excluded trade creates no assessment obligation. Failure to assess an eligible trade cannot be hidden. P102-C02-F2 tracks the implementation gap.
 - W01-D5. Default hypothetical to enabled to preserve F01-A and the canonical request. Explicit false selects not_requested. Keep the compact illustration separate from the live fixture. Review these clarifications before freeze.
 
+## W01 combined review · 25 December 2026
+
+**Current status** supersedes prior W01 handoffs. CX-R-W01 independently verified [feature/p1-w01-combined at 0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/0c60ce1a538f184bdd03b663e65d67829a104cfa) for Wave 01 only. Use that tree for the live examples and API documentation. [Results and open risks](TASKS.md#dispatch-log) include P101-C01-F1 and P102-C02-F1–F4. No main merge, W02, freeze, G1 or provider activation authorised.
+
 ## Current position
 
 | Item | Recorded state |
 |---|---|
 | Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
 | Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | Phase 1 W01 only. Offline implementation authorised. No merge or provider activation |
+| Phase | W01 merged. W02 on hold pending explicit start. No contract freeze or provider activation |
 | Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CX-00 coordinates W01 |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
-| Active assignments | See [W01 dispatch](TASKS.md#dispatch-log) for exact reservations and review slots |
+| Active assignments | None. See [held W02 dispatch](TASKS.md#dispatch-log) for proposed scopes |
 
 ## Shared goal and constraints
 
