@@ -1,0 +1,11 @@
+{
+  "question": "Why did I lose more than planned? Did I break my rules?",
+  "workflows": [
+    "F01",
+    "F02"
+  ],
+  "trade_ids": [
+    "Q-001"
+  ],
+  "as_of": "2026-12-15T12:00:00+05:30"
+}

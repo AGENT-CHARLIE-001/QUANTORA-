@@ -1,0 +1,6 @@
+{
+  "code": "NOT_FOUND",
+  "message": "Resource not found.",
+  "retryable": false,
+  "trace_id": "tr_003"
+}

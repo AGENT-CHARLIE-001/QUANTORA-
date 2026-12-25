@@ -1,0 +1,8 @@
+{
+  "investigation_id": "inv_001",
+  "thread_id": "th_001",
+  "trace_id": "tr_001",
+  "status": "queued",
+  "revision": 1,
+  "stream_url": "/api/v1/investigations/inv_001/events"
+}
