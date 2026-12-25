@@ -38,6 +38,14 @@ Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superse
 - C01-D4. Per CC-00 §10, both trial generators require a separate pinned TypeScript 5.9.3 package. CX-01 owns future tool isolation before P1-07. Keep app TypeScript 7.1.2 and verify generated types under strict mode. For openapi-typescript use --default-non-nullable=false. No tooling changes here.
 - P101-C01-F1 is tracked in [TASKS.md](TASKS.md#dispatch-log) before P2-04. W02 and main merge remain blocked.
 
+## W01 P1-02-C02 consumer handoff
+
+[Latest review candidate](TASKS.md#dispatch-log) 32ab94ebf29d4ed5eefce40f59bb79b231ed1c6d awaits fresh CC-R-02 and renewed CC-02 acknowledgement. Earlier decision history below remains for traceability. W02 and main merge remain blocked.
+
+- Revised CX02-C01-D1 requires workflow_results on completed and partial responses. Use CompactReport only to read the API §5 illustration. Missing stop preserves gross -4500.00 and 0/1 coverage. Unknown risk has a structured unavailable limit_excess with a reason. Intentional omission uses hypothetical_sale.state = not_requested. A timed-out F02 may be a failed section or carry failed_work with empty assessments and unavailable metrics alongside successful F01. Report proposal excess under workflow_results.F05.limit_excess separately from historical F02.
+- Source.details can carry NSE OHLCV with instrument_id, interval and adjustment_basis. Source.at is close time and available_at controls eligibility. Use aligned series for benchmarks. Invalid stops require a violation and unknown risk and projected loss with null actual values.
+- CX02-C01-D2 previously accepted. Optional workflow on finding events and C01-D3 allowlisted validation fields now need consumer checks. Omit fields on generic errors. See contracts/examples/validation-422.json. No change to public routes. Defer generation per the pinned TypeScript conditions below.
+
 ## Current position
 
 | Item | Recorded state |
