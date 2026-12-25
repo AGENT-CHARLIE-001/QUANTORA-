@@ -1,12 +1,14 @@
 """Investigation commands, lifecycle envelopes and report-local references."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, RootModel, model_validator
 
 from .common import (
     Array,
+    Count,
     DateRange,
     Day,
     Error,
@@ -290,13 +292,45 @@ class Plan(Wire):
     rule_version: Positive
 
 
+class Bar(Wire):
+    """Synthetic NSE candle. Source.at is bar close, not publication time."""
+
+    exchange: Literal["NSE"]
+    instrument_id: Id
+    interval: Id
+    adjustment_basis: Id
+    open: Price
+    high: Price
+    low: Price
+    close: Price
+    volume: Count
+
+    @model_validator(mode="after")
+    def range_valid(self) -> Self:
+        if not all(
+            Decimal(self.low) <= Decimal(price) <= Decimal(self.high)
+            for price in (self.open, self.close)
+        ):
+            raise ValueError("open and close must lie within the candle range")
+        return self
+
+
 class Source(Wire):
     id: Id
     ref: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")]
     at: Instant
     available_at: Instant | None = None
     purpose: Literal["decision", "outcome"] | None = None
-    details: Fill | Plan | None = None
+    details: Fill | Plan | Bar | None = None
+
+    @model_validator(mode="after")
+    def publication(self) -> Self:
+        if isinstance(self.details, Bar) and (
+            not self.available_at
+            or datetime.fromisoformat(self.available_at) < datetime.fromisoformat(self.at)
+        ):
+            raise ValueError("bar requires availability at or after close")
+        return self
 
 
 class MonetaryFinding(Wire):
@@ -350,12 +384,11 @@ class Observation(FindingNotice):
         return self
 
 
-class Report(State):
+class _ReportEnvelope(State):
     status: Literal["completed", "partial"]
     findings: Array[MonetaryFinding | Observation]
     sources: Array[Source]
     limitations: Array[Text]
-    workflow_results: WorkflowResults | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def references(self) -> Self:
@@ -375,18 +408,19 @@ class Report(State):
         sources = {source.id: source for source in self.sources}
         for finding in self.findings:
             _resolve(finding.evidence, sources)
-        if self.workflow_results is None:
-            self._compact()
-        else:
-            self._sections(self.workflow_results, sources)
         return self
 
-    def _compact(self) -> None:
-        """API section 5 also illustrates a compact F01 + F02 monetary projection."""
+
+class CompactReport(_ReportEnvelope):
+    """Read-only compatibility for the API section 5 illustration. Never used by ROUTES."""
+
+    status: Literal["completed"]
+
+    @model_validator(mode="after")
+    def compact(self) -> Self:
         facts = {f.kind: set(f.evidence) for f in self.findings if isinstance(f, MonetaryFinding)}
         if (
-            self.status != "completed"
-            or set(self.workflows) != {"F01", "F02"}
+            set(self.workflows) != {"F01", "F02"}
             or set(facts) != MONEY_KINDS
             or len(self.findings) != len(facts)
         ):
@@ -400,8 +434,20 @@ class Report(State):
             or facts["loss_beyond_plan"] != gross | planned
         ):
             raise ValueError("incomplete monetary evidence")
-        if any(isinstance(s.details, Plan) and s.details.stop is None for s in self.sources):
-            raise ValueError("cannot infer amounts from an absent stop")
+        if len(self.sources) != 3 or any(s.details is not None for s in self.sources):
+            raise ValueError("compatibility input accepts only the three compact source references")
+        return self
+
+
+class Report(_ReportEnvelope):
+    """New producers always account for each selected workflow."""
+
+    workflow_results: WorkflowResults
+
+    @model_validator(mode="after")
+    def validate_results(self) -> Self:
+        self._sections(self.workflow_results, {s.id: s for s in self.sources})
+        return self
 
     def _sections(self, results: WorkflowResults, sources: dict[str, Source]) -> None:
         if not self.workflows or set(self.workflows) != results.model_fields_set:
@@ -441,6 +487,7 @@ class Report(State):
             if (
                 len(plans) == 1
                 and isinstance(results.F02, Strategy)
+                and not (results.F02.failed_work and not results.F02.assessments)
                 and not any(
                     trade.trade_id == autopsy.trade_id
                     and any(
@@ -462,13 +509,14 @@ class Report(State):
             ):
                 fact = facts.get(name)
                 if (isinstance(value, Unavailable) and fact) or (
-                    isinstance(value, str) and (not fact or fact.inr != value)
+                    isinstance(value, str) and (not fact or Decimal(fact.inr) != Decimal(value))
                 ):
                     raise ValueError("inconsistent autopsy amount")
             if isinstance(autopsy.hypothetical_sale, Hypothetical):
                 _resolve(autopsy.hypothetical_sale.evidence, sources)
             if isinstance(autopsy.benchmark, Benchmark):
                 _resolve(autopsy.benchmark.evidence, sources)
+                _aligned_bars(autopsy.benchmark, sources)
         elif isinstance(autopsy, OpenTrade):
             _resolve(autopsy.evidence, sources)
         if isinstance(results.F02, Strategy):
@@ -488,7 +536,7 @@ class Report(State):
                             plan = sources[ref].details
                             if isinstance(plan, Plan) and (
                                 plan.rule_version != rule.rule_version
-                                or plan.max_risk != rule.threshold
+                                or Decimal(plan.max_risk) != Decimal(rule.threshold)
                                 or (plan.stop is None and rule.state != "unknown")
                             ):
                                 raise ValueError("risk assessment contradicts its plan")
@@ -496,10 +544,15 @@ class Report(State):
                             if isinstance(autopsy.planned_risk, Unavailable):
                                 if rule.state != "unknown" or "limit_excess" in facts:
                                     raise ValueError("unavailable risk must stay unknown")
-                            elif rule.observed != autopsy.planned_risk:
+                            elif rule.observed is None or Decimal(rule.observed) != Decimal(
+                                autopsy.planned_risk
+                            ):
                                 raise ValueError("risk differs across workflows")
                             excess = facts.get("limit_excess")
-                            if excess and excess.inr != rule.limit_excess:
+                            if excess and (
+                                isinstance(rule.limit_excess, Unavailable)
+                                or Decimal(excess.inr) != Decimal(rule.limit_excess)
+                            ):
                                 raise ValueError("inconsistent excess")
         if isinstance(results.F03, Behaviour):
             for comparison in results.F03.comparisons:
@@ -509,6 +562,8 @@ class Report(State):
         if isinstance(results.F04, Claims):
             for claim in results.F04.claims:
                 _resolve(claim.evidence, sources)
+                if any(isinstance(sources[i].details, (Plan, Fill)) for i in claim.evidence):
+                    raise ValueError("claim evidence must be market-only")
                 if claim.source_at and not any(
                     datetime.fromisoformat(claim.source_at) == datetime.fromisoformat(sources[i].at)
                     for i in claim.evidence
@@ -517,6 +572,27 @@ class Report(State):
         if isinstance(results.F05, Guard):
             for check in results.F05.checks:
                 _resolve(check.evidence, sources)
+
+
+def _aligned_bars(benchmark: Benchmark, sources: dict[str, Source]) -> None:
+    series: dict[str, set[datetime]] = {}
+    dimensions: set[tuple[str, str]] = set()
+    for key in benchmark.evidence:
+        source = sources[key]
+        if not isinstance(source.details, Bar):
+            raise ValueError("benchmark comparisons require market bars")
+        bar = source.details
+        dimensions.add((bar.interval, bar.adjustment_basis))
+        times = series.setdefault(bar.instrument_id, set())
+        t = datetime.fromisoformat(source.at)
+        if t in times:
+            raise ValueError("duplicate bar instant")
+        times.add(t)
+    if len(series) != 2 or benchmark.instrument_id not in series or len(dimensions) != 1:
+        raise ValueError("benchmark series must have comparable instrument, interval and basis")
+    stock, index = series.values()
+    if stock != index or len(stock) < 2:
+        raise ValueError("benchmark returns require aligned opening and closing observations")
 
 
 def _validate_timeline(refs: tuple[str, ...], sources: dict[str, Source]) -> None:

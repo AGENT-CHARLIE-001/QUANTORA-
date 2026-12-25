@@ -107,6 +107,21 @@ ENTRY_RULES = frozenset(
 EXIT_RULES = frozenset({"ownership", "quantity", "session", "fill_price"})
 
 
+def validate_stop_dependencies(checks: tuple[RuleCheck, ...]) -> None:
+    """Invalid stops have no risk amount. Cash, count and exposure stay independent."""
+    by_rule = {check.rule: check for check in checks}
+    stop = by_rule.get("stop_below_entry")
+    if isinstance(stop, AmountCheck) and stop.actual is not None and stop.threshold is not None:
+        valid = 0 < Decimal(stop.actual) < Decimal(stop.threshold)
+        if (not valid and stop.state != "violation") or (valid and stop.state == "violation"):
+            raise ValueError("stop state contradicts the stated entry threshold")
+    if stop and stop.state == "violation":
+        for key in ("planned_risk", "projected_daily_loss"):
+            check = by_rule.get(key)
+            if check is None or check.state != "unknown" or check.actual is not None:
+                raise ValueError("invalid stop leaves dependent amounts unavailable")
+
+
 class Preview(Wire):
     status: Literal["compliant", "violation", "incomplete"]
     preview_id: Id | None
@@ -137,6 +152,7 @@ class Preview(Wire):
         rules = {c.rule for c in self.checks}
         if len(rules) != len(self.checks) or (rules & EXIT_RULES and rules - EXIT_RULES):
             raise ValueError("duplicate or mixed entry and exit checks")
+        validate_stop_dependencies(self.checks)
         if executable:
             if rules not in (ENTRY_RULES, EXIT_RULES):
                 raise ValueError("incomplete check set")

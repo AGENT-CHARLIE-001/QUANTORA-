@@ -102,7 +102,10 @@
               "rule_version": 1,
               "observed": null,
               "threshold": "1000.00",
-              "limit_excess": "unknown",
+              "limit_excess": {
+                "state": "unavailable",
+                "reason": "Planned risk is unknown without the recorded stop."
+              },
               "evidence": [
                 "E1",
                 "E3"

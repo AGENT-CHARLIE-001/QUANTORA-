@@ -49,6 +49,8 @@ class ToolData(Wire):
 class FindingData(FindingNotice):
     """A safe projection. Do not stream values or provider content."""
 
+    workflow: Workflow | None = Field(default=None, exclude_if=lambda v: v is None)
+
 
 class PauseData(Clarification):
     revision: Positive

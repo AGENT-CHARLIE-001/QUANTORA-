@@ -1,0 +1,12 @@
+{
+  "code": "VALIDATION_ERROR",
+  "message": "Check the indicated fields.",
+  "retryable": false,
+  "trace_id": "tr_004",
+  "fields": [
+    {
+      "path": "inputs.F05.quantity",
+      "code": "positive_integer"
+    }
+  ]
+}

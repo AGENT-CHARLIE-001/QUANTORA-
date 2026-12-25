@@ -32,7 +32,9 @@ F05 = {
 
 
 def example(name: str) -> dict[str, Any]:
-    return json.loads((ROOT / f"contracts/examples/q-001-{name}.json").read_text(encoding="utf-8"))
+    data = json.loads((ROOT / f"contracts/examples/q-001-{name}.json").read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    return data
 
 
 def reject(model: type[BaseModel], data: object) -> None:
@@ -74,7 +76,7 @@ def test_documented_payloads() -> None:
         p.Receipt,
         jobs.InvestigationCommand,
         jobs.Accepted,
-        jobs.Investigation,
+        jobs.CompactReport,
         c.Error,
     ]
     for model, raw in zip(models, BLOCKS, strict=True):
@@ -123,7 +125,9 @@ def test_q001() -> None:
     assert buy.quantity == sell.quantity == 100 and plan.stop
     gross = (Decimal(sell.price) - Decimal(buy.price)) * buy.quantity
     risk = (Decimal(buy.price) - Decimal(plan.stop)) * buy.quantity
-    assert (gross, risk, risk - Decimal(plan.max_risk), -gross - risk) == (-4500, 2000, 1000, 2500)
+    assert (gross, risk, risk - Decimal(plan.max_risk), -gross - risk) == tuple(
+        map(Decimal, (-4500, 2000, 1000, 2500))
+    )
     assert [
         (f.kind, f.inr, f.evidence) for f in report.findings if isinstance(f, jobs.MonetaryFinding)
     ] == [
@@ -194,11 +198,12 @@ def test_credentials() -> None:
 
 def test_consent() -> None:
     assert p.Confirm.model_validate({"preview_id": "p", "confirmed": True})
-    for cls, key, data in [
+    cases: list[tuple[type[BaseModel], str, dict[str, Any]]] = [
         (p.Confirm, "confirmed", {"preview_id": "p"}),
         (p.Receipt, "simulated", json.loads(BLOCKS[5])),
         (a.Portfolio, "simulated", json.loads(BLOCKS[0])),
-    ]:
+    ]
+    for cls, key, data in cases:
         assert cls.model_json_schema()["properties"][key]["const"] is True
         for invalid in (1, "true", False, None):
             reject(cls, {**data, key: invalid})
@@ -341,6 +346,7 @@ def test_lifecycle() -> None:
     reject(jobs.Investigation, dict(state, status="needs_clarification"))
     reply = dict(field="trade_id", value="Q-001", expected_revision=4)
     assert jobs.ClarifyCommand.model_validate(reply)
+    bad: dict[str, Any]
     for bad in (
         {"owner": "x"},
         {"field": "owner"},
@@ -449,11 +455,16 @@ def test_missing_stop_preserves_both_workflows() -> None:
     rule = assessment["rules"][0]
     assert rule["rule_version"] == 1 and rule["evidence"] == ["E1", "E3"]
     assert assessment["state"] == rule["state"] == "unknown"
-    assert rule["observed"] is None and rule["limit_excess"] == "unknown"
+    assert (
+        rule["observed"] is None
+        and rule["limit_excess"]["state"] == "unavailable"
+        and rule["limit_excess"]["reason"]
+    )
     assert f02["coverage"] == {"numerator": 0, "denominator": 1}
     assert f02["compliance"]["state"] == "unavailable"
     for fields in (
         {"limit_excess": "0.00"},
+        {"limit_excess": "unknown"},
         {"observed": "0.00"},
         {"rule_version": 2},
         {"evidence": ["E1"]},
@@ -475,6 +486,7 @@ def test_missing_stop_preserves_both_workflows() -> None:
                 ),
             ),
         )
+    bad_f02: dict[str, Any] | None
     for bad_f02 in (None, dict(f02, assessments=[], coverage=f02["compliance"])):
         reject(jobs.Report, dict(data, workflow_results=dict(results, F02=bad_f02)))
     reject(jobs.Report, dict(data, workflow_results={"F01": f01}))
@@ -532,7 +544,7 @@ def test_empty_assessment_and_small_sample() -> None:
     missing = dict(state="unavailable", reason="No assessed trades.")
     empty = single_result("F02", dict(assessments=[], coverage=missing, compliance=missing))
     assert jobs.Report.model_validate(empty)
-    comparison = dict(
+    comparison: dict[str, Any] = dict(
         metric="next_entry_inr",
         after_loss=dict(count=4, median="36000"),
         after_win=dict(count=5, median="20000"),
@@ -558,7 +570,7 @@ def test_empty_assessment_and_small_sample() -> None:
 
 
 def test_claims_and_unknown_sse() -> None:
-    claim = dict(
+    claim: dict[str, Any] = dict(
         original="Guaranteed tomorrow?",
         interpretation="Future guarantee",
         observed=None,
@@ -572,7 +584,7 @@ def test_claims_and_unknown_sse() -> None:
     data.update(findings=[dict(notice, observed=None)], sources=[])
     assert jobs.Report.model_validate(data)
     for verdict in ("unverifiable", "unknown", "insufficient evidence", "incomplete"):
-        event = dict(id=4, event="finding", data=dict(notice, verdict=verdict))
+        event: dict[str, Any] = dict(id=4, event="finding", data=dict(notice, verdict=verdict))
         assert Event.model_validate(event)
         assert jobs.Observation.model_validate(dict(event["data"], observed=None))
         reject(jobs.Observation, dict(event["data"], observed="10%"))
@@ -690,4 +702,397 @@ def test_typed_timeline_requires_distinct_supported_fills() -> None:
     reject(jobs.Report, data)
     del data["sources"][1]["details"]
     reject(jobs.Report, data)
-    assert jobs.Investigation.model_validate_json(BLOCKS[8])
+    assert jobs.CompactReport.model_validate_json(BLOCKS[8])
+
+
+# CC-00 W01-M08. Each single-field fault has a valid control, so a neighboring
+# check cannot hide an untested predicate.
+def test_observed_cutoff_independent_of_availability() -> None:
+    data = example("completed")
+    extra = {"id": "extra", "ref": "fixture-v1/extra", "at": NOW, "available_at": NOW}
+    data["sources"].append(extra)
+    assert jobs.Report.model_validate(data)
+    extra["at"] = "2026-12-15T12:00:01+05:30"
+    reject(jobs.Report, data)
+
+
+def test_citation_resolution_without_a_second_guard() -> None:
+    data = example("completed")
+    observation = dict(kind="session", observed="morning", evidence=["E1"])
+    data["findings"].append(observation)
+    assert jobs.Report.model_validate(data)
+    observation["evidence"] = ["foreign"]
+    reject(jobs.Report, data)
+
+
+def test_fill_time_must_match_source_time() -> None:
+    data = example("completed")
+    data["sources"][1]["details"]["executed_at"] = "2026-12-15T11:41:59+05:30"
+    reject(jobs.Report, data)
+
+
+def test_observed_unknown_requires_its_own_evidence() -> None:
+    data: dict[str, Any] = dict(kind="market", verdict="unknown", observed=None, evidence=[])
+    assert jobs.Observation.model_validate(data)
+    reject(jobs.Observation, dict(data, observed="10%"))
+
+
+@pytest.mark.parametrize("kind", ["gross_pnl", "planned_risk", "limit_excess", "loss_beyond_plan"])
+def test_monetary_kind_cannot_be_relabeled_as_text(kind: str) -> None:
+    data = dict(kind=kind, evidence=["E1"])
+    assert jobs.MonetaryFinding.model_validate(dict(data, inr="1"))
+    reject(jobs.Observation, dict(data, observed="1"))
+
+
+@pytest.mark.parametrize("workflow", ["F01", "F02", "F04"])
+def test_explicit_jobs_require_relevant_context(workflow: str) -> None:
+    data = {"workflows": [workflow]}
+    context = {"question": "Did ABC rise?"} if workflow == "F04" else {"trade_ids": ["Q-001"]}
+    assert jobs.InvestigationCommand.model_validate({**data, **context})
+    reject(jobs.InvestigationCommand, data)
+
+
+def test_preview_rejects_future_quote() -> None:
+    data = json.loads(BLOCKS[4])
+    assert p.Preview.model_validate(data)
+    data["quote"]["at"] = "2026-12-15T10:00:01+05:30"
+    reject(p.Preview, data)
+
+
+@pytest.mark.parametrize(
+    "changes", [{"closed_at": None}, {"gross_pnl": None}, {"state": "open"}, {"closed_at": NOW}]
+)
+def test_trade_closure_and_chronology(changes: dict[str, object]) -> None:
+    trade = json.loads(BLOCKS[1])["items"][0]
+    assert a.Trade.model_validate(trade)
+    reject(a.Trade, {**trade, **changes})
+
+
+def test_receipt_cannot_overdraw() -> None:
+    data = json.loads(BLOCKS[5])
+    assert p.Receipt.model_validate(dict(data, cash_after="0.00"))
+    reject(p.Receipt, dict(data, cash_after="-0.000001"))
+
+
+def test_truthy_consent_is_not_consent() -> None:
+    reject(p.Confirm, dict(preview_id="p", confirmed="yes"))
+
+
+def test_outer_instrument_is_bound_to_guard() -> None:
+    data = dict(
+        workflows=["F04", "F05"], inputs={"F04": {"symbol": "OTHER", "claim": "Up?"}, "F05": F05}
+    )
+    assert jobs.InvestigationCommand.model_validate(dict(data, instrument_id=F05["instrument_id"]))
+    reject(jobs.InvestigationCommand, dict(data, instrument_id="sim_other"))
+
+
+def test_compact_projection_is_read_only() -> None:
+    compact = json.loads(BLOCKS[8])
+    assert jobs.CompactReport.model_validate(compact)
+    for model in (jobs.Report, jobs.Investigation):
+        reject(model, compact)
+    assert "workflow_results" in jobs.Report.model_json_schema()["required"]
+    reject(jobs.CompactReport, dict(compact, status="partial"))
+    reject(jobs.CompactReport, dict(compact, workflows=["F01"]))
+    reject(jobs.CompactReport, dict(compact, findings=compact["findings"][:-1]))
+    reject(jobs.CompactReport, example("completed"))
+    compact["findings"][0]["evidence"] = ["E1"]
+    reject(jobs.CompactReport, compact)
+
+
+def test_unrequested_sale_and_unavailable_excess() -> None:
+    data = example("completed")
+    f01 = data["workflow_results"]["F01"]
+    f01["hypothetical_sale"] = {"state": "not_requested"}
+    assert jobs.Report.model_validate(data)
+    f01["hypothetical_sale"]["gross_pnl"] = "0.00"
+    reject(jobs.Report, data)
+    data = example("missing-stop")
+    rule = data["workflow_results"]["F02"]["assessments"][0]["rules"][0]
+    rule["limit_excess"] = {"state": "unavailable"}
+    reject(jobs.Report, data)
+
+
+def test_decimal_equivalence_and_inconsistent_risk() -> None:
+    data = example("completed")
+    f01 = data["workflow_results"]["F01"]
+    f01["gross_pnl"] = "-4500"
+    f01["planned_risk"] = "2000.0"
+    assessment = data["workflow_results"]["F02"]["assessments"][0]
+    rule = assessment["rules"][0]
+    rule.update(threshold="1000", limit_excess="1000.0000")
+    assert jobs.Report.model_validate(data)
+    data["findings"] = [f for f in data["findings"] if f["kind"] != "limit_excess"]
+    rule["limit_excess"] = "7"
+    reject(jobs.Report, data)
+    rule.update(state="pass", limit_excess="1000")
+    assessment["state"] = "pass"
+    data["workflow_results"]["F02"]["compliance"]["numerator"] = 1
+    reject(jobs.Report, data)
+
+
+def bar_source(key: str, instrument: str, at: str = NOW) -> dict[str, Any]:
+    return dict(
+        id=key,
+        ref="fixture-v1/" + key,
+        at=at,
+        available_at=at,
+        details=dict(
+            exchange="NSE",
+            instrument_id=instrument,
+            interval="5m",
+            adjustment_basis="unadjusted",
+            open="100",
+            high="111",
+            low="99",
+            close="110",
+            volume=210,
+        ),
+    )
+
+
+def test_f04_bar_evidence() -> None:
+    claim = dict(
+        original="Closed at 110?",
+        interpretation="Closing price",
+        observed="110.00",
+        source_at=NOW,
+        evidence=["B"],
+        verdict="supported",
+    )
+    data = single_result("F04", dict(claims=[claim]))
+    bar = bar_source("B", "sim_abc")
+    data["sources"] = [bar]
+    assert jobs.Report.model_validate(data)
+    for key in ("exchange", "instrument_id", "interval", "adjustment_basis"):
+        invalid = {k: v for k, v in bar["details"].items() if k != key}
+        reject(jobs.Report, dict(data, sources=[dict(bar, details=invalid)]))
+    for bad in (
+        {"exchange": "other"},
+        {"volume": -1},
+        {"close": 110.0},
+        {"high": "90"},
+        {"low": "101"},
+    ):
+        reject(jobs.Report, dict(data, sources=[dict(bar, details={**bar["details"], **bad})]))
+    for invalid_time in (None, "2026-12-15T09:59:59+05:30", "2026-12-15T12:00:01+05:30"):
+        reject(jobs.Report, dict(data, sources=[dict(bar, available_at=invalid_time)]))
+    for private in example("completed")["sources"]:
+        reject(
+            jobs.Report,
+            dict(
+                data,
+                sources=[dict(private, id="B")],
+                workflow_results={"F04": {"claims": [dict(claim, source_at=private["at"])]}},
+            ),
+        )
+
+
+def test_benchmark_requires_aligned_cited_bars() -> None:
+    data = example("completed")
+    end = "2026-12-15T10:05:00+05:30"
+    bars = [
+        bar_source("B1", "sim_abc"),
+        bar_source("B2", "sim_abc", end),
+        bar_source("B3", "sim_index"),
+        bar_source("B4", "sim_index", end),
+    ]
+    data["sources"].extend(bars)
+    benchmark = dict(
+        instrument_id="sim_index",
+        stock_return_pct="0",
+        benchmark_return_pct="0",
+        evidence=["B1", "B2", "B3", "B4"],
+    )
+    data["workflow_results"]["F01"]["benchmark"] = benchmark
+    assert jobs.Report.model_validate(data)
+    for bad in ({"interval": "15m"}, {"adjustment_basis": "split"}, {"instrument_id": "other"}):
+        original = bars[0]["details"]
+        bars[0]["details"] = {**original, **bad}
+        reject(jobs.Report, data)
+        bars[0]["details"] = original
+    for bad_ref in ("B3", "E1", "foreign"):
+        benchmark["evidence"] = ["B1", "B2", "B3", bad_ref]
+        reject(jobs.Report, data)
+    benchmark["evidence"] = ["B1", "B2", "B3", "B4"]
+    bars[0]["at"] = "2026-12-15T09:55:00+05:30"
+    reject(jobs.Report, data)
+
+
+@pytest.mark.parametrize("stop", ["200", "205"])
+def test_preview_invalid_stop_requires_unknown_dependent_amounts(stop: str) -> None:
+    data = json.loads(BLOCKS[4])
+    checks = data["checks"]
+    checks[0]["actual"] = stop
+    reject(p.Preview, data)
+    guard = dict(
+        status="compliant", rule_version=1, checks=[dict(check, evidence=["M"]) for check in checks]
+    )
+    reject(jobs.Report, single_result("F05", guard))
+    checks[0]["state"] = "unknown"
+    reject(p.Preview, dict(data, status="incomplete", preview_id=None, expires_at=None))
+    reject(
+        jobs.Report,
+        single_result(
+            "F05",
+            dict(
+                status="incomplete",
+                rule_version=1,
+                checks=[dict(c, evidence=["M"]) for c in checks],
+            ),
+        ),
+    )
+    data.update(status="violation", preview_id=None, expires_at=None)
+    checks[0]["state"] = "violation"
+    for i in (1, 2):
+        checks[i].update(actual=None, state="unknown")
+    assert p.Preview.model_validate(data)
+    for i in (1, 2):
+        for bad in (
+            {"actual": "-500.00", "state": "pass"},
+            {"actual": "0.00"},
+            {"actual": "-500.00"},
+        ):
+            changed = checks.copy()
+            changed[i] = {**checks[i], **bad}
+            reject(p.Preview, dict(data, checks=changed))
+    reject(p.Preview, dict(data, checks=checks[:1] + checks[2:]))
+
+
+def test_partial_and_mixed_limits() -> None:
+    data = example("missing-stop")
+    missing = dict(state="unavailable", reason="Rules timed out")
+    f02 = data["workflow_results"]["F02"]
+    f02.update(assessments=[], coverage=missing, compliance=missing, failed_work=["rule lookup"])
+    data["status"] = "partial"
+    assert jobs.Report.model_validate(data)
+    data = example("missing-stop")
+    data["workflows"].append("F05")
+    data["sources"].append(dict(id="M", ref="fixture-v1/proposal", at=NOW))
+    checks = [dict(check, evidence=["M"]) for check in json.loads(BLOCKS[4])["checks"]]
+    checks[1].update(actual="1500", state="violation")
+    checks[2].update(actual="1500")
+    checks[0].update(actual="185")
+    guard = dict(status="violation", rule_version=1, checks=checks, limit_excess="500.00")
+    data["workflow_results"]["F05"] = guard
+    assert jobs.Report.model_validate(data)
+    guard["limit_excess"] = "0.00"
+    reject(jobs.Report, data)
+
+
+def test_error_projection_and_event_workflow() -> None:
+    data = json.loads((ROOT / "contracts/examples/validation-422.json").read_text(encoding="utf-8"))
+    assert c.Error.model_validate(data).model_dump(mode="json") == data
+    denied = example("denied-404")
+    assert "fields" not in c.Error.model_validate(denied).model_dump()
+    reject(c.Error, dict(denied, fields=data["fields"]))
+    field = data["fields"][0]
+    for bad in (
+        {"path": "untrusted_key"},
+        {"path": "inputs.F05.owner"},
+        {"code": "sensitive"},
+        {"input": "sensitive"},
+        {"value": "sensitive"},
+    ):
+        reject(c.Error, dict(data, fields=[{**field, **bad}]))
+    reject(c.Error, dict(data, fields=[field] * 33))
+    event = dict(
+        id=1, event="finding", data=dict(kind="gross_pnl", evidence=["E1", "E2"], workflow="F01")
+    )
+    assert Event.model_validate(event)
+    reject(Event, dict(event, data=dict(kind="claim", workflow="F06", evidence=["E1"])))
+
+
+def test_timeline_resolves_before_matching_gross() -> None:
+    data = example("completed")
+    data["workflow_results"]["F01"]["timeline"] = ["E1", "foreign"]
+    reject(jobs.Report, data)
+
+
+def test_hypothetical_rejects_unbound_evidence() -> None:
+    data = example("completed")
+    data["workflow_results"]["F01"]["hypothetical_sale"]["evidence"] = ["E1", "foreign"]
+    reject(jobs.Report, data)
+
+
+def test_open_trade_evidence_is_report_local() -> None:
+    section = dict(trade_id="open", open_quantity=1, reason="Open position", evidence=["M"])
+    data = single_result("F01", section)
+    assert jobs.Report.model_validate(data)
+    section["evidence"] = ["foreign"]
+    reject(jobs.Report, data)
+
+
+@pytest.mark.parametrize("group", ["comparisons", "frequency"])
+def test_behaviour_evidence_is_report_local(group: str) -> None:
+    comparison = dict(
+        metric="next_entry_inr",
+        after_win=dict(count=5, median="10"),
+        after_loss=dict(count=5, median="10"),
+        sample="sufficient",
+        difference_pct="0",
+        evidence=["M"],
+    )
+    section: dict[str, Any] = dict(
+        from_date="2026-12-01",
+        to_date="2026-12-15",
+        excluded=0,
+        comparisons=[comparison],
+        frequency=[dict(session="2026-12-15", entries=1, evidence=["M"])],
+        sample_limitations=[],
+    )
+    data = single_result("F03", section)
+    assert jobs.Report.model_validate(data)
+    section[group][0]["evidence"] = ["M", "M"]
+    reject(jobs.Report, data)
+
+
+def test_claim_rejects_duplicate_support() -> None:
+    claim = dict(
+        original="Up 10%?",
+        interpretation="Close change",
+        observed="10%",
+        source_at=NOW,
+        verdict="supported",
+        evidence=["M"],
+    )
+    data = single_result("F04", dict(claims=[claim]))
+    assert jobs.Report.model_validate(data)
+    claim["evidence"] = ["M", "M"]
+    reject(jobs.Report, data)
+
+
+def test_guard_rejects_unbound_evidence() -> None:
+    checks = [dict(check, evidence=["M"]) for check in json.loads(BLOCKS[4])["checks"]]
+    data = single_result("F05", dict(status="compliant", rule_version=1, checks=checks))
+    assert jobs.Report.model_validate(data)
+    checks[0]["evidence"] = ["foreign"]
+    reject(jobs.Report, data)
+
+
+def test_f01_alone_rejects_risk_without_stop() -> None:
+    data = example("completed")
+    data["workflows"] = ["F01"]
+    del data["workflow_results"]["F02"]
+    data["findings"] = [f for f in data["findings"] if f["kind"] != "limit_excess"]
+    assert jobs.Report.model_validate(data)
+    data["sources"][2]["details"]["stop"] = None
+    reject(jobs.Report, data)
+
+
+@pytest.mark.parametrize("kind", ["gross_pnl", "limit_excess"])
+def test_projected_amount_must_match_section(kind: str) -> None:
+    data = example("completed")
+    fact = next(f for f in data["findings"] if f["kind"] == kind)
+    fact["inr"] = "7.00"
+    reject(jobs.Report, data)
+
+
+def test_consistent_strategy_cannot_disagree_with_autopsy() -> None:
+    data = example("completed")
+    data["findings"] = [f for f in data["findings"] if f["kind"] != "limit_excess"]
+    assert jobs.Report.model_validate(data)
+    data["workflow_results"]["F02"]["assessments"][0]["rules"][0].update(
+        observed="2500.00", limit_excess="1500.00"
+    )
+    reject(jobs.Report, data)

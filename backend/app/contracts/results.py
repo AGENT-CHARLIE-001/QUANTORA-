@@ -1,12 +1,12 @@
 """Read-only workflow outcomes for the report envelope. No execution capabilities."""
 
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
 from .common import Array, Count, Day, Id, Instant, Money, Positive, Price, Text, Wire
-from .paper import ENTRY_RULES, AmountCheck, CountCheck, PositionBlock
+from .paper import ENTRY_RULES, AmountCheck, CountCheck, PositionBlock, validate_stop_dependencies
 
 References = Annotated[Array[Id], Field(min_length=1)]
 
@@ -25,6 +25,10 @@ class Result(Wire):
     # Required work that failed within an otherwise useful section. An unknown
     # verdict after successful checking does not belong in this list.
     failed_work: Array[Text] = ()
+
+
+class NotRequested(Wire):
+    state: Literal["not_requested"]
 
 
 class Hypothetical(Wire):
@@ -47,7 +51,7 @@ class Autopsy(Result):
     gross_pnl: Money
     planned_risk: Money | Unavailable
     loss_beyond_plan: Money | Unavailable
-    hypothetical_sale: Hypothetical | Unavailable
+    hypothetical_sale: Hypothetical | Unavailable | NotRequested
     benchmark: Benchmark | Unavailable | None = None
 
     @model_validator(mode="after")
@@ -83,12 +87,23 @@ class RiskRule(Rule):
     rule: Literal["planned_risk"]
     observed: Money | None
     threshold: Price
-    limit_excess: Money | Literal["unknown"]
+    limit_excess: Money | Unavailable
 
     @model_validator(mode="after")
     def known_excess(self) -> Self:
-        if (self.state == "unknown") != (self.limit_excess == "unknown"):
-            raise ValueError("unassessed risk has unknown excess")
+        if self.state == "unknown":
+            if self.observed is not None or not isinstance(self.limit_excess, Unavailable):
+                raise ValueError("unknown risk requires an unavailable excess")
+            return self
+        if self.observed is None or isinstance(self.limit_excess, Unavailable):
+            raise ValueError("assessed risk requires both amounts")
+        with localcontext() as ctx:
+            ctx.prec = 28
+            difference = Decimal(self.observed) - Decimal(self.threshold)
+            if (self.state == "violation") != (difference > 0) or Decimal(self.limit_excess) != max(
+                Decimal(0), difference
+            ):
+                raise ValueError("risk state or excess inconsistent with the stated limit")
         return self
 
 
@@ -264,6 +279,8 @@ class Guard(Result):
     status: Literal["compliant", "violation", "incomplete"]
     rule_version: Positive | None
     checks: Annotated[Array[RiskCheck], Field(min_length=1)]
+    # F05 excess belongs to this proposal, independent of F02 historical excess.
+    limit_excess: Money | Unavailable | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def risk_checks(self) -> Self:
@@ -274,12 +291,25 @@ class Guard(Result):
             or len(rules) != len(self.checks)
         ):
             raise ValueError("report every entry risk check exactly once")
-        checks = {check.rule: check for check in self.checks}
-        if checks["stop_below_entry"].state == "violation":
-            for name in ("planned_risk", "projected_daily_loss"):
-                if checks[name].state != "unknown" or checks[name].actual is not None:
-                    raise ValueError("invalid stop leaves dependent amounts unavailable")
+        validate_stop_dependencies(self.checks)
         for check in self.checks:
+            if (
+                isinstance(check, RiskAmount)
+                and check.rule == "planned_risk"
+                and self.limit_excess is not None
+            ):
+                if check.state == "unknown":
+                    if not isinstance(self.limit_excess, Unavailable):
+                        raise ValueError("unavailable proposal risk cannot yield excess")
+                elif check.actual is not None and check.threshold is not None:
+                    with localcontext() as ctx:
+                        ctx.prec = 28
+                        excess = max(Decimal(0), Decimal(check.actual) - Decimal(check.threshold))
+                        if (
+                            isinstance(self.limit_excess, Unavailable)
+                            or Decimal(self.limit_excess) != excess
+                        ):
+                            raise ValueError("proposal excess contradicts planned risk")
             if check.actual is not None and not check.evidence:
                 raise ValueError("observed amount requires evidence")
             if check.state != "unknown" and (
