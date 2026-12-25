@@ -9,6 +9,69 @@ Use the [subagent execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) for the wave 
 
 ## Dispatch log
 
+### W01 correction cycle 01 · 25 December 2026
+
+Independent verdict **changes requested**. Supersedes 24 December status. W02 blocked. No merge, migration, provider activation or runner. Prior releases recorded at 28a31f77799fad6628ee7b40f27021ea822a9ff8. CX-00 confirmed clean separate worktrees. Reissue only these paths. Each base_sha is the prior candidate for every finding assigned on that row. Acknowledge before editing.
+
+Formal CC-00 / CC-01 P1-03 handoff received via the cycle instruction and confirmed on origin. F08 awaits fresh read-only CX-R-03 confirmation at 7fee76a3c39df41e24b6dfc1c79865a16c01ca77 against 7f9f72dd2265a2eec072663882aaa27ecdceccab with npm inputs from 48c561fe70ff4cbe0c8439429fe95b5ae68a0a37. No shell writes.
+
+```yaml
+- task: "P1-01-C01"
+  owner: "CX-01"
+  reviewer: "CC-R-01"
+  base_sha: "48c561fe70ff4cbe0c8439429fe95b5ae68a0a37"
+  contract_ref: "docs/HLD.md v1 and companion contracts @ 7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  branch: "feature/p1-01-cx01"
+  write_paths: ["compose.yaml",".github/workflows/offline.yml"]
+  shared_reservations: ["compose.yaml",".github/workflows/offline.yml"]
+  depends_on: []
+  acceptance_ids: ["G1","W01-M01","W01-M02","W01-M03"]
+  integration_order: 1
+  state: "changes_requested"
+- task: "P1-02-C01"
+  owner: "CX-02"
+  reviewer: "CC-R-02"
+  base_sha: "d975eaff369c1f0fea5521e65a5a47b6f44f2482"
+  contract_ref: "docs/API_CONTRACTS.md v1 and companion contracts @ 7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  branch: "feature/p1-02-cx02"
+  write_paths: ["backend/app/contracts/","contracts/examples/","backend/tests/contracts/"]
+  shared_reservations: ["contracts/examples/"]
+  depends_on: []
+  acceptance_ids: ["Q-001","W01-H01","W01-H02","W01-M04","W01-M05","W01-M06","W01-M07","W01-M08"]
+  integration_order: 2
+  state: "changes_requested"
+- task: "P1-04-C01"
+  owner: "CX-03"
+  reviewer: "CC-R-04"
+  base_sha: "9f9fb3d04fe3bd37153b8583271c4bfbd9ba2dd5"
+  contract_ref: "docs/EVALUATION_STRATEGY.md v1 and companion contracts @ 7f9f72dd2265a2eec072663882aaa27ecdceccab"
+  branch: "feature/p1-04-cx03"
+  write_paths: ["evals/datasets/","evals/fixtures/","evals/rubric.md"]
+  shared_reservations: []
+  depends_on: []
+  acceptance_ids: ["F10","W01-H03","W01-M09","W01-M10"]
+  integration_order: 4
+  state: "changes_requested"
+```
+
+| Finding | Failure and required retest |
+|---|---|
+| W01-M01 / P101-F1 | Premature CI stop. Separate offline unit and private integration checks, mark absent suites pending. |
+| W01-M02 / P101-F2 | Missing examples. Verify read-only frontend fixture access. |
+| W01-M03 / P101-F3 | Backend egress. Test local HTTP, private data access and blocked egress. |
+| W01-H01 / P102-F1 | Missing-stop F02 lost. Require gross, unknown assessment, 0/1 coverage and unavailable comparisons. |
+| W01-H02 | Contradictory F05 references. Reject conflicts and test independent multi-intent inputs. |
+| W01-M04 / P102-F2 | Wrong array keywords. Inspect generated minItems and maxItems. |
+| W01-M05 / P102-F3 | Missing typed F01–F05 outcomes. Test completed, inconclusive and partial. |
+| W01-M06 / P102-F4 | Missing existing and unresolved position rejections. Test non-executable previews. |
+| W01-M07 / P102-F5 | Align unknown SSE findings with reports. Require evidence for facts. |
+| W01-M08 / P102-F6 | Add negative tests and demonstrate detection of representative mutations. |
+| W01-H03 / P104-F1 | S03/S04 lack valid controls. Check both accounts, own, absent, foreign, streams and stale resume. |
+| W01-M09 / P104-F2 | R04 lacks F05 ID. Retain free-text routing and F04-only lookup. |
+| W01-M10 / P104-F3 | F05-02/03 invalid risk. Require unavailable dependent results and independent cash and exposure. |
+
+H is high and M medium. CX-01 uses quantora-c01-cx01, quantora_c01_cx01, c01:cx01:, private volumes and loopback 18001/15173. Other authors need no services. Run locked checks, schema and static label checks as applicable. Return review protocol §3 evidence and release. CC-00 please provide detailed mutation findings if available and acknowledge wire proposals before freeze.
+
 ### W01 review requests · 24 December 2026
 
 [Dispatch](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/78f3d1744fdf160492fc249b9225a098f35efa92) on `feature/p1-w01-cx00`. The states below supersede the original ready records. All three Codex writers acknowledged their clean isolated base, submitted evidence and released their reservations to CX-00 for review only. No outstanding child edits. No independent verdicts, integration, main update or next-wave authority.

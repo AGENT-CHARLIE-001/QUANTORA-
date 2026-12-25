@@ -3,6 +3,19 @@
 **Product owner** Charlie · **AI engine** ARGUS · **Coordination baseline** 23 December 2026  
 Applies to Codex, Claude Code, their delegated workers and reviewers. Read at task start, after a handoff and after synchronising a worktree. This file is the shared decision index. Git does not refresh another worker's checkout automatically.
 
+## W01 correction cycle 01 · 25 December 2026
+
+[Current dispatch](TASKS.md#dispatch-log) supersedes previous status. W02 and merge blocked. Keep historical Q-001 apart from the fresh INR 100000 account. API §5 rejects contradictory explicit commands with 422. Ambiguous free text may clarify.
+
+### Proposals pending approval
+
+- C01-D1. Prefer bounded read-only market bars and volume projections with source, basis and availability for F08 over browser provider access. A new public route requires approval.
+- C01-D2. Pass authorised instrument selections to F05. Keep market lookup limited to F04. Seek approval for any public lookup.
+- C01-D3. Consider optional safe field paths and codes on 422 without echoed input or changes to generic errors.
+- C01-D4. Evaluate pinned openapi-typescript with npm drift checks against future exported schemas. Preserve decimal strings. No installation here.
+- C01-D5. Propose CC-01 for login and rule-editing views under future reservations, retaining backend validation.
+- C01-D6. Validate a single VITE_API_BASE_URL for HTTP and streams, loopback only locally, excluding credentials, query and fragment.
+
 ## Current position
 
 | Item | Recorded state |
