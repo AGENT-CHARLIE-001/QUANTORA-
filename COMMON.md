@@ -46,6 +46,15 @@ Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superse
 - Source.details can carry NSE OHLCV with instrument_id, interval and adjustment_basis. Source.at is close time and available_at controls eligibility. Use aligned series for benchmarks. Invalid stops require a violation and unknown risk and projected loss with null actual values.
 - CX02-C01-D2 previously accepted. Optional workflow on finding events and C01-D3 allowlisted validation fields now need consumer checks. Omit fields on generic errors. See contracts/examples/validation-422.json. No change to public routes. Defer generation per the pinned TypeScript conditions below.
 
+## W01 independent verdicts · 25 December 2026
+
+[Current W01 register](TASKS.md#dispatch-log) supersedes earlier review states. All four component SHAs verified within scope. Only combined review is authorised. W02, contract freeze and merge to main remain blocked.
+
+- CX02-C01-D1. For holding_seconds, after_win and after_loss mean winning and losing trades. This satisfies CC-02’s stated naming condition without changing the wire keys. For next_entry_inr the groups still refer to the preceding trade.
+- CC-02 accepted CX02-C01-D2, C01-D3, typed bars, optional finding workflow, CompactReport and not_requested at 32ab94ebf29d4ed5eefce40f59bb79b231ed1c6d. CC-00 reported generation with TypeScript 5.9.3 and strict compilation with 7.1.2.
+- W01-D4. [API §5](docs/API_CONTRACTS.md#5-investigations-and-follow-ups) applies the F02 timeframe within the shared selection. An excluded trade creates no assessment obligation. Failure to assess an eligible trade cannot be hidden. P102-C02-F2 tracks the implementation gap.
+- W01-D5. Default hypothetical to enabled to preserve F01-A and the canonical request. Explicit false selects not_requested. Keep the compact illustration separate from the live fixture. Review these clarifications before freeze.
+
 ## Current position
 
 | Item | Recorded state |

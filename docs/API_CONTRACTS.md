@@ -170,7 +170,11 @@ Checks use pass, violation or unknown. A conforming exit checks ownership, quant
 | F04 | Claim text in question or inputs, optional symbol, ≤5 atomic claims | Original and interpreted claims, observed values, verdict and source time |
 | F05 | Instrument, entry, quantity, segment and stop | Read-only risk checks. No executable ID |
 
-For multiple explicit workflows, key inputs by workflow ID. Shared trade_ids and as_of apply to all relevant workflows. Ask for clarification on conflicting references. Never fetch an unrelated trade through thread history.
+For multiple explicit workflows, key inputs by workflow ID. Shared trade_ids and as_of apply to all relevant workflows. Apply the F02 date range as an additional filter within the authorised selection. A completed F02 may exclude the F01 trade when its entry session falls outside that range. Count only eligible trades in F02 coverage. An in-scope lookup failure must be reported in failed_work or a failed section. Preserve surviving verified results as partial. Never fetch an unrelated trade through thread history.
+
+When F05 is selected, the outer instrument_id belongs to F05. A nested F05 ID must agree. F04 may independently resolve a different symbol. Reject contradictory explicit references and incomplete explicit proposals with 422. Clarify ambiguous free text.
+
+Omitting inputs.F01.hypothetical defaults to enabled, as in F01-A. Explicit false yields `{"state":"not_requested"}` in hypothetical_sale. A requested comparison missing a stop yields `{"state":"unavailable","reason":"No recorded stop at entry."}`. Keep assumptions and execution uncertainty separate from actual fills.
 
 ```json
 {
@@ -193,6 +197,12 @@ For multiple explicit workflows, key inputs by workflow ID. Shared trade_ids and
 ```
 
 **GET /investigations/{id}** — Always return investigation_id, thread_id, trace_id, revision, status, mode, as_of and workflows. Queued or running responses can include current_stage. A paused response adds clarification with field and question. Failed responses carry a safe error. A terminal report includes findings, sources and limitations. Partial reports preserve verified findings and missing sections. The client renders hypothetical scenarios separately.
+
+**Live response examples** — Use the canonical [completed Q-001 report](../contracts/examples/q-001-completed.json) and [missing-stop report](../contracts/examples/q-001-missing-stop.json). Every completed or partial report requires workflow_results keyed by selected workflow, with one outcome per selection. A successful inconclusive check can complete. Partial requires failed work and surviving verified results.
+
+F01 includes the cited timeline and comparisons. F02 records versioned assessments, compliance and coverage. Missing stop alone retains gross −4500.00, an unknown risk rule, structured unavailable limit_excess and coverage 0/1. F03 groups depend on the metric. For holding_seconds, after_win and after_loss mean winning and losing trades. For next_entry_inr they describe the preceding trade. F04 cites market evidence. Price bars give exchange, instrument_id, interval, adjustment_basis, OHLC decimal strings and volume. Source at marks close and available_at controls eligibility. F05 proposal excess belongs in workflow_results.F05.limit_excess and remains separate from historical rule assessments.
+
+**Legacy illustration for CompactReport only** — The following abbreviated projection is retained for reading older examples. Producers must use the full response above.
 
 ```json
 {
@@ -259,6 +269,8 @@ data: {"status":"completed","investigation_id":"inv_001"}
 For a pause, emit needs_clarification with field, question and revision, then close. Terminal statuses are completed, partial, failed and cancelled. Close after one terminal event. Send comment heartbeats during inactivity. Resume with Last-Event-ID and replay only later events. Deduplicate by investigation and sequence. If history is unavailable return 409 EVENT_WINDOW_EXPIRED before streaming. Fetch current report instead. A disconnected client does not cancel the investigation.
 
 ## 7. Errors, CLI and test gates
+
+Only 422 VALIDATION_ERROR may include optional fields. See the [canonical validation error](../contracts/examples/validation-422.json). Supply 1–32 entries with an allowlisted schema path and machine code. Omit fields when absent. Map unknown keys to a safe enclosing path. Never echo rejected values, arbitrary keys or raw exceptions. Missing and foreign resources retain the same generic 404.
 
 ```json
 {"code":"PREVIEW_STALE","message":"The replay price changed. Review a new preview before confirming.","retryable":false,"trace_id":"tr_001"}

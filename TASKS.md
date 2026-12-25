@@ -9,6 +9,28 @@ Use the [subagent execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) for the wave 
 
 ## Dispatch log
 
+### W01 combined review dispatch · 25 December 2026
+
+CC-00 final §12 supersedes prior verdicts below. Independent verification is limited to each exact SHA and its W01 scope. No integration verdict, contract freeze, W02 or main merge. No open author reservations.
+
+| Order | Task | Verified SHA | Independent review |
+|---|---|---|---|
+| 1 | P1-01 | d630c827d6dd77930e5dd7ed0123a425d0c1ef73 | CC-R-01 |
+| 2 | P1-02 | 32ab94ebf29d4ed5eefce40f59bb79b231ed1c6d | Fresh CC-R-02, contract models only |
+| 3 | P1-03 | 7fee76a3c39df41e24b6dfc1c79865a16c01ca77 | CX-R-03, shell only |
+| 4 | P1-04 | be969f54bb3affd2e80d442c7ea7fb469dc81e17 | CC-R-04, static dataset only |
+
+P1-W01-COMB / CX-00 / fresh non-author CX-R-W01 / base 7f9f72dd2265a2eec072663882aaa27ecdceccab / API v1 with W01 decisions. CX-00 reserves COMMON.md, TASKS.md and docs/API_CONTRACTS.md on feature/p1-w01-cx00 at 435936c80976df6a22beb93e5aa1044b182c90be for publication. On feature/p1-w01-combined assemble only that revision and the four exact reviewed trees in table order, with no application edits. Review Q-001, W01-M01–M10, shell, static labels, examples and locked offline checks. Record results separately.
+
+#### Open findings on P1-02-C02
+
+- **P102-C02-F1 Medium** · CX-02 before P2-03. CC-R-02 caught the 13 + 20 targeted mutations, but 20 of 56 additional mutations survived, including one equivalent. In backend/tests/contracts/test_wire.py cover risk equal to and below the limit, zero excess floor and unknown amounts for F02 and F05, flat bars, benchmark alignment and invalid stops. At results.py:102 replacing > with >= misclassifies 1000 against 1000. Require failing tests for each non-equivalent regression.
+- **P102-C02-F2 Medium** · CX-02 before P2-05. investigations.py:487–499,547–550 can reject valid mixed selections. Retest Q-001 in F01 alongside F02 assessing another trade. Explicitly out-of-range Q-001 permits completed. In-scope failed lookup requires partial with failed_work and surviving assessments. Protect missing-stop checks and keep F02 coverage scoped to its eligible selection.
+- **P102-C02-F3 Medium** · raised from reviewer Low because an executable preview can mislead before confirmation. CC-02 owns the P2-04 acceptance gate with CX-02 for contract changes. paper.py:125–167 and results.py:295–312 allow contradictory state and amounts. Reject compliant previews for risk 3000 vs 1000 or projected loss 9000 vs 3000, withhold executable IDs, test equality and recompute on confirmation. CX-01 must also check Guard before P3-03.
+- **P102-C02-F4 Low** · CX-02 before P2-05. investigations.py:581–583 permits only bars as benchmark citations. Define and test a separate corporate-action citation or typed support. Retain alignment and availability checks to avoid unsupported adjustment claims.
+
+Keep P101-C01-F1 due before P2-04 and earlier unresolved Low findings. CX-02 tracks frequency metadata, further examples and null semantics by P1-06, stream details by P4-02. CX-01 owns isolated generation by P1-07 and safe 422 handling by P2-01. CC-01 owns client validation by P1-07. CX-03 checks time and SMA20 state by P2-03. CX-00 resolves candle, instrument and planned-stop projections by P2-06. These are deadlines only.
+
 ### W01 P1-02-C02 · submitted for review
 
 This entry supersedes the dispatch state below. CX-02 released all three reservations including shared examples. Fresh CC-R-02 review required. No freeze, integration, W02 or main merge.
