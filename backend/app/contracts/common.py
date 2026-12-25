@@ -34,13 +34,9 @@ def _true(value: object) -> Literal[True]:
 ExplicitTrue = Annotated[Literal[True], BeforeValidator(_true)]
 
 
-def _freeze(value: object) -> object:
-    if isinstance(value, list):
-        return tuple(value)
-    return value
-
-
-Array = Annotated[tuple[T, ...], BeforeValidator(_freeze)]
+# JSON arrays decode to lists. Coerce only the outer collection so item types
+# stay strict and Pydantic applies length constraints to the array schema.
+Array = Annotated[tuple[T, ...], Field(strict=False)]
 Text = Annotated[str, Field(pattern=r"\S")]
 Question = Annotated[Text, Field(max_length=4000)]
 Id = Annotated[str, Field(pattern=r"^[^\s\x00-\x1f\x7f]+$")]

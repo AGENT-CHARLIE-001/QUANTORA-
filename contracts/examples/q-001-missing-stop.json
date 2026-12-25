@@ -32,7 +32,9 @@
         "quantity": 100,
         "price": "1500.00",
         "executed_at": "2026-12-15T10:15:00+05:30"
-      }
+      },
+      "available_at": "2026-12-15T10:15:00+05:30",
+      "purpose": "decision"
     },
     {
       "id": "E2",
@@ -45,7 +47,9 @@
         "quantity": 100,
         "price": "1455.00",
         "executed_at": "2026-12-15T11:42:00+05:30"
-      }
+      },
+      "available_at": "2026-12-15T11:42:00+05:30",
+      "purpose": "outcome"
     },
     {
       "id": "E3",
@@ -55,11 +59,67 @@
         "stop": null,
         "max_risk": "1000.00",
         "rule_version": 1
-      }
+      },
+      "available_at": "2026-12-15T10:10:00+05:30",
+      "purpose": "decision"
     }
   ],
   "limitations": [
     "Gross amounts exclude charges. Exit price does not establish intent.",
     "No recorded stop. Planned risk, limit excess, loss beyond plan and the hypothetical stop sale are unavailable."
-  ]
+  ],
+  "workflow_results": {
+    "F01": {
+      "trade_id": "Q-001",
+      "timeline": [
+        "E1",
+        "E2"
+      ],
+      "gross_pnl": "-4500.00",
+      "planned_risk": {
+        "state": "unavailable",
+        "reason": "No recorded stop at entry."
+      },
+      "loss_beyond_plan": {
+        "state": "unavailable",
+        "reason": "No recorded stop at entry."
+      },
+      "hypothetical_sale": {
+        "state": "unavailable",
+        "reason": "No recorded stop at entry."
+      }
+    },
+    "F02": {
+      "assessments": [
+        {
+          "trade_id": "Q-001",
+          "decision_at": "2026-12-15T10:15:00+05:30",
+          "state": "unknown",
+          "rules": [
+            {
+              "rule": "planned_risk",
+              "state": "unknown",
+              "rule_version": 1,
+              "observed": null,
+              "threshold": "1000.00",
+              "limit_excess": "unknown",
+              "evidence": [
+                "E1",
+                "E3"
+              ],
+              "reason": "No recorded stop at entry."
+            }
+          ]
+        }
+      ],
+      "compliance": {
+        "state": "unavailable",
+        "reason": "No assessed trades."
+      },
+      "coverage": {
+        "numerator": 0,
+        "denominator": 1
+      }
+    }
+  }
 }

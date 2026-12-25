@@ -76,7 +76,35 @@ class ExitCheck(Check):
     threshold: bool | None
 
 
-RuleCheck = Annotated[AmountCheck | CountCheck | ExitCheck, Field(discriminator="rule")]
+class PositionBlock(Wire):
+    """An existing or unresolved long blocks a new dependent entry only."""
+
+    rule: Literal["existing_position", "unresolved_position"]
+    state: Literal["violation"]
+    actual: ExplicitTrue
+    threshold: bool
+
+    @model_validator(mode="after")
+    def no_existing_position(self) -> Self:
+        if self.threshold:
+            raise ValueError("a blocking position must be absent")
+        return self
+
+
+RuleCheck = Annotated[
+    AmountCheck | CountCheck | ExitCheck | PositionBlock, Field(discriminator="rule")
+]
+ENTRY_RULES = frozenset(
+    {
+        "stop_below_entry",
+        "planned_risk",
+        "projected_daily_loss",
+        "daily_entries",
+        "exposure_pct",
+        "cash_required",
+    }
+)
+EXIT_RULES = frozenset({"ownership", "quantity", "session", "fill_price"})
 
 
 class Preview(Wire):
@@ -106,18 +134,11 @@ class Preview(Wire):
             raise ValueError("missing check values")
         if (self.status == "violation") != any(c.state == "violation" for c in self.checks):
             raise ValueError("violation takes precedence")
+        rules = {c.rule for c in self.checks}
+        if len(rules) != len(self.checks) or (rules & EXIT_RULES and rules - EXIT_RULES):
+            raise ValueError("duplicate or mixed entry and exit checks")
         if executable:
-            rules = {c.rule for c in self.checks}
-            entry = {
-                "stop_below_entry",
-                "planned_risk",
-                "projected_daily_loss",
-                "daily_entries",
-                "exposure_pct",
-                "cash_required",
-            }
-            exit_rules = {"ownership", "quantity", "session", "fill_price"}
-            if len(rules) != len(self.checks) or rules not in (entry, exit_rules):
+            if rules not in (ENTRY_RULES, EXIT_RULES):
                 raise ValueError("incomplete check set")
             if (
                 not self.quote
@@ -125,7 +146,7 @@ class Preview(Wire):
                 or any(c.state != "pass" for c in self.checks)
             ):
                 raise ValueError("missing evidence or non-passing check")
-            if rules == entry and not self.rule_version:
+            if rules == ENTRY_RULES and not self.rule_version:
                 raise ValueError("missing entry rules")
         return self
 

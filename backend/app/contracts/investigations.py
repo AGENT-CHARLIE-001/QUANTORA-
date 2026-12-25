@@ -22,9 +22,23 @@ from .common import (
     Workflow,
 )
 from .portfolio import Fill
+from .results import (
+    Autopsy,
+    Behaviour,
+    Benchmark,
+    Claims,
+    FailedSection,
+    Guard,
+    Hypothetical,
+    OpenTrade,
+    References,
+    RiskRule,
+    Strategy,
+    Unavailable,
+    WorkflowResults,
+)
 
 TerminalStatus = Literal["completed", "partial", "failed", "cancelled"]
-References = Annotated[Array[Id], Field(min_length=1)]
 Selection = Annotated[Array[Id], Field(min_length=1, max_length=100)]
 
 
@@ -92,6 +106,14 @@ class InvestigationCommand(Wire):
     def context(self) -> Self:
         if not self.workflows and not self.question:
             raise ValueError("question or explicit workflows required")
+        guard = self.inputs.F05 if self.inputs else None
+        if (
+            guard
+            and guard.instrument_id
+            and self.instrument_id
+            and guard.instrument_id != self.instrument_id
+        ):
+            raise ValueError("conflicting F05 instrument references")
         if self.workflows:
             selected = set(self.workflows)
             if len(selected) != len(self.workflows):
@@ -108,11 +130,7 @@ class InvestigationCommand(Wire):
                 )
             ):
                 raise ValueError("claim required")
-            if "F05" in selected and not (
-                self.inputs
-                and self.inputs.F05
-                and (self.instrument_id or self.inputs.F05.instrument_id)
-            ):
+            if "F05" in selected and not (guard and (self.instrument_id or guard.instrument_id)):
                 raise ValueError("typed proposal required")
             # Resolve ambiguous references in the authorised context, never pick one here.
             if selected & {"F01", "F02"} and not (
@@ -287,9 +305,8 @@ class MonetaryFinding(Wire):
     evidence: References
 
 
-class Observation(Wire):
+class FindingNotice(Wire):
     kind: Id
-    observed: Text | None
     evidence: Array[Id]
     verdict: (
         Literal[
@@ -308,14 +325,27 @@ class Observation(Wire):
     ) = None
 
     @model_validator(mode="after")
-    def supported(self) -> Self:
-        if self.kind in {"gross_pnl", "planned_risk", "limit_excess", "loss_beyond_plan"}:
-            raise ValueError("monetary finding requires INR")
+    def factual_support(self) -> Self:
         if not self.evidence and (
-            self.observed is not None
+            self.kind in MONEY_KINDS
             or self.verdict
             not in {"insufficient evidence", "unverifiable", "unknown", "incomplete"}
         ):
+            raise ValueError("factual finding requires evidence")
+        return self
+
+
+MONEY_KINDS = {"gross_pnl", "planned_risk", "limit_excess", "loss_beyond_plan"}
+
+
+class Observation(FindingNotice):
+    observed: Text | None
+
+    @model_validator(mode="after")
+    def supported(self) -> Self:
+        if self.kind in MONEY_KINDS:
+            raise ValueError("monetary finding requires INR")
+        if self.observed is not None and not self.evidence:
             raise ValueError("observation requires evidence")
         return self
 
@@ -325,6 +355,7 @@ class Report(State):
     findings: Array[MonetaryFinding | Observation]
     sources: Array[Source]
     limitations: Array[Text]
+    workflow_results: WorkflowResults | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def references(self) -> Self:
@@ -341,10 +372,185 @@ class Report(State):
                 s.details.executed_at
             ) != datetime.fromisoformat(s.at):
                 raise ValueError("fill and source time mismatch")
+        sources = {source.id: source for source in self.sources}
         for finding in self.findings:
-            if not set(finding.evidence) <= ids:
-                raise ValueError("unknown report citation")
+            _resolve(finding.evidence, sources)
+        if self.workflow_results is None:
+            self._compact()
+        else:
+            self._sections(self.workflow_results, sources)
         return self
+
+    def _compact(self) -> None:
+        """API section 5 also illustrates a compact F01 + F02 monetary projection."""
+        facts = {f.kind: set(f.evidence) for f in self.findings if isinstance(f, MonetaryFinding)}
+        if (
+            self.status != "completed"
+            or set(self.workflows) != {"F01", "F02"}
+            or set(facts) != MONEY_KINDS
+            or len(self.findings) != len(facts)
+        ):
+            raise ValueError("typed results required for selected workflows")
+        gross, planned = facts["gross_pnl"], facts["planned_risk"]
+        if (
+            len(gross) < 2
+            or not (gross & planned)
+            or not (planned - gross)
+            or facts["limit_excess"] != planned
+            or facts["loss_beyond_plan"] != gross | planned
+        ):
+            raise ValueError("incomplete monetary evidence")
+        if any(isinstance(s.details, Plan) and s.details.stop is None for s in self.sources):
+            raise ValueError("cannot infer amounts from an absent stop")
+
+    def _sections(self, results: WorkflowResults, sources: dict[str, Source]) -> None:
+        if not self.workflows or set(self.workflows) != results.model_fields_set:
+            raise ValueError("each selected workflow requires exactly one result")
+        failed = False
+        surviving = False
+        for section in (results.F01, results.F02, results.F03, results.F04, results.F05):
+            if isinstance(section, FailedSection):
+                failed = True
+            elif section is not None:
+                surviving = True
+                failed = failed or bool(section.failed_work)
+        if (self.status == "partial") != failed or not surviving:
+            raise ValueError("partial requires failed work and surviving results")
+
+        # Keep assumptions in the typed F01 section, separate from actual
+        # monetary findings and free-text observation projections.
+        if any(f.kind.casefold().startswith("hypothetical") for f in self.findings):
+            raise ValueError("hypothetical outcomes belong in the separate F01 section")
+        autopsy = results.F01
+        facts = {
+            f.kind: f
+            for f in self.findings
+            if isinstance(f, MonetaryFinding) and f.kind in MONEY_KINDS
+        }
+        if len(facts) != sum(f.kind in MONEY_KINDS for f in self.findings):
+            raise ValueError("duplicate core monetary finding")
+        if isinstance(autopsy, Autopsy):
+            plans = [source for source in self.sources if isinstance(source.details, Plan)]
+            if (
+                len(plans) == 1
+                and isinstance(plans[0].details, Plan)
+                and plans[0].details.stop is None
+                and not isinstance(autopsy.planned_risk, Unavailable)
+            ):
+                raise ValueError("cannot use a missing stop")
+            if (
+                len(plans) == 1
+                and isinstance(results.F02, Strategy)
+                and not any(
+                    trade.trade_id == autopsy.trade_id
+                    and any(
+                        isinstance(r, RiskRule) and plans[0].id in r.evidence for r in trade.rules
+                    )
+                    for trade in results.F02.assessments
+                )
+            ):
+                raise ValueError("active risk rule must be assessed against its plan")
+
+            _validate_timeline(autopsy.timeline, sources)
+            gross = facts.get("gross_pnl")
+            if not gross or set(gross.evidence) != set(autopsy.timeline):
+                raise ValueError("gross requires the fill timeline")
+            for name, value in (
+                ("gross_pnl", autopsy.gross_pnl),
+                ("planned_risk", autopsy.planned_risk),
+                ("loss_beyond_plan", autopsy.loss_beyond_plan),
+            ):
+                fact = facts.get(name)
+                if (isinstance(value, Unavailable) and fact) or (
+                    isinstance(value, str) and (not fact or fact.inr != value)
+                ):
+                    raise ValueError("inconsistent autopsy amount")
+            if isinstance(autopsy.hypothetical_sale, Hypothetical):
+                _resolve(autopsy.hypothetical_sale.evidence, sources)
+            if isinstance(autopsy.benchmark, Benchmark):
+                _resolve(autopsy.benchmark.evidence, sources)
+        elif isinstance(autopsy, OpenTrade):
+            _resolve(autopsy.evidence, sources)
+        if isinstance(results.F02, Strategy):
+            for trade in results.F02.assessments:
+                if datetime.fromisoformat(trade.decision_at) > datetime.fromisoformat(self.as_of):
+                    raise ValueError("future decision")
+                for rule in trade.rules:
+                    _resolve(rule.evidence, sources, trade.decision_at)
+                    if isinstance(rule, RiskRule):
+                        if (
+                            rule.state == "unknown"
+                            and len(results.F02.assessments) == 1
+                            and facts.keys() & {"planned_risk", "limit_excess", "loss_beyond_plan"}
+                        ):
+                            raise ValueError("unknown risk cannot produce monetary findings")
+                        for ref in rule.evidence:
+                            plan = sources[ref].details
+                            if isinstance(plan, Plan) and (
+                                plan.rule_version != rule.rule_version
+                                or plan.max_risk != rule.threshold
+                                or (plan.stop is None and rule.state != "unknown")
+                            ):
+                                raise ValueError("risk assessment contradicts its plan")
+                        if isinstance(autopsy, Autopsy) and trade.trade_id == autopsy.trade_id:
+                            if isinstance(autopsy.planned_risk, Unavailable):
+                                if rule.state != "unknown" or "limit_excess" in facts:
+                                    raise ValueError("unavailable risk must stay unknown")
+                            elif rule.observed != autopsy.planned_risk:
+                                raise ValueError("risk differs across workflows")
+                            excess = facts.get("limit_excess")
+                            if excess and excess.inr != rule.limit_excess:
+                                raise ValueError("inconsistent excess")
+        if isinstance(results.F03, Behaviour):
+            for comparison in results.F03.comparisons:
+                _resolve(comparison.evidence, sources)
+            for day in results.F03.frequency:
+                _resolve(day.evidence, sources)
+        if isinstance(results.F04, Claims):
+            for claim in results.F04.claims:
+                _resolve(claim.evidence, sources)
+                if claim.source_at and not any(
+                    datetime.fromisoformat(claim.source_at) == datetime.fromisoformat(sources[i].at)
+                    for i in claim.evidence
+                ):
+                    raise ValueError("unreferenced claim time")
+        if isinstance(results.F05, Guard):
+            for check in results.F05.checks:
+                _resolve(check.evidence, sources)
+
+
+def _validate_timeline(refs: tuple[str, ...], sources: dict[str, Source]) -> None:
+    """The full F01 timeline contains fills in execution order, never plan snapshots."""
+    _resolve(refs, sources)
+    fills: list[Fill] = []
+    for ref in refs:
+        fill = sources[ref].details
+        if not isinstance(fill, Fill):
+            raise ValueError("timeline requires fill details")
+        if fills and datetime.fromisoformat(fill.executed_at) < datetime.fromisoformat(
+            fills[-1].executed_at
+        ):
+            raise ValueError("timeline is out of order")
+        fills.append(fill)
+    if not fills or fills[0].side != "buy" or fills[-1].side != "sell":
+        raise ValueError("closed trade requires both entry and exit")
+    if len({f.fill_id for f in fills}) != len(fills):
+        raise ValueError("duplicate timeline fill")
+
+
+def _resolve(
+    refs: tuple[str, ...], sources: dict[str, Source], decision_at: str | None = None
+) -> None:
+    if len(set(refs)) != len(refs) or not set(refs) <= sources.keys():
+        raise ValueError("duplicate or unknown report citation")
+    if decision_at:
+        cutoff = datetime.fromisoformat(decision_at)
+        for key in refs:
+            source = sources[key]
+            if source.purpose == "outcome" or any(
+                datetime.fromisoformat(t) > cutoff for t in (source.at, source.available_at) if t
+            ):
+                raise ValueError("ineligible decision evidence")
 
 
 class Investigation(

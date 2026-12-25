@@ -327,7 +327,7 @@ def test_typed_inputs() -> None:
 
 def test_lifecycle() -> None:
     state = example("completed")
-    for key in ("findings", "sources", "limitations"):
+    for key in ("findings", "sources", "limitations", "workflow_results"):
         del state[key]
     for status, extra in (
         ("queued", {}),
@@ -374,3 +374,320 @@ def test_sse() -> None:
         dict(id=1, event="tool_completed", data=dict(tool="submit", outcome="ok", elapsed_ms=2)),
     )
     reject(Event, dict(id=0, event="queued", data=dict(investigation_id="i")))
+
+
+def test_all_array_schemas() -> None:
+    # Exercise both modes the schema publisher will consume.
+    def inspect(node: object) -> None:
+        if isinstance(node, dict):
+            if node.get("type") == "array":
+                assert "minLength" not in node and "maxLength" not in node
+            for value in node.values():
+                inspect(value)
+        elif isinstance(node, list):
+            for item in node:
+                inspect(item)
+
+    for route in ROUTES:
+        for model in [route.body, route.query, route.params, route.headers, route.response]:
+            if model:
+                inspect(model.model_json_schema(mode="validation"))
+                inspect(model.model_json_schema(mode="serialization"))
+    for cls, key, minimum, maximum in (
+        (jobs.InvestigationCommand, "workflows", 1, 5),
+        (jobs.InvestigationCommand, "trade_ids", 1, 100),
+        (jobs.ClaimInput, "claims", 1, 5),
+        (jobs.State, "workflows", None, 5),
+        (jobs.MonetaryFinding, "evidence", 1, None),
+        (a.Trade, "fills", 1, None),
+    ):
+        node = cls.model_json_schema()["properties"][key]
+        array = node["anyOf"][0] if "anyOf" in node else node
+        assert (array.get("minItems"), array.get("maxItems")) == (minimum, maximum)
+
+
+def test_f05_instrument_resolution() -> None:
+    outer = dict(workflows=["F05"], instrument_id="sim_abc")
+    no_id = {k: v for k, v in F05.items() if k != "instrument_id"}
+    for data in (
+        dict(outer, inputs={"F05": no_id}),
+        dict(outer, inputs={"F05": F05}),
+        dict(workflows=["F05"], inputs={"F05": F05}),
+    ):
+        assert jobs.InvestigationCommand.model_validate(data)
+    reject(jobs.InvestigationCommand, dict(workflows=["F05"], inputs={"F05": no_id}))
+    reject(
+        jobs.InvestigationCommand, dict(outer, inputs={"F05": dict(F05, instrument_id="sim_xyz")})
+    )
+    for key in ("entry", "quantity", "segment", "stop"):
+        reject(
+            jobs.InvestigationCommand,
+            dict(outer, inputs={"F05": {k: v for k, v in F05.items() if k != key}}),
+        )
+    assert jobs.InvestigationCommand.model_validate({"question": "Can I risk that other stock?"})
+    mixed = dict(
+        workflows=["F04", "F05"],
+        inputs={"F04": {"symbol": "XYZ", "claim": "XYZ rose 5%"}, "F05": F05},
+    )
+    assert jobs.InvestigationCommand.model_validate(mixed)
+    reject(jobs.InvestigationCommand, dict(mixed, instrument_id="sim_other"))
+
+
+def test_missing_stop_preserves_both_workflows() -> None:
+    data = example("missing-stop")
+    assert json.loads(jobs.Report.model_validate(data).model_dump_json(exclude_unset=True)) == data
+    results = data["workflow_results"]
+    f01 = results["F01"]
+    f02 = results["F02"]
+    assert f01["gross_pnl"] == "-4500.00"
+    for key in ("planned_risk", "hypothetical_sale", "loss_beyond_plan"):
+        assert f01[key]["state"] == "unavailable"
+        reject(
+            jobs.Report, dict(data, workflow_results=dict(results, F01=dict(f01, **{key: "0.00"})))
+        )
+    assessment = f02["assessments"][0]
+    rule = assessment["rules"][0]
+    assert rule["rule_version"] == 1 and rule["evidence"] == ["E1", "E3"]
+    assert assessment["state"] == rule["state"] == "unknown"
+    assert rule["observed"] is None and rule["limit_excess"] == "unknown"
+    assert f02["coverage"] == {"numerator": 0, "denominator": 1}
+    assert f02["compliance"]["state"] == "unavailable"
+    for fields in (
+        {"limit_excess": "0.00"},
+        {"observed": "0.00"},
+        {"rule_version": 2},
+        {"evidence": ["E1"]},
+        {"evidence": ["E2", "E3"]},
+        {"evidence": ["E3", "foreign"]},
+    ):
+        bad = dict(assessment, rules=[dict(rule, **fields)])
+        reject(
+            jobs.Report,
+            dict(data, workflow_results=dict(results, F02=dict(f02, assessments=[bad]))),
+        )
+    for metric in ("compliance", "coverage"):
+        reject(
+            jobs.Report,
+            dict(
+                data,
+                workflow_results=dict(
+                    results, F02=dict(f02, **{metric: {"numerator": 1, "denominator": 1}})
+                ),
+            ),
+        )
+    for bad_f02 in (None, dict(f02, assessments=[], coverage=f02["compliance"])):
+        reject(jobs.Report, dict(data, workflow_results=dict(results, F02=bad_f02)))
+    reject(jobs.Report, dict(data, workflow_results={"F01": f01}))
+    reject(jobs.Report, dict(data, workflow_results=None))
+    reject(jobs.Report, dict(data, findings=[]))
+    reject(
+        jobs.Report, dict(data, findings=data["findings"] + [dict(data["findings"][0], inr="0")])
+    )
+    full = example("completed")
+    reject(jobs.Report, dict(data, findings=full["findings"]))
+    reject(jobs.Report, dict(data, findings=full["findings"], workflow_results=None))
+    reject(jobs.Report, dict(data, findings=[*data["findings"], full["findings"][2]]))
+
+
+def test_partial_requires_failure_and_verified_survivor() -> None:
+    data = example("completed")
+    failed = {"status": "failed", "reason": "Read timeout"}
+    reject(jobs.Report, dict(data, findings=[], sources=[], limitations=[], workflow_results=None))
+    reject(jobs.Report, dict(data, status="partial"))
+    reject(jobs.Report, dict(data, workflows=["F01"]))
+    reject(jobs.Report, dict(data, workflows=["F01", "F02", "F03"]))
+    data["workflow_results"]["F02"] = failed
+    data["findings"] = [f for f in data["findings"] if f["kind"] != "limit_excess"]
+    reject(jobs.Report, data)
+    data.update(status="partial", limitations=["F02 timed out."])
+    assert jobs.Report.model_validate(data)
+    data["workflow_results"]["F01"] = failed
+    reject(jobs.Report, data)
+
+
+def test_cutoff_and_invalid_facts() -> None:
+    data = example("completed")
+    for key in ("at", "available_at"):
+        changed = dict(data["sources"][2], **{key: "2026-12-15T10:16:00+05:30"})
+        reject(jobs.Report, dict(data, sources=[*data["sources"][:2], changed]))
+    for bad in ("2026-02-30T00:00:00Z", "2026-12-15T10:00:00", "2026-12-15T10:00:00+24:00", 123):
+        reject(jobs.Report, dict(data, as_of=bad))
+    for bad in ("NaN", "1e10", "0.1234567", -4500, True):
+        reject(jobs.MonetaryFinding, dict(data["findings"][0], inr=bad))
+    data["workflow_results"]["F02"]["assessments"][0]["decision_at"] = "2026-12-16T12:00:00Z"
+    reject(jobs.Report, data)
+
+
+def single_result(workflow: str, result: dict[str, Any]) -> dict[str, Any]:
+    return dict(
+        example("completed"),
+        workflows=[workflow],
+        findings=[],
+        sources=[dict(id="M", ref="fixture-v1/market", at=NOW)],
+        workflow_results={workflow: result},
+    )
+
+
+def test_empty_assessment_and_small_sample() -> None:
+    missing = dict(state="unavailable", reason="No assessed trades.")
+    empty = single_result("F02", dict(assessments=[], coverage=missing, compliance=missing))
+    assert jobs.Report.model_validate(empty)
+    comparison = dict(
+        metric="next_entry_inr",
+        after_loss=dict(count=4, median="36000"),
+        after_win=dict(count=5, median="20000"),
+        difference_pct=missing,
+        sample="insufficient",
+        evidence=["M"],
+    )
+    result = dict(
+        from_date="2026-12-01",
+        to_date="2026-12-15",
+        excluded=1,
+        comparisons=[comparison],
+        frequency=[dict(session="2026-12-15", entries=1, evidence=["M"])],
+        sample_limitations=["Fewer than five after losses."],
+    )
+    data = single_result("F03", result)
+    assert jobs.Report.model_validate(data)
+    comparison["difference_pct"] = "80"
+    reject(jobs.Report, data)
+    comparison["after_loss"]["count"] = 5
+    comparison["sample"] = "sufficient"
+    assert jobs.Report.model_validate(data)
+
+
+def test_claims_and_unknown_sse() -> None:
+    claim = dict(
+        original="Guaranteed tomorrow?",
+        interpretation="Future guarantee",
+        observed=None,
+        verdict="unverifiable",
+        source_at=None,
+        absence_reason="Future event",
+        evidence=[],
+    )
+    data = single_result("F04", dict(claims=[claim]))
+    notice = dict(kind="claim", verdict="unverifiable", evidence=[])
+    data.update(findings=[dict(notice, observed=None)], sources=[])
+    assert jobs.Report.model_validate(data)
+    for verdict in ("unverifiable", "unknown", "insufficient evidence", "incomplete"):
+        event = dict(id=4, event="finding", data=dict(notice, verdict=verdict))
+        assert Event.model_validate(event)
+        assert jobs.Observation.model_validate(dict(event["data"], observed=None))
+        reject(jobs.Observation, dict(event["data"], observed="10%"))
+    for bad in (
+        {"kind": "gross_pnl"},
+        {"verdict": "supported"},
+        {"verdict": "contradicted"},
+        {"verdict": None},
+        {"token": "synthetic"},
+    ):
+        reject(Event, dict(id=4, event="finding", data={**notice, **bad}))
+    claim["verdict"] = "supported"
+    reject(jobs.Report, data)
+    claim.update(
+        original="Up 10%?",
+        interpretation="Close change",
+        observed="10%",
+        source_at=NOW,
+        evidence=["M"],
+        absence_reason=None,
+    )
+    factual = single_result("F04", dict(claims=[claim]))
+    assert jobs.Report.model_validate(factual)
+    claim["source_at"] = "2027-01-01T00:00:00Z"
+    reject(jobs.Report, factual)
+    claim.update(verdict="conflicting evidence", source_at=NOW)
+    reject(jobs.Report, factual)
+
+
+def test_guard_is_read_only_and_invalid_stop_propagates() -> None:
+    checks = [dict(c, evidence=["M"]) for c in json.loads(BLOCKS[4])["checks"]]
+    guard = dict(status="compliant", rule_version=1, checks=checks)
+    assert jobs.Report.model_validate(single_result("F05", guard))
+    reject(jobs.Report, single_result("F05", dict(guard, preview_id="pv")))
+    checks[0].update(state="violation", actual="200.00")
+    guard["status"] = "violation"
+    data = single_result("F05", guard)
+    reject(jobs.Report, data)
+    for i in (1, 2):
+        checks[i].update(state="unknown", actual=None)
+    assert jobs.Report.model_validate(data)
+    for i in (1, 2):
+        for bad in ("0.00", "-1.00"):
+            checks[i]["actual"] = bad
+            reject(jobs.Report, data)
+        checks[i]["actual"] = None
+    checks[4].update(state="unknown", evidence=[])
+    reject(jobs.Report, data)
+
+
+def test_position_blocks_and_valid_exit() -> None:
+    original = json.loads(BLOCKS[4])
+    for rule in ("existing_position", "unresolved_position"):
+        blocked = dict(rule=rule, state="violation", actual=True, threshold=False)
+        data = dict(original, checks=[*original["checks"], blocked])
+        reject(p.Preview, data)
+        data.update(status="violation", preview_id=None, expires_at=None)
+        assert p.Preview.model_validate(data)
+        reject(p.Preview, dict(data, preview_id="p"))
+        reject(p.Preview, dict(data, expires_at=original["expires_at"]))
+        reject(p.Preview, dict(data, status="incomplete"))
+    checks = [
+        dict(rule=k, state="pass", actual=v, threshold=v)
+        for k, v in (
+            ("ownership", True),
+            ("quantity", 100),
+            ("session", True),
+            ("fill_price", "200.00"),
+        )
+    ]
+    assert p.Preview.model_validate(dict(original, checks=checks, rule_version=None))
+    reject(p.Preview, dict(original, checks=checks + [original["checks"][0]]))
+
+
+def test_mutated_command_boundaries() -> None:
+    reject(p.Confirm, {"preview_id": "p"})
+    reject(p.Confirm, {"preview_id": "p", "confirmed": 1.0})
+    reject(
+        c.WriteHeaders, {"Idempotency-Key": "a" * 16, "Authorization": "Bearer synthetic", **KEY}
+    )
+    reject(
+        c.StreamHeaders, {"Authorization": "Bearer synthetic", **KEY, "Accept": "text/event-stream"}
+    )
+    reject(
+        jobs.InvestigationCommand,
+        dict(workflows=["F05"], inputs={"F05": dict(F05, account_id="other")}),
+    )
+    reject(jobs.InvestigationCommand, dict(workflows=["F05"], inputs={"F05": dict(F05, entry=200)}))
+    reject(
+        jobs.InvestigationCommand, dict(workflows=["F05"], inputs={"F05": dict(F05, quantity=True)})
+    )
+
+
+@pytest.mark.parametrize(
+    "kind", ["hypothetical_gross", "hypothetical_sale", "hypothetical_gross_pnl"]
+)
+@pytest.mark.parametrize("value_field", ["inr", "observed"])
+def test_missing_stop_cannot_gain_a_hypothetical_finding(kind: str, value_field: str) -> None:
+    data = example("missing-stop")
+    data["findings"].append({"kind": kind, value_field: "0.00", "evidence": ["E1", "E3"]})
+    reject(jobs.Report, data)
+
+
+@pytest.mark.parametrize("timeline", [["E1", "E3"], ["E1"], ["E2", "E1"]])
+def test_gross_cannot_relabel_evidence_as_closed_fills(timeline: list[str]) -> None:
+    data = example("missing-stop")
+    data["findings"][0]["evidence"] = timeline
+    data["workflow_results"]["F01"]["timeline"] = timeline
+    reject(jobs.Investigation, data)
+
+
+def test_typed_timeline_requires_distinct_supported_fills() -> None:
+    data = example("completed")
+    data["sources"][1]["details"]["fill_id"] = data["sources"][0]["details"]["fill_id"]
+    reject(jobs.Report, data)
+    del data["sources"][1]["details"]
+    reject(jobs.Report, data)
+    assert jobs.Investigation.model_validate_json(BLOCKS[8])

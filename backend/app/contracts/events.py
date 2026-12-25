@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import Field, RootModel
 
 from .common import Count, Id, Positive, Wire, Workflow
-from .investigations import Clarification, References, TerminalStatus
+from .investigations import Clarification, FindingNotice, TerminalStatus
 
 
 class QueuedData(Wire):
@@ -46,9 +46,8 @@ class ToolData(Wire):
     elapsed_ms: Count
 
 
-class FindingData(Wire):
-    kind: Id
-    evidence: References
+class FindingData(FindingNotice):
+    """A safe projection. Do not stream values or provider content."""
 
 
 class PauseData(Clarification):
