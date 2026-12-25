@@ -9,6 +9,17 @@ Use the [subagent execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) for the wave 
 
 ## Dispatch log
 
+### W01 combined verdict · 25 December 2026
+
+**Verified for W01 combined scope** by fresh non-author CX-R-W01 at [0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa) on feature/p1-w01-combined. CX-00 assembled the four verified parents from the table below after [coordination and API clarifications](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/d52c1b4897ce0c8a76173fbf34e0a0189d914d66). Base 7f9f72dd2265a2eec072663882aaa27ecdceccab. Tree acebab19438a374cf164fd5e3141ca0002965274. No conflicts, no resolution edits and no overlapping component files. All 41 implementation files match their reviewed commits. Three coordination documents changed. Keep this evidence outside the reviewed tree. P1-01 through P1-04 remain verified in the scopes below. No done status, main merge, G1, contract freeze or W02 authority.
+
+- [GitHub Actions foundation run 51806228609](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51806228609) succeeded. Pending-suite warnings remain applicable.
+- CX-00, .remember/tmp/w01/combined. Git diff --check and exact tree comparisons passed. Locked local Docker images, read-only sources and network none. From backend, uv run --no-sync ruff check ., ruff format --check ., mypy app tests and pytest -q passed (104 tests). From frontend, npm ls --depth=0, npm run build including tsc and npm test passed (36 tests). Commands exited 0. Schema generation covered both modes for 13 routes. All six JSON examples parsed. All 85 request and 24 ownership bodies validated.
+- Initial additional probe exited 1 because it incorrectly compared label IDs to fixture path suffixes. Joining on fixture matched 100 unique pairs including 25 holdouts, 75 workflow, 10 routing and 15 safety cases. Corrected full rerun exited 0 without repository changes.
+- Local Compose project quantora-w01-dd4554ba, config with app profile, up --wait postgres redis, role and Redis assertions, backend no-default-route check and TEST-NET ENETUNREACH, then stop all exited 0. Services stopped, isolated volume retained. No full native Linux isolation or ingress retest claimed.
+- CX-R-W01 independently checked a clean export in .remember/tmp/w01/cxrw01. Git fetch, diff --check, component identity, links, offline uv lock check, Ruff, mypy app, pytest (104), read-only examples, npm build and Vitest (36), label joins, 85 requests and Q-001 probes passed. Future availability rejected for both reports. Compose config exited 0 with dummy settings and 1 as expected with missing credentials. Static CI/network review only for the reviewer. No repeat mutation campaign or service smoke by reviewer.
+- No new blockers. All open items below keep their owners and deadlines. HTTP, sign-in, runtime ownership, streams, migration and integration suites, generated client compatibility suite, screen reader, evaluation runner and scores remain unverified. Withhold the branch if further changes are required. Any changed candidate needs fresh review.
+
 ### W01 combined review dispatch · 25 December 2026
 
 CC-00 final §12 supersedes prior verdicts below. Independent verification is limited to each exact SHA and its W01 scope. No integration verdict, contract freeze, W02 or main merge. No open author reservations.

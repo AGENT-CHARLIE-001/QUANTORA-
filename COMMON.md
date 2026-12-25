@@ -55,6 +55,10 @@ Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superse
 - W01-D4. [API §5](docs/API_CONTRACTS.md#5-investigations-and-follow-ups) applies the F02 timeframe within the shared selection. An excluded trade creates no assessment obligation. Failure to assess an eligible trade cannot be hidden. P102-C02-F2 tracks the implementation gap.
 - W01-D5. Default hypothetical to enabled to preserve F01-A and the canonical request. Explicit false selects not_requested. Keep the compact illustration separate from the live fixture. Review these clarifications before freeze.
 
+## W01 combined review · 25 December 2026
+
+**Current status** supersedes prior W01 handoffs. CX-R-W01 independently verified [feature/p1-w01-combined at 0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/0c60ce1a538f184bdd03b663e65d67829a104cfa) for Wave 01 only. Use that tree for the live examples and API documentation. [Results and open risks](TASKS.md#dispatch-log) include P101-C01-F1 and P102-C02-F1–F4. No main merge, W02, freeze, G1 or provider activation authorised.
+
 ## Current position
 
 | Item | Recorded state |
