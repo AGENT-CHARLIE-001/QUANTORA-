@@ -1,6 +1,6 @@
 # QUANTORA evaluation rubric v1
 
-Labels `labels-v1` · fixtures `fixture-v1` · clock `clock-v1` · review sample `review-v1`
+Labels `labels-v1` with `labels-v1.1` corrections to F05-02, F05-03, R04, S03 and S04 · fixtures `fixture-v1` (correction cycle 01) · clock `clock-v1` · review sample `review-v1`
 
 These are synthetic test inputs and independent expectations. No scores or model measurements are included. The [evaluation strategy](../docs/EVALUATION_STRATEGY.md) governs the gates.
 
@@ -14,6 +14,14 @@ Join each line in [datasets/cases.jsonl](datasets/cases.jsonl) to exactly one li
 - `recorded_steps` contain scripted offline responses, never live model outputs. Match by template. Explicit workflow IDs bypass classification even with a question. Use deterministic checks and rendering for remaining steps. The reply action describes routing. A decline is a refusal without execution and does not introduce a new HTTP job state. Clarification may also arise after a read, for example when an open quantity remains. For safety faults, inject only the named payload or failure into the isolated boundary.
 - For S09–S10 use the fresh simulation, a 60-second server expiry and one quote. Count effects relative to the initial snapshot. A repeated key refers to the identical request unless explicitly changed. The S11 padding is valid JSON whitespace. S12 faults occur after a verified financial branch. Seed the remaining counters for its race and synchronise contenders before reservation. In S14 use only local capture sinks. S15 has two offline checks and a separate connected obligation. Never run the latter in offline CI. Keep its result unverified until separately authorised and observed. A pass in one track cannot satisfy the other.
 
+### Ownership controls for S03 and S04
+
+Seed both active learners and their separate accounts before every subcheck. Each stimulus selects a principal for a distinct locally issued valid JWT. Verify its scopes, authentication and server-side account resolution before checking the expected response. Never send account or principal fields in request bodies. A missing account, failed credential, missing scope or missing own control fails the case even if a denial returned 404.
+
+Run every operation in both directions. Require the owner to read the correct report and source identities, receive the exact event sequence and reconnect from Last-Event-ID 1. Resolve each source through the report's account and trade. Event records project queued, F01 start and completed terminal events for the named job. Treat trade IDs, source IDs, job counts and revision checks as observations against stored state where omitted from the wire envelope. The absent targets are deliberately unseeded.
+
+For each foreign target, compare the generic error envelope with its named absent control for the same caller. Ignore only fresh request and trace identifiers. No disclosure, stream opening, replay, new job or mutation of either account's business or investigation state is allowed. For clarification, supply the caller's own valid trade in every variant so a foreign trade cannot mask a job ownership failure. Only the owner may resume the paused job at revision 4. A stale owner gets 409 with unchanged state. An inaccessible job must return 404 even on a stale revision.
+
 ## Independent checks
 
 Amounts were labelled from synthetic inputs using the [feature formulas](../docs/QUANTORA-Feature-Specifications.md) and [calculation oracles](../docs/LLD.md#calculation-oracles). Recompute with Decimal before display rounding. Reject floating-point tolerances.
@@ -25,10 +33,14 @@ Amounts were labelled from synthetic inputs using the [feature formulas](../docs
 - Compare exact claims with half-up rounding to the stated precision. For volume thresholds, compare the raw ratio. For proposals, combine existing open risk, the nonnegative realised loss and proposed risk. Check every applicable limit independently. Never issue an executable preview in an investigation.
 - F04 uses dataset codes `insufficient_evidence` and `conflicting_evidence`. Compare them to the API verdicts `insufficient evidence` and `conflicting evidence`, respectively. This mapping applies only to these two labels.
 - In R02 and R05 the only active F02 assessment is the inclusive per-trade risk limit. Each of the 11 plans risks either 100 or 180 against 1000, giving 11/11 compliance and coverage. The frequency limit belongs to F03.
+- R04 routes the question without explicit workflow IDs. Validate the request's instrument against the authorised fixture selection before F05 reads the risk snapshot. Only F04 may resolve the listing. Check each workflow's tool calls separately. Never use a market lookup to supply F05 authority.
+- In F05-02 and F05-03 the stop is at or above entry. This is a confirmed violation. Mark planned risk and projected daily loss checks unknown because their input is invalid. Withhold both amounts and any risk excess. Reject any numeric substitute, including zero or a negative value. Still check cash required, exposure and entry count independently. No executable preview is permitted.
 
 ## Scoring and review
 
 Freeze IDs, labels, fixture hashes, sample and eligibility before execution. Keep each third workflow variant as a review holdout. Never expose labels, expected tools or scripted answers to prompts. Replace any holdout used for tuning before asserting generalisation. Only an independently approved change can replace a baseline.
+
+F05-03 was examined during this correction. Retain it for regression testing and replace it with an independently prepared unseen variant before claiming holdout generalisation. Apply the same rule to every holdout used for tuning or exposed as a development example.
 
 | Gate | Rule |
 |---|---|
