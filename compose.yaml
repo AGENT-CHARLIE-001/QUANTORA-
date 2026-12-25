@@ -58,9 +58,7 @@ services:
 
   backend:
     <<: *python
-    networks: [data, web]
-    ports:
-      - "127.0.0.1:${API_PORT:-8001}:8000"
+    networks: [data, api]
     environment:
       <<: *db
       PGUSER: quantora_app
@@ -77,9 +75,7 @@ services:
   frontend:
     build: ./frontend
     profiles: [app]
-    networks: [web]
-    ports:
-      - "127.0.0.1:${UI_PORT:-5173}:5173"
+    networks: [ui]
     environment:
       VITE_API_BASE_URL: http://127.0.0.1:${API_PORT:-8001}/api/v1
     volumes:
@@ -104,10 +100,53 @@ services:
         read_only: true
         bind: {create_host_path: false}
 
+  # Internal-only networks lack a published host route on Docker Desktop.
+  # Only the fixed-target TCP listener has a host-facing network. It has
+  # no data network, mounted credentials or source. It only forwards to the API and UI.
+  ingress:
+    image: haproxy:3.2-alpine@sha256:b0277d2d1dd31051fc74fe5f81b3ed1c9df10046b43a5ec3cf7eb3ce1e7a7d62
+    profiles: [app]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [loopback, api, ui]
+    depends_on: [backend, frontend]
+    ports:
+      - "127.0.0.1:${API_PORT:-8001}:8000"
+      - "127.0.0.1:${UI_PORT:-5173}:5173"
+    # Inline configs cannot be mounted on read-only containers by Compose.
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        exec haproxy -db -f /dev/stdin <<'CFG'
+        defaults
+          mode tcp
+          timeout connect 5s
+          timeout client 120s
+          timeout server 120s
+
+        resolvers docker
+          nameserver embedded 127.0.0.11:53
+          hold valid 10s
+
+        listen api
+          bind :8000
+          server api backend:8000 resolvers docker init-addr libc,none
+
+        listen ui
+          bind :5173
+          server ui frontend:5173 resolvers docker init-addr libc,none
+        CFG
+
 networks:
   data:
     internal: true
-  web:
+  api:
+    internal: true
+  ui:
+    internal: true
+  loopback:
 
 volumes:
   pgdata:

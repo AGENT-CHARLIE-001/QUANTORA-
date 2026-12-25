@@ -14,28 +14,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate local configuration and private infrastructure
-        run: |
-          export POSTGRES_PASSWORD=$(openssl rand -hex 32)
-          export MIGRATOR_PASSWORD=$(openssl rand -hex 32)
-          export APP_PASSWORD=$(openssl rand -hex 32)
-          compose() { docker compose --env-file .env.example -p quantora-ci "$@"; }
-          compose --profile app config --quiet
-          compose up --wait --wait-timeout 90
-          compose exec -T redis redis-cli ping | grep -x PONG
-          compose exec -T postgres psql -U postgres -d "$(compose exec -T postgres printenv POSTGRES_DB)" -Atc \
-            "SELECT NOT has_schema_privilege('quantora_app','public','CREATE')
-             AND has_schema_privilege('quantora_migrator','public','CREATE')" | grep -x t
-          compose stop
-
       - name: Install locked dependencies in pinned Python and Node images
         run: |
-          docker build -t quantora-python backend
+          docker build -t quantora-ci-backend -t quantora-ci-migrate backend
           docker build -t quantora-node frontend
 
       - name: Check Python without external network
         run: |
-          docker run --rm --network none -v "$PWD:/work:ro" quantora-python sh -ec '
+          docker run --rm --network none -v "$PWD:/work:ro" quantora-ci-backend sh -ec '
             if find . -name "*.py" | grep -q .; then
               uv run --no-sync ruff check .
               uv run --no-sync ruff format --check .
@@ -47,16 +33,80 @@ jobs:
             else
               echo "::warning::Pending mypy (backend/app absent)"
             fi
-            if [ -d tests ]; then
-              uv run --no-sync pytest -o cache_dir=/tmp/pytest
+            if [ ! -d tests/contracts ]; then
+              echo "::warning::Pending contract tests (backend/tests/contracts absent)"
+            fi
+            if [ -d tests ] && find tests -type f \
+                ! -path "tests/db/*" ! -path "tests/integration/*" \
+                \( -name "test_*.py" -o -name "*_test.py" \) | grep -q .; then
+              uv run --no-sync pytest -o cache_dir=/tmp/pytest \
+                --ignore=tests/db --ignore=tests/integration
             else
-              echo "::warning::Pending Pytest (backend/tests absent)"
+              echo "::warning::Pending offline Python tests"
             fi
           '
 
+      - name: Check private services, migrations and integration without internet access
+        run: |
+          export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          export MIGRATOR_PASSWORD=$(openssl rand -hex 32)
+          export APP_PASSWORD=$(openssl rand -hex 32)
+          compose() { docker compose --env-file .env.example -p quantora-ci "$@"; }
+          compose --profile app config --quiet
+          trap 'compose --profile app stop' EXIT
+          compose up --wait --wait-timeout 90
+          compose exec -T redis redis-cli ping | grep -x PONG
+          compose exec -T postgres psql -U postgres -d "$(compose exec -T postgres printenv POSTGRES_DB)" -Atc \
+            "SELECT NOT has_schema_privilege('quantora_app','public','CREATE')
+             AND has_schema_privilege('quantora_migrator','public','CREATE')" | grep -x t
+          # Compose run uses the application's internal networks and restricted role.
+          compose run --rm --no-deps -T backend python - <<'PY'
+          import errno, os, socket
+          import psycopg, redis
+          with psycopg.connect() as connection:
+              assert connection.execute("SELECT current_user").fetchone() == ("quantora_app",)
+          assert redis.Redis.from_url(os.environ["REDIS_URL"]).ping()
+          with open("/proc/net/route") as routes:
+              assert all(line.split()[1] != "00000000" for line in routes)
+          with socket.socket() as probe:
+              probe.settimeout(1)
+              assert probe.connect_ex(("192.0.2.1", 443)) == errno.ENETUNREACH
+          PY
+
+          if [ -f backend/alembic.ini ]; then
+            compose run --rm --no-deps -T migrate
+          else
+            echo "::warning::Pending migration upgrade (backend/alembic.ini absent)"
+          fi
+
+          for suite in db integration; do
+            if [ ! -d "backend/tests/$suite" ]; then
+              echo "::warning::Pending backend/tests/$suite"
+              continue
+            fi
+            # Only the database upgrade suite gets the migration role.
+            service=backend
+            if [ "$suite" = db ]; then service=migrate; fi
+            compose run --rm --no-deps -T -v "$PWD:/work:ro" "$service" \
+              uv run --no-sync pytest -o cache_dir=/tmp/pytest "tests/$suite"
+          done
+
       - name: Check TypeScript and components without external network
         run: |
-          docker run --rm --network none -v "$PWD/frontend:/source:ro" quantora-node sh -ec '
+          if [ ! -d frontend/tests/api ]; then
+            echo "::warning::Pending frontend contract compatibility tests (frontend/tests/api absent)"
+          fi
+          mounts=()
+          if [ -d contracts/examples ]; then
+            mounts+=(--mount "type=bind,src=$PWD/contracts/examples,dst=/work/contracts/examples,readonly")
+          else
+            echo "::warning::Pending canonical examples (contracts/examples absent)"
+          fi
+          docker run --rm --network none -v "$PWD/frontend:/source:ro" "${mounts[@]}" quantora-node sh -ec '
+            if [ -d ../contracts/examples ]; then
+              test -r ../contracts/examples/q-001-completed.json
+              test ! -w ../contracts/examples/q-001-completed.json
+            fi
             cp -R /source/. .
             if [ -d src ]; then
               npm run build
@@ -75,7 +125,7 @@ jobs:
           if [ -f evals/run.py ]; then
             docker run --rm --network none --user "$(id -u):$(id -g)" \
               -v "$PWD:/work" -e PYTHONPATH=/work:/work/backend \
-              quantora-python uv run --no-sync python -m evals.run --mode offline
+              quantora-ci-backend uv run --no-sync python -m evals.run --mode offline
           else
             echo "::warning::Pending offline evaluation (evals/run.py absent)"
           fi
