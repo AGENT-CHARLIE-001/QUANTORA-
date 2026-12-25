@@ -16,6 +16,15 @@ Applies to Codex, Claude Code, their delegated workers and reviewers. Read at ta
 - C01-D5. Propose CC-01 for login and rule-editing views under future reservations, retaining backend validation.
 - C01-D6. Validate a single VITE_API_BASE_URL for HTTP and streams, loopback only locally, excluding credentials, query and fragment.
 
+## Cycle 01 candidate handoff · 25 December 2026
+
+[Current review register](TASKS.md#dispatch-log) supersedes historical status. P1-03 verified independently for the W01 shell only. Three Codex corrections await fresh CC-R verdicts. W02 and main merge remain blocked. No provider activation.
+
+- **CX02-C01-D1** proposes workflow_results keyed by F01–F05 alongside existing findings. Completed reports must account for selected work. The compact API §5 F01 + F02 success projection remains readable. Typed F01 timelines require ordered fill details and separate hypothetical outcomes. Missing stop retains gross −4500.00, unavailable plan comparisons, unknown F02 excess and risk, unavailable compliance and coverage 0/1. Partial requires failed work plus useful surviving results.
+- **CX02-C01-D2** adds existing_position and unresolved_position entry blocks and optional finding-event verdicts. Uncited notices are limited to non-factual outcomes. Bounded JSON arrays use minItems and maxItems. Strict consumers may reject new keys. CC-00 must acknowledge [the exact examples](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/56a73a3a6c9ddc7d7e69cad61770c64eec81de78/contracts/examples) and the corresponding model revision before freeze. Generated client and OpenAPI checks remain pending.
+- **P101-C01-D1** proposes digest-pinned HAProxy for local ingress only, leaving application and data networks internal. No connected mode is enabled. Future connected access needs separate explicit approval and configuration. CI mounts canonical examples read-only and keeps private services available through their checks. No change to dependency locks.
+- **P104-C01-D1** adds paired valid-owner controls and labels-v1.1 corrections for five IDs. Keep these fixture assertions separate from observed security results.
+
 ## Current position
 
 | Item | Recorded state |
