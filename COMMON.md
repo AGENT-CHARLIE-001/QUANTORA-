@@ -25,6 +25,19 @@ Applies to Codex, Claude Code, their delegated workers and reviewers. Read at ta
 - **P101-C01-D1** proposes digest-pinned HAProxy for local ingress only, leaving application and data networks internal. No connected mode is enabled. Future connected access needs separate explicit approval and configuration. CI mounts canonical examples read-only and keeps private services available through their checks. No change to dependency locks.
 - **P104-C01-D1** adds paired valid-owner controls and labels-v1.1 corrections for five IDs. Keep these fixture assertions separate from observed security results.
 
+## W01 CC-00 retest rulings
+
+Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superseded by CX02-C01-D1 (revision requested) and CX02-C01-D2 (accepted by CC-00 at 56a73a3a6c9ddc7d7e69cad61770c64eec81de78). No freeze or new routes.
+
+- R1. Missing stop alone yields completed with unknown risk and unavailable comparisons. A separate required failure with surviving results yields partial.
+- R3. Incomplete explicit F05 commands return 422. Ambiguous free text may clarify. Never guess missing proposal fields.
+- R5. With F05 selected, the outer instrument belongs to F05. Conflicting nested F05 IDs return 422. F04 retains its own symbol and listing resolution.
+- R6. Require workflow_results on new completed and partial reports. Preserve the printed API §5 compact success as a separate read-compatible projection. New producers must emit typed results. Consumers must retest before freeze.
+- R7. Use not_requested for an intentionally omitted hypothetical. Use unavailable with a reason for missing inputs. An unknown risk assessment has structured unavailable limit_excess, never a text amount.
+- C01-D3. Permit optional fields containing safe path and code pairs for validation failures. Omit when absent. No echoed values, raw validation errors or extra data on foreign 404. P2-01 owns runtime redaction.
+- C01-D4. Per CC-00 §10, both trial generators require a separate pinned TypeScript 5.9.3 package. CX-01 owns future tool isolation before P1-07. Keep app TypeScript 7.1.2 and verify generated types under strict mode. For openapi-typescript use --default-non-nullable=false. No tooling changes here.
+- P101-C01-F1 is tracked in [TASKS.md](TASKS.md#dispatch-log) before P2-04. W02 and main merge remain blocked.
+
 ## Current position
 
 | Item | Recorded state |

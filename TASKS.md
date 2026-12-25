@@ -9,6 +9,29 @@ Use the [subagent execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) for the wave 
 
 ## Dispatch log
 
+### W01 second API correction dispatch
+
+CC-00 cycle 01 report §§6, 9–11 received. Supersedes prior status. CC-R-01 verified d630c827d6dd77930e5dd7ed0123a425d0c1ef73 and CC-R-04 verified be969f54bb3affd2e80d442c7ea7fb469dc81e17 (static only). CX-R-03 verification remains limited to the shell. CC-R-02 requested changes on 56a73a3a6c9ddc7d7e69cad61770c64eec81de78. CX-02 released all paths at 685ff5396e5c747e71c0832b18ee22b14112e975. Clean isolated cx02 worktree confirmed. Reissue only this correction.
+
+```yaml
+task: P1-02-C02
+owner: CX-02
+reviewer: CC-R-02 (fresh)
+base_sha: 56a73a3a6c9ddc7d7e69cad61770c64eec81de78
+contract_ref: API_CONTRACTS.md v1 and companion contracts at 7f9f72dd2265a2eec072663882aaa27ecdceccab plus CX-00 rulings in COMMON.md
+branch: feature/p1-02-cx02
+write_paths: ["backend/app/contracts/", "backend/tests/contracts/", "contracts/examples/"]
+shared_reservations: ["contracts/examples/"]
+depends_on: []
+acceptance_ids: [Q-001, W01-M08, P102-C01-F1, P102-C01-F2, P102-C01-F3, CX02-C01-D1]
+integration_order: 2
+state: changes_requested
+```
+
+Retest each of the 12 §6 mutations plus the F05 conflict independently. Cover new cross-field and citation checks, typed bar evidence in F04 and benchmark reports, invalid-stop preview propagation and structured unavailable excess. Return §3 evidence and release. No shared services, manifests, W02, integration or merge.
+
+**P101-C01-F1 Medium** remains with CX-01 and is due before P2-04. Tests outside tests/db and tests/integration may skip silently without PostgreSQL. Require explicit database test selection across planned paths, a live connection assertion and detection of unexpected skips. No CI edits assigned now. Track P101-C01-F2 at P2-07 and F3 at P4-02 for ingress isolation and SSE heartbeats. Track P104-C01-F1–F3 with CX-03 before scoring for scripted R04 inputs, S04 admission boundary and fixture hashes. Preserve prior Low findings. Replace exposed holdouts before generalisation, especially F02-03 and F03-03 before use by CC-02.
+
 ### Cycle 01 handoff · 25 December 2026
 
 This status supersedes all earlier dispatch states below. Corrections are submitted for independent retest. No main merge, integration, W02, migration, provider activation or contract freeze. [Correction dispatch](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/2a03e1dfeffc512cdae8be9b716d6376d66f6e6b). All three authors explicitly released their correction reservations. Keep paths closed until reassigned.
