@@ -112,6 +112,12 @@ describe('values', () => {
     expect(validate('InvestigationCommand', { question: '😀'.repeat(4001) })).toEqual({ path: 'question', rule: 'maxLength' })
   })
 
+  test.each([['code', 64], ['message', 500]])('an error %s may hold %i characters outside the basic plane', (key, limit) => {
+    const error = example('error-409')
+    expect(validate('Error', { ...error, [key]: '😀'.repeat(limit) })).toBeNull()
+    expect(validate('Error', { ...error, [key]: '😀'.repeat(limit + 1) })).toEqual({ path: key, rule: 'maxLength' })
+  })
+
   test('lengths count code points', () => {
     const check = one({ type: 'string', minLength: 2, maxLength: 3 })
     expect(check('😀😀😀')).toBeNull()

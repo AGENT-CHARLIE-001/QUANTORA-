@@ -1109,8 +1109,9 @@ export interface components {
          * Plan
          * @description The plan recorded for one trade at entry.
          *
-         *     Send trade_id whenever the report covers other trades. Without it, a plan that no other F02
-         *     trade cites is treated as the plan of the F01 trade.
+         *     Send trade_id whenever the report covers other trades. The plan of the F01 trade is the one
+         *     its planned risk finding cites, or else the plan named for that trade. Only when no plan is
+         *     named for it is an unnamed plan that no other F02 trade cites treated as its plan.
          */
         Plan: {
             /** Trade Id */
