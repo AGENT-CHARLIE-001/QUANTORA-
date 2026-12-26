@@ -55,7 +55,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
-| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 started, base merge confirmed by CB-00 | Author released, held for corrections |
+| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | active, narrow revision 2 | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 verified, reported by CB-00, written verdict pending. The new delta needs a fresh review | Reserved again for revision 2 |
 | P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | verified | 0492d3182f771235c17d25f6609ff2f6ea341f22 | CB-R-02-C04R3 verified, no Critical, High or Medium | Released |
 | P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified, one Medium recorded | 251f8d90f188370bd33a7380e181b07171b0af36 | CA-R-08-C01R2 verified, no Critical or High | Released |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
@@ -73,7 +73,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-05","P1-06","P1-01-C02"]
   acceptance_ids: ["P105-F2","P105-F3","P105-F4","P105-F5","F06","F09","G1"]
   integration_order: 1
-  state: "review"
+  state: "active"
 - task: "P1-02-C04"
   owner: "CA-02"
   reviewer: "CB-R-02-C04, fresh non-author"
@@ -108,6 +108,16 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 - Revision 0001 was amended before any merge. A database already at the earlier 0001 does not receive the trigger from upgrade head and must be recreated. tests/db fails on it.
 - Downgrade locks before checking and gives up after five seconds.
 - W02-P11: six keys on one preview produced one effect with no deadlock under FOR NO KEY UPDATE. The FOR UPDATE control deadlocks. This is database evidence, not P2-04 service evidence.
+
+**Verdict at a3a82c0, reported by CB-00.** CB-R-05-C01 verified it with no Critical or High. P105-F2 to F5 are closed and P105-F1 is met at database level. The written verdict is pending. CA-00 returns the findings below before integration, inside the same task and paths. Preserve a3a82c0.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P105-C01-F1 | Medium | A failed quantora_app login makes pytest print the connection arguments, including the password | CI uses a random password for one run, and its successful log shows none. A local failure would print a lasting developer password | CA-01 | Revision 2 |
+| P105-C01-F2 | Low | The downgrade test covers only instruments, so omitted tables pass unnoticed. The code is correct | A later change could weaken the lock or guard unseen | CA-01 | Revision 2 |
+| P105-C01-F3 | Low | A database made from 93b875d reports head without the ledger trigger | It accepts a wrong ledger amount until recreated | CA-01, notice in the 0001 docstring | Revision 2 |
+
+- Until revision 2 lands, do not share output from a failed local tests/db run.
 
 **P1-02-C04 candidate evidence, CA-00 reproduction, not a review verdict.** a7e09a7b2fb855f6972a5f4c2f73c5adb7e30504 changes 14 files, all reserved. Two exports with different hash seeds gave SHA-256 fd9772dfd76909d85bca9ec2cd926355b1030ec52baf44c377059b666025e295. pytest tests/contracts passed 289. A scratch tree with the P1-01-C02, P1-05 and P1-08 files passed the no-network CI Python step with 475 tests, plus mypy app tests. CA-02 reports 109 of 113 mutations caught, three equivalent and one covered by a separate test.
 
