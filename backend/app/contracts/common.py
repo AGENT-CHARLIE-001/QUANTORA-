@@ -131,8 +131,9 @@ Omit = Annotated[
 # stay strict and Pydantic applies length constraints to the array schema.
 Array = Annotated[tuple[T, ...], Field(strict=False)]
 # PostgreSQL text cannot hold U+0000 or a lone surrogate. Pydantic strings already refuse the
-# surrogate, so each text pattern only has to exclude U+0000.
-Text = Annotated[str, Field(pattern=r"^[^\x00]*[^\s\x00][^\x00]*$")]
+# surrogate, so each text pattern only has to exclude U+0000. Start with \s* and not [^\x00]*,
+# which gives a browser many ways to match the same text and takes quadratic time.
+Text = Annotated[str, Field(pattern=r"^\s*[^\s\x00][^\x00]*$")]
 Question = Annotated[Text, Field(max_length=4000)]
 Id = Annotated[str, Field(pattern=r"^[^\s\x00-\x1f\x7f]+$")]
 Positive = Annotated[int, Field(gt=0, le=MAX_SAFE_INTEGER)]

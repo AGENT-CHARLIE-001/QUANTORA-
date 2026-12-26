@@ -5,6 +5,8 @@ Each rejection sits beside a close valid value.
 
 import copy
 import json
+import re
+import time
 from decimal import Decimal
 from typing import Any
 
@@ -317,3 +319,22 @@ def test_every_exported_string_excludes_nul() -> None:
     for node in found:
         for value in ("\0", "a\0", "\0a", "1\0"):
             assert not Draft202012Validator(node).is_valid(value), node
+
+
+def test_no_exported_pattern_backtracks_quadratically() -> None:
+    """Browsers use a backtracking engine like this one, and response text has no length limit.
+
+    At this length a quadratic pattern takes seconds and a linear one a few milliseconds.
+    """
+    patterns = {
+        json.loads(found)
+        for found in re.findall(r'"pattern": ("(?:[^"\\]|\\.)*")', json.dumps(DOCUMENT))
+    }
+    assert len(patterns) > 10
+    stream = "/api/v1/investigations/"
+    for pattern in patterns:
+        for start, unit in (("", "a"), ("", "0"), ("", "1"), ("", " "), ("", "a/"), (stream, "a")):
+            text = start + unit * (20_000 // len(unit)) + "\0"
+            began = time.process_time()
+            assert not re.search(pattern, text)
+            assert time.process_time() - began < 1, pattern

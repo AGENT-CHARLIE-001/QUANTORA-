@@ -3749,7 +3749,7 @@
             "type": "string"
           },
           "current_stage": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Current Stage",
             "type": "string"
           }
@@ -3897,7 +3897,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4073,7 +4073,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4116,7 +4116,7 @@
           },
           "sample_limitations": {
             "items": {
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4311,19 +4311,19 @@
         "additionalProperties": false,
         "properties": {
           "original": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Original",
             "type": "string"
           },
           "interpretation": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Interpretation",
             "type": "string"
           },
           "observed": {
             "anyOf": [
               {
-                "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+                "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
                 "type": "string"
               },
               {
@@ -4367,7 +4367,7 @@
             "uniqueItems": true
           },
           "absence_reason": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Absence Reason",
             "type": "string"
           }
@@ -4388,7 +4388,7 @@
         "properties": {
           "claim": {
             "maxLength": 4000,
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Claim",
             "type": "string"
           },
@@ -4400,7 +4400,7 @@
           "claims": {
             "items": {
               "maxLength": 4000,
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 5,
@@ -4428,7 +4428,7 @@
           },
           "value": {
             "maxLength": 4000,
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Value",
             "type": "string"
           }
@@ -4447,7 +4447,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4494,7 +4494,7 @@
           },
           "question": {
             "maxLength": 4000,
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Question",
             "type": "string"
           }
@@ -4641,7 +4641,7 @@
           },
           "limitations": {
             "items": {
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4887,7 +4887,7 @@
           },
           "message": {
             "maxLength": 500,
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Message",
             "type": "string"
           },
@@ -5134,7 +5134,7 @@
             "type": "string"
           },
           "reason": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           }
@@ -5521,7 +5521,7 @@
             "uniqueItems": true
           },
           "reason": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           }
@@ -5573,7 +5573,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -5728,7 +5728,7 @@
             "type": "string"
           },
           "execution_uncertainty": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Execution Uncertainty",
             "type": "string"
           },
@@ -5848,7 +5848,7 @@
         "properties": {
           "question": {
             "maxLength": 4000,
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Question",
             "type": "string"
           },
@@ -5906,7 +5906,7 @@
         "additionalProperties": false,
         "properties": {
           "login": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Login",
             "type": "string"
           },
@@ -5989,7 +5989,7 @@
             "uniqueItems": true
           },
           "reason": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           },
@@ -6086,7 +6086,7 @@
           "observed": {
             "anyOf": [
               {
-                "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+                "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
                 "type": "string"
               },
               {
@@ -6110,7 +6110,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -6129,7 +6129,7 @@
             "type": "integer"
           },
           "reason": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           },
@@ -6204,7 +6204,7 @@
           },
           "question": {
             "maxLength": 4000,
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Question",
             "type": "string"
           },
@@ -7061,7 +7061,7 @@
           },
           "limitations": {
             "items": {
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -7303,7 +7303,7 @@
             "uniqueItems": true
           },
           "reason": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           },
@@ -7612,7 +7612,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+              "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -7773,7 +7773,7 @@
             "uniqueItems": true
           },
           "reason": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           },
@@ -8116,7 +8116,7 @@
             "type": "string"
           },
           "reason": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           }
@@ -8138,7 +8138,7 @@
             "type": "string"
           },
           "reason": {
-            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "pattern": "^\\s*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           }
