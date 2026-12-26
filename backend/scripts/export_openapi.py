@@ -1,0 +1,411 @@
+"""Export contracts/openapi.json from ROUTES and the Pydantic wire models.
+
+Run from backend: uv run --locked python scripts/export_openapi.py [--check]
+Nothing is written unless every check in problems() passes.
+"""
+
+import argparse
+import json
+import re
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+from pydantic.json_schema import models_json_schema
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from app.contracts import common as c  # noqa: E402
+from app.contracts.investigations import CompactReport  # noqa: E402
+from app.contracts.routes import PORTFOLIO_WORKFLOWS, PREFIX, ROUTES, Route  # noqa: E402
+
+Json = dict[str, Any]
+OUTPUT = ROOT / "contracts/openapi.json"
+EXAMPLES = ROOT / "contracts/examples"
+REF = "#/components/schemas/"
+
+INFO = {
+    "title": "QUANTORA API",
+    "version": "1.0.0-draft.1",
+    "description": (
+        "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no "
+        "handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\n"
+        "Money is a decimal string in INR, never a JSON number. A null amount is unavailable, "
+        "never zero. JSON bodies are limited to 64 KiB. Send exactly one credential, either a "
+        "bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in "
+        "each security requirement are the scopes the principal must hold.\n\n"
+        "Some rules span several fields and are enforced only by the server, so a payload that "
+        "matches these schemas can still be rejected with 422."
+    ),
+}
+
+# "METHOD path": (operationId, description)
+OPERATIONS = {
+    "GET /health": ("getHealth", "Readiness of mandatory persistence and quota enforcement."),
+    "POST /auth/token": ("createToken", "Local login. The same 401 covers unknown users."),
+    "GET /portfolio": (
+        "getPortfolio",
+        "Account snapshot, before fees. Totals are null when marks are missing.",
+    ),
+    "GET /trades": ("listTrades", "Trades with fills, by opened_at then trade_id, descending."),
+    "POST /rules": ("createRuleVersion", "Confirm a complete, immutable rule version."),
+    "POST /paper/previews": (
+        "createPaperPreview",
+        "Check a simulated order. Domain violations are a 200 with null preview_id.",
+    ),
+    "POST /paper/orders": (
+        "createPaperOrder",
+        "Confirm a preview. An identical retry returns the original receipt with 201.",
+    ),
+    "POST /paper/advance": (
+        "advancePaperClock",
+        "Move the simulation clock forward. A retry with the same key returns the stored outcome.",
+    ),
+    "POST /investigations": (
+        "createInvestigation",
+        f"Queue an investigation. {', '.join(sorted(PORTFOLIO_WORKFLOWS))} also require "
+        "portfolio:read.",
+    ),
+    "GET /investigations/{id}": (
+        "getInvestigation",
+        "Current state or report. Completed and partial reports carry workflow_results with one "
+        "outcome per selected workflow. Partial means some required work failed and verified "
+        "results survived.",
+    ),
+    "GET /investigations/{id}/events": (
+        "streamInvestigationEvents",
+        "Progress stream. Use authenticated fetch. Closing it does not cancel the investigation.",
+    ),
+    "POST /investigations/{id}/clarify": (
+        "clarifyInvestigation",
+        "Answer the requested field only. At most two clarification cycles.",
+    ),
+    "POST /investigations/{id}/cancel": (
+        "cancelInvestigation",
+        "Empty body. Repeating it on a terminal investigation preserves that state.",
+    ),
+}
+
+ERRORS = {
+    401: "Missing, invalid or ambiguous credential.",
+    403: "The credential lacks a required scope.",
+    404: "Missing or foreign object. The two cases are indistinguishable.",
+    409: "State conflict.",
+    413: "Body larger than 64 KiB.",
+    422: "Invalid input. Only code VALIDATION_ERROR may include the optional fields array.",
+    429: "Throttled. Retry-After gives the wait in seconds.",
+    500: "Unexpected failure. Reconcile uncertain writes before retrying.",
+    503: "A required dependency is unavailable. Reconcile uncertain writes before retrying.",
+}
+
+# Documented statuses that errors() cannot derive from the shape of the route.
+EXTRA_ERRORS: dict[str, dict[int, str]] = {
+    "createToken": {401: "Unknown user or bad password, indistinguishable.", 429: ERRORS[429]},
+    "listTrades": {409: "CURSOR_STALE. The account changed. Start again from the first page."},
+    "createRuleVersion": {409: "expected_version is stale."},
+    "createPaperPreview": {404: ERRORS[404]},
+    "createPaperOrder": {
+        404: ERRORS[404],
+        409: "IDEMPOTENCY_CONFLICT, PREVIEW_CONSUMED or PREVIEW_STALE.",
+    },
+    "advancePaperClock": {409: "IDEMPOTENCY_CONFLICT or a stale expected_revision."},
+    "createInvestigation": {404: ERRORS[404], 429: ERRORS[429]},
+    "streamInvestigationEvents": {
+        409: "EVENT_WINDOW_EXPIRED, sent before streaming starts. Fetch the current report.",
+        422: "Malformed Last-Event-ID.",
+        429: "Too many concurrent streams. Retry-After gives the wait in seconds.",
+    },
+    "clarifyInvestigation": {409: "expected_revision is obsolete."},
+}
+
+PARAMETER_NOTES = {
+    "as_of": "Defaults to the current replay instant. A future instant is a 422.",
+    "from_date": "Inclusive, by entry session in Asia/Kolkata.",
+    "to_date": "Inclusive, by entry session in Asia/Kolkata.",
+    "cursor": "Opaque next_cursor from the previous page, bound to the same filters.",
+    "Idempotency-Key": "One opaque key per user intent. Reuse it after an uncertain response.",
+    "Last-Event-ID": "Last sequence received. Only later events are replayed.",
+}
+
+SSE = (
+    "UTF-8 Server-Sent Events, not a JSON body. Each frame has an id line (a sequence that "
+    "increases per investigation), an event line and a data line holding JSON, and ends with a "
+    "blank line. x-sse-event-schema describes one decoded frame: id read as an integer, the "
+    "event name, and data parsed from JSON. Comment lines are heartbeats without an id. "
+    "Reconnect with Last-Event-ID to replay only later events, and deduplicate by investigation "
+    "and id. The stream closes after one terminal event or after needs_clarification."
+)
+
+# Example file: (operationId, status), or None for the request body.
+EXAMPLE_USES: dict[str, tuple[str, int | None]] = {
+    "q-001-request": ("createInvestigation", None),
+    "q-001-accepted": ("createInvestigation", 202),
+    "q-001-completed": ("getInvestigation", 200),
+    "q-001-missing-stop": ("getInvestigation", 200),
+    "q-001-denied-404": ("getInvestigation", 404),
+    "validation-422": ("createInvestigation", 422),
+}
+
+# Pinned so that a new integer or unbounded array needs a deliberate decision here.
+INTEGERS = set(
+    """revision expected_revision account_revision version expected_version rule_version id
+    quantity open_qty open_quantity volume count entries max_entries excluded numerator
+    denominator expires_in elapsed_ms QuantityReply.value CountCheck.actual CountCheck.threshold
+    RiskCount.actual RiskCount.threshold""".split()
+)
+# Known gap: the response models set no maximum here. Request arrays get no exemption.
+UNBOUNDED_RESPONSE_ARRAYS = set(
+    """evidence timeline failed_work findings sources limitations sample_limitations frequency
+    checks fills items positions missing_marks auto_closed_trade_ids unresolved_trade_ids""".split()
+)
+
+
+def operation_key(route: Route) -> str:
+    return f"{route.method} {route.path}"
+
+
+def parameters(model: type[BaseModel] | None, location: str) -> list[Json]:
+    if model is None:
+        return []
+    schema = model.model_json_schema()
+    result = []
+    for name, field in schema["properties"].items():
+        # OpenAPI ignores Authorization and Accept parameters. Security and content cover them.
+        if name in {"Authorization", "X-API-Key", "Accept"}:
+            continue
+        required = name in schema.get("required", [])
+        if "anyOf" in field:
+            # None means the parameter is absent. A URL or header cannot carry JSON null.
+            (field,) = [option for option in field["anyOf"] if option != {"type": "null"}]
+        item = {"name": name, "in": location, "required": required, "schema": field}
+        if name in PARAMETER_NOTES:
+            item["description"] = PARAMETER_NOTES[name]
+        result.append(item)
+    return result
+
+
+def headers(model: type[BaseModel]) -> Json:
+    fields = model.model_json_schema()["properties"]
+    return {name: {"required": True, "schema": field} for name, field in fields.items()}
+
+
+def errors(route: Route, operation_id: str) -> dict[int, str]:
+    statuses = {500, 503}
+    if route.scope:
+        statuses |= {401, 403}
+    if route.params:
+        statuses.add(404)
+    if route.body:
+        statuses |= {413, 422}
+    if route.query:
+        statuses.add(422)
+    found = {status: ERRORS[status] for status in statuses} | EXTRA_ERRORS.get(operation_id, {})
+    return dict(sorted(found.items()))
+
+
+def operation(route: Route, documented: list[str]) -> Json:
+    operation_id, description = OPERATIONS[operation_key(route)]
+    body: Json = {"schema": {"$ref": REF + route.response.__name__}}
+    if route.media_type == "text/event-stream":
+        frames = next(b for b in documented if b.startswith("id: 1\n"))
+        body = {
+            "schema": {"type": "string", "description": SSE},
+            "x-sse-event-schema": body["schema"],
+            "example": frames,
+        }
+    success_headers = c.PrivateHeaders if route.path != "/health" else c.ResponseHeaders
+    responses: Json = {
+        str(route.status): {
+            "description": "Success.",
+            "headers": headers(success_headers),
+            "content": {route.media_type: body},
+        }
+    }
+    for status, meaning in errors(route, operation_id).items():
+        responses[str(status)] = {
+            "description": meaning,
+            "headers": headers(c.ThrottleHeaders if status == 429 else c.ResponseHeaders),
+            "content": {"application/json": {"schema": {"$ref": REF + "Error"}}},
+        }
+    result: Json = {"operationId": operation_id, "description": description}
+    result["security"] = (
+        [{"bearerAuth": [route.scope]}, {"apiKeyAuth": [route.scope]}] if route.scope else []
+    )
+    if route.scope:
+        result["description"] += f" Requires scope {route.scope}."
+    if found := [
+        *parameters(route.params, "path"),
+        *parameters(route.query, "query"),
+        *parameters(route.headers, "header"),
+    ]:
+        result["parameters"] = found
+    if route.body:
+        schema = {"$ref": REF + route.body.__name__}
+        result["requestBody"] = {
+            "required": True,
+            "content": {"application/json": {"schema": schema}},
+        }
+    result["responses"] = responses
+    for name, (used_by, use_status) in EXAMPLE_USES.items():
+        if used_by == operation_id:
+            target = result["requestBody"] if use_status is None else responses[str(use_status)]
+            target["content"]["application/json"].setdefault("examples", {})[name] = {
+                "value": load(EXAMPLES / f"{name}.json")
+            }
+    return result
+
+
+def load(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def build() -> Json:
+    text = (ROOT / "docs/API_CONTRACTS.md").read_text(encoding="utf-8")
+    documented = re.findall(r"^`{3}(?:json|text)\n(.*?)^`{3}", text, re.S | re.M)
+    models: list[tuple[type[BaseModel], Any]] = [
+        *((r.body, "validation") for r in ROUTES if r.body),
+        *((r.response, "serialization") for r in ROUTES),
+        (c.Error, "serialization"),
+        (CompactReport, "validation"),
+    ]
+    _, generated = models_json_schema(models, ref_template=REF + "{model}")
+    schemas = generated["$defs"]
+    schemas["CompactReport"]["description"] += (
+        " No operation returns this shape. It exists only to read the abbreviated API section 5 "
+        "example. Producers must emit Report with workflow_results."
+    )
+    paths: Json = {}
+    for route in ROUTES:
+        entry = paths.setdefault(PREFIX + route.path, {})
+        entry[route.method.lower()] = operation(route, documented)
+    compact = next(b for b in documented if '"findings"' in b)
+    return {
+        "openapi": "3.1.0",
+        "info": INFO,
+        "x-contract-status": {"frozen": False, "handler_parity": "pending"},
+        "paths": paths,
+        "components": {
+            "schemas": schemas,
+            "examples": {
+                "CompactReport": {
+                    "summary": "Legacy read-only projection. New producers never emit it.",
+                    "value": json.loads(compact),
+                }
+            },
+            "securitySchemes": {
+                "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"},
+                "apiKeyAuth": {"type": "apiKey", "in": "header", "name": "X-API-Key"},
+            },
+        },
+    }
+
+
+def walk(node: Any) -> Iterator[Json]:
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from walk(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from walk(value)
+
+
+def reachable(node: Any, schemas: Json, seen: set[str]) -> set[str]:
+    for item in walk(node):
+        name = str(item.get("$ref", "")).removeprefix(REF)
+        if name in schemas and name not in seen:
+            seen.add(name)
+            reachable(schemas[name], schemas, seen)
+    return seen
+
+
+def problems(document: Json) -> list[str]:
+    found: list[str] = []
+    schemas = document["components"]["schemas"]
+    operations = {
+        (method.upper(), path): item
+        for path, methods in document["paths"].items()
+        for method, item in methods.items()
+    }
+
+    if len(ROUTES) != 13 or set(operations) != {(r.method, PREFIX + r.path) for r in ROUTES}:
+        found.append("operations do not match the 13 routes")
+    if set(OPERATIONS) != {operation_key(r) for r in ROUTES}:
+        found.append("OPERATIONS does not match ROUTES")
+    ids = [item["operationId"] for item in operations.values()]
+    if len(set(ids)) != len(ids):
+        found.append("duplicate operationId")
+    if not set(EXTRA_ERRORS) <= set(ids):
+        found.append("EXTRA_ERRORS names an unknown operation")
+    if set(ERRORS) != set(c.ERROR_STATUSES):
+        found.append("ERRORS does not match ERROR_STATUSES")
+
+    for node in walk(document):
+        targets = [node["$ref"]] if "$ref" in node else []
+        if isinstance(node.get("discriminator"), dict):
+            targets += node["discriminator"]["mapping"].values()
+        for target in targets:
+            if not target.startswith(REF) or target.removeprefix(REF) not in schemas:
+                found.append(f"unresolved reference {target}")
+        if node.get("type") == "number":
+            found.append(f"JSON number, expected a decimal string: {node}")
+
+    bodies = [item.get("requestBody") for item in operations.values()]
+    request_schemas = reachable(bodies, schemas, set())
+    for name, schema in schemas.items():
+        for field, definition in schema.get("properties", {}).items():
+            for node in walk(definition):
+                if node.get("type") == "integer" and not {field, f"{name}.{field}"} & INTEGERS:
+                    found.append(f"unexpected integer {name}.{field}")
+                if node.get("type") == "array" and "maxItems" not in node:
+                    if name in request_schemas or field not in UNBOUNDED_RESPONSE_ARRAYS:
+                        found.append(f"unbounded array {name}.{field}")
+
+    if {path.stem for path in EXAMPLES.glob("*.json")} != set(EXAMPLE_USES):
+        found.append("contracts/examples does not match EXAMPLE_USES")
+    by_id = {OPERATIONS[operation_key(r)][0]: r for r in ROUTES}
+    checks: list[tuple[str, type[BaseModel] | None, Any]] = [
+        ("CompactReport", CompactReport, document["components"]["examples"]["CompactReport"])
+    ]
+    for name, (operation_id, status) in EXAMPLE_USES.items():
+        route = by_id[operation_id]
+        model = route.body if status is None else route.response
+        if status is not None and status >= 400:
+            model = c.Error
+        checks.append((name, model, {"value": load(EXAMPLES / f"{name}.json")}))
+    for name, model, example in checks:
+        try:
+            if model is None:
+                raise ValueError("no model for this use")
+            model.model_validate_json(json.dumps(example["value"]))
+        except (ValidationError, ValueError) as error:
+            found.append(f"example {name} is invalid: {error}")
+    return found
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="fail if the committed file is stale")
+    check = parser.parse_args().check
+    document = build()
+    if found := problems(document):
+        print("Not exported:", *found, sep="\n- ", file=sys.stderr)
+        return 1
+    rendered = json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    if check:
+        # Text mode ignores CRLF added by git autocrlf on Windows checkouts.
+        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != rendered:
+            print(f"{OUTPUT.name} is stale. Run scripts/export_openapi.py", file=sys.stderr)
+            return 1
+        print(f"{OUTPUT.name} is current")
+        return 0
+    OUTPUT.write_text(rendered, encoding="utf-8", newline="\n")
+    print(f"Wrote {OUTPUT.name}: {len(ROUTES)} operations")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
