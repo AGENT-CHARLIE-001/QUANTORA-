@@ -56,8 +56,8 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
 | P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 started, base merge confirmed by CB-00 | Author released, held for corrections |
-| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | review, revision 3 | 0492d3182f771235c17d25f6609ff2f6ea341f22 | CB-R-02-C04R2 verified the earlier 249bcf2. Fresh CB-R requested for the delta | Author released, held for corrections |
-| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified at the listed SHA, revision 2 requested by CA-00 | 5c54fff53366e0d4aad29f045efb90b9dc7f9275 | CA-R-08-C01 verified, no Critical or High. The new delta needs a fresh CA-R | Reserved again for revision 2 |
+| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | review, revision 3 | 0492d3182f771235c17d25f6609ff2f6ea341f22 | CB-R-02-C04R2 verified the earlier 249bcf2. CB-R-02-C04R3 started on the delta, fresh context | Author released, held for corrections |
+| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | review, revision 2 | 251f8d90f188370bd33a7380e181b07171b0af36 | CA-R-08-C01 verified the earlier 5c54fff. CA-R-08-C01R2 started on the delta, fresh context | Author stopped editing, held for corrections |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
 
 ```yaml
@@ -97,7 +97,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-08"]
   acceptance_ids: ["P108-F1","P108-F2","P108-F3","P108-F4","P108-F5","P108-F6","G1"]
   integration_order: 3
-  state: "changes_requested"
+  state: "review"
 ```
 
 **Integration sequence.** P1-05-C01 carries P1-05, P1-06 and P1-01-C02. P1-02-C04 carries P1-06 and P1-02-C03. P1-08-C01 carries P1-08. Merging the three heads in order from main includes each reviewed commit once. Rerun every check on the result and request a separate fresh Session B reviewer who neither authored nor reviewed a W02 part.
