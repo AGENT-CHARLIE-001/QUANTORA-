@@ -10,10 +10,14 @@ Design specification for the 14-day build. Examples use fictional accounts and i
 All paths are relative to `/api/v1`. The exported paths and `stream_url` already include that prefix, so a client base URL such as `VITE_API_BASE_URL` holds the origin only, for example `http://127.0.0.1:8001`. Never add the prefix twice. Use JSON UTF-8 except the SSE response. Pydantic v2 models define request and response schemas. Publish the generated OpenAPI document when implemented and check examples against it in CI. Treat field removal, incompatible type changes and new required inputs as breaking changes.
 
 - Authenticate with one header, either `Authorization: Bearer <jwt>` or `X-API-Key: <key>`. Reject both together. No secrets in URLs, event payloads or logs. Leave health and local login unauthenticated. Provision scoped keys outside the public API during local setup.
-- Derive account and scopes from the verified principal. Reject unknown command fields, including owner, role, provider URL, price override on execution and arbitrary tool names. A reviewer gets only the review identity and explicitly authorised diagnostics.
+- Derive account and scopes from the verified principal. Every read and write of business data checks that owner. A quote or observation may be used only when it belongs to the dataset of the authorised account, including when a stored preview or plan refers to it. The database does not enforce either rule, so the services do. Cross-account and cross-dataset tests are due in P2-01 (access and reads), P2-04 (paper commands) and P2-05 (investigations). Reject unknown command fields, including owner, role, provider URL, price override on execution and arbitrary tool names. A reviewer gets only the review identity and explicitly authorised diagnostics.
 - IDs are opaque strings. Dates use YYYY-MM-DD. Instants include a timezone offset. Use UTC for transport or an explicit exchange offset. Session dates use Asia/Kolkata. Money is a decimal string in INR with at most six fractional digits. Display at two decimals. Whole quantities are positive JSON integers. A missing mark is null, never zero.
 - Null and absent differ. A required field that is null is known but unavailable. An optional field is omitted when it has no value, and an explicit null is rejected with 422. The generated schema marks which fields are required.
 - Whole numbers stay between their documented minimum and 9007199254740991 (2^53 − 1), the largest integer a JavaScript client reads exactly. Impossible dates and times such as 2026-02-30 or T25:00:00Z are invalid.
+- Every instant lies between 0001-01-01T00:00:00Z and 9999-12-31T18:29:59.999999Z, so it converts to UTC and to Asia/Kolkata within years 1 to 9999. Anything else returns 422. Dates cover the same years. The start or end of an extreme date can fall outside the instant range, so compare session dates as dates.
+- Text cannot contain U+0000 or a lone surrogate, which PostgreSQL cannot store. Both return 422 without repeating the value. Tabs, line breaks and emoji are valid.
+- Money holds at most 99999999999999.999999. Where a payload carries both quantity and price, their product must fit, as must the total purchases and the total proceeds of one trade. Calculate with exact decimals and never round an amount to make it fit.
+- In every error, code has at most 64 and message at most 500 Unicode code points.
 - Every array has a limit. 10,000 applies to cited sources, evidence references, fills and positions. 2,000 applies to findings, F03 sessions, limitations and failed_work. A trade selection or a page holds at most 100. The generated schema gives the smaller limits. These are safety limits, not page sizes. A producer that would exceed one reports failed work and never truncates.
 - Limit JSON bodies to 64 KiB including streamed input. Limit each question to 4,000 characters. Enforce 10 new investigations per principal per minute. Proposed defaults for local development are two simultaneous SSE connections per principal and five login attempts per source per minute. Return 429 RATE_LIMITED with Retry-After in seconds on throttling.
 - Return X-Request-ID on every response. A trace_id correlates an investigation or failed command with local logs. Never include private reasoning. Use Cache-Control: no-store for account data, credentials and streams.
@@ -21,7 +25,7 @@ All paths are relative to `/api/v1`. The exported paths and `stream_url` already
 
 ## 2. Endpoint inventory
 
-Scope names are exact. New local login and simulation-clock routes complete the existing LLD for the demo. The proposed replay permission is separate from paper confirmation.
+Scope names are exact. Local login and the simulation clock serve the local demo. The proposed replay permission is separate from paper confirmation.
 
 | Method | Path | Scope | Success |
 |---|---|---|---|
@@ -53,7 +57,7 @@ A workflow must also have permission for every underlying read. F01, F02, F03 an
 {
   "account_id": "acct_demo",
   "account_revision": 7,
-  "dataset_id": "fixture-v1",
+  "dataset_id": "simulator-v1",
   "as_of": "2026-12-15T10:00:00+05:30",
   "replay_at": "2026-12-15T10:00:00+05:30",
   "simulated": true,
@@ -125,7 +129,7 @@ The following example starts with a separate fresh simulation account and fictio
   "preview_id":"pv_007",
   "expires_at":"2026-12-23T08:01:00Z",
   "replay_at":"2026-12-15T10:00:00+05:30",
-  "quote":{"id":"q7","price":"200.00","source":"fixture-v1","at":"2026-12-15T10:00:00+05:30"},
+  "quote":{"id":"q7","price":"200.00","source":"simulator-v1","at":"2026-12-15T10:00:00+05:30"},
   "rule_version":1,
   "checks":[
     {"rule":"stop_below_entry","actual":"190.00","threshold":"200.00","state":"pass"},
@@ -140,6 +144,10 @@ The following example starts with a separate fresh simulation account and fictio
 ```
 
 Checks use pass, violation or unknown. A conforming exit checks ownership, quantity, session and fill price separately. Entry limits must not trap an existing position. Previews may store a short-lived snapshot but never mutate balances.
+
+**Amounts that do not fit** — The preview command has no price, so the contract cannot judge a large quantity. Once the quote is known, the service calculates quantity × price and every other amount that the checks or the receipt would carry, using exact decimals. If one exceeds 99999999999999.999999, return 422 VALIDATION_ERROR with `fields` containing path quantity and code out_of_range. Store nothing. This comes before the domain checks, so it is never a violation or an incomplete preview. At ₹200, a quantity of 499,999,999,999 fits and 500,000,000,000 does not. P2-04 tests both.
+
+If the mark of an open position later grows until an amount no longer fits, the service returns the generic 500 and rolls back, and never rounds, truncates, stores a partial result or reports the mark as missing. P2-04 tests this for GET /portfolio and POST /paper/advance.
 
 **POST /paper/orders** — Require `Idempotency-Key` and `{"preview_id":"pv_007","confirmed":true}`. Return the durable receipt below. Only explicitly confirmed executable previews qualify.
 
@@ -176,6 +184,8 @@ Checks use pass, violation or unknown. A conforming exit checks ownership, quant
 For multiple explicit workflows, key inputs by workflow ID. Shared trade_ids and as_of apply to all relevant workflows. Apply the F02 date range as an additional filter within the authorised selection. A completed F02 may exclude the F01 trade when its entry session falls outside that range. Count only eligible trades in F02 coverage. Name an in-scope trade whose lookup failed in F02.unassessed, or fail the whole section. Free text in failed_work does not account for a trade. Preserve surviving verified results as partial. Never fetch an unrelated trade through thread history.
 
 When F05 is selected, the outer instrument_id belongs to F05. A nested F05 ID must agree. F04 may independently resolve a different symbol. Reject contradictory explicit references and incomplete explicit proposals with 422. Clarify ambiguous free text.
+
+An F05 proposal whose entry × quantity exceeds the money limit in section 1 returns 422. Apply the same check after a clarification supplies the entry or the quantity. An invalid stop is still a domain violation. If an amount that also depends on account state does not fit, its check is unknown with a null actual, and limitations say why. P2-05 tests these cases.
 
 Omitting inputs.F01.hypothetical defaults to enabled, as in F01-A. Explicit false yields `{"state":"not_requested"}` in hypothetical_sale. A requested comparison missing a stop yields `{"state":"unavailable","reason":"No recorded stop at entry."}`. Keep assumptions and execution uncertainty separate from actual fills.
 
@@ -226,6 +236,8 @@ A finding taken from F02 or F05 shares at least one citation with the rule or ch
 | lookup_failed | unassessed | No | Yes | No | Partial, or failed when nothing survives |
 
 Coverage is assessed / eligible and compliance is passes / assessed. A zero denominator is unavailable. Use no_applicable_rule only when the lookup succeeded and no rule was active at entry. A recorded plan always carries a risk ceiling, so its trade has an applicable rule.
+
+decision_at on an F02 assessment is the entry time of the trade, while decision_at on a stored plan is the time the plan was made, for example 10:15 and 10:10 for Q-001. P2-05 tests that the service does not swap them.
 
 **Plan ownership** — details.trade_id on a plan source names the trade it was recorded for. It is optional, but send it whenever a report covers other trades. Neither the planned risk of the F01 trade nor an F02 rule may cite a plan named for another trade. A report with two plans named for the same trade is rejected, whether or not they are cited. An unnamed plan cannot be recognised as a duplicate, so this check does not cover it.
 

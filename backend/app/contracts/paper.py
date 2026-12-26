@@ -19,6 +19,7 @@ from .common import (
     Price,
     Segment,
     Wire,
+    require_money,
 )
 
 
@@ -187,6 +188,11 @@ class Receipt(Wire):
     price: Price
     cash_after: NonNegativeMoney
     account_revision: Positive
+
+    @model_validator(mode="after")
+    def value_fits(self) -> Self:
+        require_money((self.quantity, self.price))
+        return self
 
 
 class Advance(Wire):

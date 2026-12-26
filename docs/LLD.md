@@ -28,23 +28,27 @@ Use a single FastAPI composition root. Construct clients and pools at lifespan s
 
 ## 2. HTTP and event contracts
 
-Prefix all routes with `/api/v1`. Accept a verified bearer JWT or scoped API key. Reject ambiguous credentials. Validate signature algorithm, issuer, audience, expiry and subject. Store only key digests and support revocation. Resolve the principal before object access. Apply owner filters in queries, including thread lookups. A reviewer accesses only the synthetic review account and authorised aggregate diagnostics.
+Prefix all routes with `/api/v1`. Accept a verified bearer JWT or scoped API key. Reject ambiguous credentials. Validate signature algorithm, issuer, audience, expiry and subject. Store only key digests and support revocation. Resolve the principal before object access. Account identity comes only from that authenticated context, never from a request field. Apply owner filters in every business read and write, including thread lookups. A reviewer accesses only the synthetic review account and authorised aggregate diagnostics.
+
+The 13 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-inventory), which decides any difference.
 
 | Method and path | Operation | Success and important errors |
 |---|---|---|
+| POST /auth/token | Local login | 200 with a short-lived JWT. The same 401 for an unknown user or a bad password |
 | POST /investigations | Question or explicit F01–F05 list, references, as_of and optional thread_id | 202 after committing a queued row, initial event and trace ID |
 | GET /investigations/{id} | Scoped status or report | 200 with status, mode and limitations. 404 for absent or foreign |
 | GET /investigations/{id}/events | Authenticated SSE, optional Last-Event-ID | 200 text/event-stream. Recheck ownership on reconnect |
 | POST /investigations/{id}/cancel | Cooperatively stop work | 200 with current status. Terminal results are immutable |
 | POST /investigations/{id}/clarify | Proposed extension. Reply with requested field and expected state revision | 202 if resumed, 409 if obsolete. Recheck thread ownership |
 | GET /portfolio | Optional replay as_of | 200 with cash, marks and open positions. Unknown marks remain null |
-| GET /trades | Symbol, segment, date range and cursor | 200 ordered by execution time and ID. Bind cursor to principal and filters |
+| GET /trades | Symbol, segment, date range and cursor | 200 ordered by opened_at then trade_id, both descending. Bind cursor to principal and filters |
 | POST /rules | Confirm typed rules with effective time | 201 new version. Reject edits that retroactively change prior checks |
 | POST /paper/previews | Instrument, side, quantity, segment and entry stop | 200 with rule outcomes. Only a complete eligible order receives an executable ID |
 | POST /paper/orders | Confirmed preview ID plus Idempotency-Key header | 201 receipt or exact prior receipt. 409 on conflict or stale preview |
+| POST /paper/advance | Move the simulation clock forward with expected revision and Idempotency-Key header | 200 with closed and unresolved trades. 409 on a stale revision |
 | GET /health | Minimal readiness response | 200 or 503 without credentials, configuration or stack details |
 
-**Proposed scopes** — investigations:read, investigations:run, portfolio:read, rules:write, paper:preview, paper:confirm and diagnostics:read. No graph tool receives write scope. API keys cannot elevate themselves. Bind the CLI to the same principal as its key.
+**Proposed scopes** — investigations:read, investigations:run, portfolio:read, rules:write, paper:preview, paper:confirm, paper:advance and diagnostics:read. No graph tool receives write scope. API keys cannot elevate themselves. Bind the CLI to the same principal as its key.
 
 **Limits** — Cap JSON bodies at 64 KiB, including streamed bodies, and questions at 4,000 characters. Use SlowAPI with Redis for 10 investigation submissions per principal per minute. Apply a separate bounded stream connection limit. Reject unauthorised requests before starting provider work.
 
@@ -63,7 +67,9 @@ Prefix all routes with `/api/v1`. Accept a verified bearer JWT or scoped API key
 
 ## 3. Persistence and concurrent access
 
-Use PostgreSQL foreign keys and server-side ownership filters. Use UTC timestamptz for instants and Asia/Kolkata for session dates. Keep the simulation clock separate from the server clock used for deadlines. Monetary JSON uses decimal strings. Store money as NUMERIC(20,6) with explicit input precision validation and round half-up only for paise display. Use integer quantities and reject non-finite values.
+Use PostgreSQL foreign keys and server-side ownership filters. The application role can read every account and dataset, so a foreign key does not prove ownership. Each service checks that the account belongs to the principal, and that a quote or observation belongs to the dataset of that account, before it reads, stores or cites the row. Cross-account and cross-dataset tests are due in P2-01, P2-04 and P2-05.
+
+Use UTC timestamptz for instants and Asia/Kolkata for session dates. Keep the simulation clock separate from the server clock used for deadlines. Monetary JSON uses decimal strings. Store money as NUMERIC(20,6) with explicit input precision validation and round half-up only for paise display. Use integer quantities and reject non-finite values.
 
 | Logical relation | Key or invariant | Access path |
 |---|---|---|
