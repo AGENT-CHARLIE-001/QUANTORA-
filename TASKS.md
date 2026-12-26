@@ -34,7 +34,7 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   depends_on: ["P1-01","P1-02"]
   acceptance_ids: ["G1"]
   integration_order: 2
-  state: "review"
+  state: "verified"
 - task: "P1-08"
   owner: "CB-02"
   reviewer: "CA-R-08"
@@ -56,7 +56,7 @@ All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordinat
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
 | P1-05 | CA-01 | feature/p1-05-ca01 | active | — | — | No |
-| P1-06 | CA-02 | feature/p1-06-ca02 | review | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 requested | Author stopped editing, held for corrections |
+| P1-06 | CA-02 | feature/p1-06-ca02 | verified | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
 | P1-08 | CB-02 | feature/p1-08-cb02 | active, reported by CB-00 | — | — | No |
 
 Baseline on each Session A worktree before writing, from backend with uv run --locked: pytest 104 passed, ruff check, ruff format --check and mypy app tests exited 0.
@@ -65,7 +65,31 @@ Baseline on each Session A worktree before writing, from backend with uv run --l
 
 **W02-O2 · open contract gap** (reported by CA-02, reproduced by CA-00). 39 response arrays in the export carry no maxItems because the models set none. Request arrays are bounded. Needs a model change or explicit waiver before freeze. Include in the W02-O1 proposal.
 
-**P1-06 candidate evidence, CA-00 reproduction, not a review verdict.** Two exports with different hash seeds gave SHA-256 d0f5012f5b4dcccf66146bbdbb0d4f3e2259839c6eed3b71e42391863f4b14e7. Operations match all 13 routes. From backend, export --check, pytest tests/contracts (104 passed), ruff check, ruff format --check, mypy app tests and mypy scripts exited 0. Only the two reserved files changed. Handler parity pending. Not frozen.
+**P1-06 candidate evidence, CA-00 reproduction, not a review verdict.** Two exports with different hash seeds gave SHA-256 d0f5012f5b4dcccf66146bbdbb0d4f3e2259839c6eed3b71e42391863f4b14e7. Operations match all 13 routes. From backend, export --check, pytest tests/contracts (104 passed), ruff check, ruff format --check, mypy app tests and mypy scripts exited 0. Only the two reserved files changed. Handler parity pending. Not frozen. [CI run 51920977355](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51920977355) succeeded on the exact SHA. The official OpenAPI meta-schema was unavailable to CA-02. CB-R-06 reports openapi-spec-validator accepted the file.
+
+#### P1-06 verdict and follow-ups · CB-R-06 · 26 December 2026
+
+Verified at 3184b4475f118662a0d54e77814c56e3786a16cd for the export scope, reported by CB-00. No freeze, client generation, handler parity or merge. Owners and milestones below satisfy the review condition. They grant no write access.
+
+| ID | Severity | Follow-up | Owner | Due |
+|---|---|---|---|---|
+| P106-F1 | Medium | CI never runs export --check or mypy scripts. Needs a .github/workflows/ reservation. A tampered export must fail CI | CA-01 | Before P1-07 merge |
+| P106-F2 | Medium | Schema accepts 12 single-field values the runtime always rejects. Correct the export description that attributes these to cross-field rules. Rerun the 12 payloads | CA-02, within the W02-O1 proposal | Before P1-07 starts |
+| P106-F3 | Medium | Exported paths and VITE_API_BASE_URL both include /api/v1. Test final URLs for one route and stream_url | CB-01 for the client in P1-07. CA-01 for compose.yaml under a separate reservation | Before P1-07 merge |
+| P106-F4 | Low | Export self-check omits security and the error matrix | CA-02 | Before freeze |
+| P106-F5 | Low | fields is typed on every error, though only 422 may carry it | CB-01 in P1-07, CA-01 in P2-01 | With those tasks |
+| P106-F6 | Low | Events description omits the required Accept header | CA-02 | Next export |
+
+CA-02 also reported, for W02-O1: F03 frequency lacks a limit, rule version and verdict. No examples for partial, paused, failed, cancelled, F03–F05, 409 or 429. Integers may exceed the JavaScript safe range. FieldIssue.path cannot name a header. No .gitattributes rule fixes the export's line endings.
+
+**Rulings proposed by CA-00, pending approval with W02-O1.** No contract change made.
+
+- W02-P1. Preview with a missing or foreign trade_id or unknown instrument_id returns the generic 404, following API §7. Keep the ownership check for the owned result.
+- W02-P2. Malformed Last-Event-ID and a missing or invalid Idempotency-Key return 422.
+- W02-P3. A malformed path id returns the generic 404. Handlers must override the framework's default 422.
+- W02-P4. Cancel with a nonempty body returns 422. The export must then add it.
+- W02-P5. Advance to an earlier or equal time returns 422, matching retroactive rules. A stale expected_revision stays 409.
+- W02-P6. Exported paths keep /api/v1 and VITE_API_BASE_URL becomes origin-only.
 
 #### Acceptance and independent checks after authorisation
 
