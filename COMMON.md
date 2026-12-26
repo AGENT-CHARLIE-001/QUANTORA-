@@ -120,7 +120,7 @@ W01 merged at [0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGEN
 - C01-D3. Consider optional safe field paths and codes on 422 without echoed input or changes to generic errors.
 - C01-D4. Evaluate pinned openapi-typescript with npm drift checks against future exported schemas. Preserve decimal strings. No installation here.
 - C01-D5. Propose CC-01 for login and rule-editing views under future reservations, retaining backend validation.
-- C01-D6. Validate a single VITE_API_BASE_URL for HTTP and streams, loopback only locally, excluding credentials, query and fragment.
+- C01-D6. (Amended by D-005: the value is origin-only, without /api/v1.) Validate a single VITE_API_BASE_URL for HTTP and streams, loopback only locally, excluding credentials, query and fragment.
 
 ## Cycle 01 candidate handoff · 25 December 2026
 

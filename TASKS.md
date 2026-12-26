@@ -59,7 +59,7 @@ All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordinat
 | P1-06 | CA-02 | feature/p1-06-ca02 | verified | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
 | P1-08 | CB-02 | feature/p1-08-cb02 | verified | f137e6124b8148bca51d51f0c1043cf3233af1bd | CA-R-08 verified, no Critical or High, follow-ups recorded below | Read-only until integration |
 | P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | active | — | — | No |
-| P1-01-C02 | CA-01 | feature/p1-01-c02-ca01 | review | 800ccc7d6ce323fe251a75bef14a4628c139a489 | Fresh CB-R requested | Author stopped editing, held for corrections |
+| P1-01-C02 | CA-01 | feature/p1-01-c02-ca01 | verified | 800ccc7d6ce323fe251a75bef14a4628c139a489 | CB-R-01-C02 verified, no findings | Author released. Read-only until integration |
 
 Baseline on each Session A worktree before writing, from backend with uv run --locked: pytest 104 passed, ruff check, ruff format --check and mypy app tests exited 0.
 
@@ -91,7 +91,7 @@ Charlie approved both child tasks and rulings W02-P1 to W02-P6. Neither task aut
   depends_on: ["P1-05 submitted","P1-06"]
   acceptance_ids: ["G1"]
   integration_order: 5
-  state: "review"
+  state: "verified"
 ```
 
 **W02-O1 · open, no reserved writer** (raised by CB-00). W01 set P1-06 as the deadline for F03 frequency metadata, further examples and null-or-absent semantics. The P1-06 reservation excludes models and examples, so P1-06 cannot close them. P102-C02-F1 and F2 also lack a current writer. CA-00 proposes a scoped contract child task before P1-07. Resolved by the approval below.
@@ -105,6 +105,10 @@ Charlie approved both child tasks and rulings W02-P1 to W02-P6. Neither task aut
 CA-01 disclosures for later owners. P2-04: reconciliation, linked-row matching, preview checks and lock order are service rules. P2-01: assign credentials, since seeded logins are locked, and never return raw database errors, which can expose row values. P3-02: checkpoint tables need their own grants, with lease fencing, transitions and event sequence in the service. No candles are seeded. The app role retains PostgreSQL's default TEMP right.
 
 **P1-01-C02 candidate evidence, CA-00 reproduction, not a review verdict.** 800ccc7d6ce323fe251a75bef14a4628c139a489 changes offline.yml and compose.yaml only. The edited Python step, run with networking disabled and a read-only clean export, exited 0 with 104 tests. A changed info.version exited 1 at export --check. CA-01 also reports the P1-08 overlay passes (290 tests) and further negatives fail as expected. The step requires backend/scripts, so it passes only on trees containing P1-06. No code reads VITE_API_BASE_URL yet.
+
+**P1-01-C02 verdict.** CB-R-01-C02 verified the exact SHA, reported by CB-00. P106-F1 is closed, as is the Compose part of P106-F3. The client part stays with CB-01 in P1-07. [CI run 51924045798](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51924045798) succeeded. Integrate only with P1-06 and rerun the step once P1-02-C03 lands. Open documentation item with no reservation: docs/API_CONTRACTS.md needs W02-P1 to W02-P6, and its curl BASE uses port 8000 while Compose defaults to 8001.
+
+**P1-08 follow-up plan.** CB-00 accepted the CA-R-08 verdict without dispute. P1-08-C01 is proposed for CB-02 on top of f137e61, F1–F6, same two paths, fresh CA-R, starting after P1-02-C03 is submitted. Awaiting Charlie.
 
 Proposals without a reservation: mypy on tests in CI, the app password and a throwaway migration cycle for the database suite, and revoking PUBLIC TEMP in Compose.
 
