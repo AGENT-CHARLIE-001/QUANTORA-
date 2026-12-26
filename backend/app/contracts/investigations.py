@@ -282,6 +282,13 @@ class Cancelled(State):
 
 
 class Plan(Wire):
+    """The plan recorded for one trade at entry.
+
+    Send trade_id whenever the report covers other trades. Without it, a plan that no other F02
+    trade cites is treated as the plan of the F01 trade.
+    """
+
+    trade_id: Omit[Id] = None
     stop: Price | None
     max_risk: Price
     rule_version: Positive
@@ -503,6 +510,10 @@ class Report(_ReportEnvelope):
                     raise ValueError("future decision")
                 for rule in trade.rules:
                     _resolve(rule.evidence, sources, trade.decision_at)
+                    for ref in rule.evidence:
+                        plan = sources[ref].details
+                        if isinstance(plan, Plan) and plan.trade_id not in (None, trade.trade_id):
+                            raise ValueError("rule cites the plan of another trade")
                     if isinstance(rule, RiskRule):
                         for ref in rule.evidence:
                             plan = sources[ref].details
@@ -599,8 +610,11 @@ def _plan_obligations(
     """Bind the F01 trade to its own plan, then require F02 to account for that trade."""
     plans = {key: s.details for key, s in sources.items() if isinstance(s.details, Plan)}
     assessments = strategy.assessments if isinstance(strategy, Strategy) else ()
-    # A plan belongs to one trade, so one cited for another trade is not this trade's plan.
-    foreign = {
+    # A trade has one plan. A named owner settles which it is. Without one, a plan cited for
+    # another trade is not this trade's plan, and any other plan is assumed to be.
+    named_own = {key for key, plan in plans.items() if plan.trade_id == autopsy.trade_id}
+    foreign = {key for key, plan in plans.items() if plan.trade_id or named_own} - named_own
+    foreign |= {
         ref
         for trade in assessments
         if trade.trade_id != autopsy.trade_id

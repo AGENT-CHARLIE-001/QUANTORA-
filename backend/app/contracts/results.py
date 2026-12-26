@@ -322,7 +322,8 @@ class Frequency(Wire):
     check: Omit[FrequencyCheck] = Field(
         default=None,
         description="Omitted only when no entry limit applied to the session. A limit that could "
-        "not be read is a check with state unknown.",
+        "not be read is a check with state unknown. On the day a rule takes effect, a report without "
+        "the check cannot be shown to be wrong, because it carries no opening time.",
     )
 
     @model_validator(mode="after")

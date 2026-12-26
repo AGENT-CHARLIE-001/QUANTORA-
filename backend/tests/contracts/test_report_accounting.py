@@ -696,3 +696,164 @@ def test_version_times_agree_even_without_a_calendar() -> None:
     accept(jobs.Report, data)
     check["rule_effective_at"] = "2026-12-10T09:14:00+05:30"
     reject(jobs.Report, data)
+
+
+# P102-C04-F1: a plan may name its trade, so ownership is not guessed
+
+
+def time_rule(evidence: str) -> dict[str, Any]:
+    return dict(rule="earliest_entry_ist", state="pass", rule_version=1, observed="10:15",
+                threshold="09:30", evidence=[evidence])  # fmt: skip
+
+
+def with_other_plan(case: str, owner: str | None) -> dict[str, Any]:
+    """Q-001 has no recorded plan. PX belongs to another trade, named when owner is set."""
+    data = example("missing-stop")
+    details: dict[str, Any] = dict(stop="190.00", max_risk="1000.00", rule_version=1)
+    if owner:
+        details["trade_id"] = owner
+    data["sources"][2] = dict(id="PX", ref="fixture-v1/other/plan", at=OTHER_AT, details=details)
+    f02 = data["workflow_results"]["F02"]
+    f02["assessments"] = []
+    f02["unassessed"] = [unassessed("Q-001", "no_applicable_rule")]
+    f02["coverage"]["denominator"] = 2
+    if case == "a: failed lookup and an observation":
+        f02["unassessed"].append(unassessed("T-3", "lookup_failed"))
+        data["findings"].append(dict(kind="note", observed="T-3 had a stop.", evidence=["PX"]))
+        data["status"] = "partial"
+    elif case == "c: time rule only":
+        f02["assessments"] = [
+            dict(trade_id="T-3", decision_at=NOW, state="pass", rules=[time_rule("PX")])
+        ]
+        data["sources"].append(dict(id="B3", ref="fixture-v1/T-3/buy", at=NOW))
+        f02["assessments"][0]["rules"][0]["evidence"] = ["B3"]
+        one = dict(numerator=1, denominator=1)
+        f02.update(coverage=dict(numerator=1, denominator=2), compliance=one)
+    else:
+        data["workflows"].append("F05")
+        section = guard("900", "pass", "0")
+        for check in section["checks"]:
+            check["evidence"] = ["E1"]
+        section["checks"][2]["evidence"] = ["E1", "PX"]
+        data["workflow_results"]["F05"] = section
+        f02["coverage"]["denominator"] = 1
+        if case == "b: time rule for Q-001":
+            entry = data["sources"][0]["at"]
+            rules = [time_rule("E1")]
+            f02["assessments"] = [
+                dict(trade_id="Q-001", decision_at=entry, state="pass", rules=rules)
+            ]
+            one = dict(numerator=1, denominator=1)
+            f02.update(unassessed=[], coverage=one, compliance=one)
+    return data
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "a: failed lookup and an observation",
+        "b: proposal cites an open trade",
+        "b: time rule for Q-001",
+        "c: time rule only",
+    ],
+)
+def test_another_trades_named_plan_is_not_the_f01_plan(case: str) -> None:
+    accept(jobs.Report, with_other_plan(case, "T-3"))
+    # The same plan named as Q-001's, or with no owner, still counts as a recorded plan.
+    reject(jobs.Report, with_other_plan(case, "Q-001"))
+    reject(jobs.Report, with_other_plan(case, None))
+    # Naming the owner never excuses leaving Q-001 out.
+    data = with_other_plan(case, "T-3")
+    f02 = data["workflow_results"]["F02"]
+    f02["unassessed"] = [u for u in f02["unassessed"] if u["trade_id"] != "Q-001"]
+    f02["assessments"] = [t for t in f02["assessments"] if t["trade_id"] != "Q-001"]
+    count = len(f02["unassessed"]) + len(f02["assessments"])
+    known = len(f02["assessments"])
+    f02["coverage"] = dict(numerator=known, denominator=count) if count else MISSING
+    f02["compliance"] = dict(numerator=known, denominator=known) if known else MISSING
+    reject(jobs.Report, data)
+
+
+def plan_of(data: dict[str, Any], key: str) -> dict[str, Any]:
+    details = next(s for s in data["sources"] if s["id"] == key)["details"]
+    assert isinstance(details, dict)
+    return details
+
+
+def test_named_own_plan_is_never_ignored() -> None:
+    data = example("missing-stop")
+    plan_of(data, "E3")["trade_id"] = "Q-001"
+    accept(jobs.Report, data)
+    # Its missing stop holds even when planned risk cites an unnamed plan instead.
+    data = mixed("T-2", **EXCLUDES)
+    plan_of(data, "E3")["trade_id"] = "Q-001"
+    accept(jobs.Report, data)
+    data["sources"].append(copy.deepcopy(next(s for s in data["sources"] if s["id"] == "E3")))
+    data["sources"][-1]["id"] = "PX"
+    del plan_of(data, "PX")["trade_id"]
+    accept(jobs.Report, data)
+    fact(data, "planned_risk")["evidence"] = ["E1", "PX"]
+    reject(jobs.Report, data)
+    fact(data, "planned_risk")["evidence"] = ["E1"]
+    accept(jobs.Report, data)
+    plan_of(data, "E3")["stop"] = None
+    reject(jobs.Report, data)
+
+
+def test_amounts_and_rules_cannot_use_a_plan_named_for_another_trade() -> None:
+    data = mixed("Q-001", "T-2")
+    plan_of(data, "E3")["trade_id"] = "Q-001"
+    plan_of(data, "P2")["trade_id"] = "T-2"
+    accept(jobs.Report, data)
+    plan_of(data, "P2")["trade_id"] = "T-9"
+    reject(jobs.Report, data)
+    data = only("F01", "gross_pnl", "planned_risk", "loss_beyond_plan")
+    plan_of(data, "E3")["trade_id"] = "Q-001"
+    accept(jobs.Report, data)
+    plan_of(data, "E3")["trade_id"] = "T-9"
+    reject(jobs.Report, data)
+
+
+def test_a_time_rule_cannot_cite_another_trades_plan() -> None:
+    data = with_other_plan("c: time rule only", "T-3")
+    rule = data["workflow_results"]["F02"]["assessments"][0]["rules"][0]
+    rule["evidence"] = ["PX"]
+    accept(jobs.Report, data)
+    plan_of(data, "PX")["trade_id"] = "T-9"
+    reject(jobs.Report, data)
+
+
+# P102-C04-F2: the day a rule begins
+
+
+def test_check_may_be_omitted_only_on_the_day_a_rule_begins() -> None:
+    data = behaviour()
+    for row in days(data)[1:3]:
+        row["check"]["rule_effective_at"] = "2026-12-10T10:00:00+05:30"
+    accept_row = days(data)[0].pop("check")
+    rule = next(s for s in data["sources"] if s["id"] == "R1")
+    rule["at"] = rule["available_at"] = "2026-12-10T10:00:00+05:30"
+    accept(jobs.Report, data)
+    # The next session opened under the rule.
+    del days(data)[1]["check"]
+    reject(jobs.Report, data)
+    # A rule in force at the open cannot be told apart, which API section 5 states as a limit.
+    data = behaviour()
+    assert days(data)[0].pop("check") == accept_row
+    accept(jobs.Report, data)
+
+
+# Ruling: one core finding of each kind
+
+
+def test_two_trades_share_one_core_finding_of_each_kind() -> None:
+    data = with_other_excess("Q-001", "T-2", stop="1480.00")
+    data["workflows"] = ["F02"]
+    del data["workflow_results"]["F01"]
+    first = money("limit_excess", "1000.00", "E1", "E3")
+    second = money("limit_excess", "500", "B2", "P2")
+    for findings in ([], [first], [second], [first, money("planned_risk", "2000", "E1", "E3")]):
+        data["findings"] = findings
+        accept(jobs.Report, data)
+    data["findings"] = [first, second]
+    reject(jobs.Report, data)

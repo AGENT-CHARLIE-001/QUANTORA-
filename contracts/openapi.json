@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.3",
+    "version": "1.0.0-draft.4",
     "description": "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\nPaths include /api/v1. Set the client base URL to the origin only and join it to a path or to stream_url without adding the prefix again.\n\nMoney is a decimal string in INR, never a JSON number. A required field that is null is known but unavailable, never zero. An optional field is omitted and never null. JSON bodies are limited to 64 KiB. Send exactly one credential, either a bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in each security requirement are the scopes the principal must hold.\n\nA payload that matches these schemas can still be rejected with 422. The server also rejects impossible dates such as 2026-02-30 and integers written with a decimal point, and enforces rules that relate several fields. JSON Schema cannot express those. Impossible times such as 2026-12-15T25:00:00Z, 24:00 and leap seconds fail both the pattern and the server check.\n\nArray limits are safety bounds, not page sizes. They are 10,000 for cited sources, fills and positions, 2,000 for findings, sessions and text lists, and 100 for a trade selection or page. A producer that would exceed one reports failed work. It never truncates."
   },
   "x-contract-status": {
@@ -1786,7 +1786,7 @@
     "/api/v1/investigations/{id}": {
       "get": {
         "operationId": "getInvestigation",
-        "description": "Current state or report. Completed and partial reports carry workflow_results with one outcome per selected workflow. Partial means some required work failed and verified results survived. Requires scope investigations:read.",
+        "description": "Current state or report. Completed and partial reports carry workflow_results with one outcome per selected workflow. Partial means some required work failed and verified results survived. Findings name no trade, so a report holds at most one core amount of each kind: gross_pnl, planned_risk, limit_excess and loss_beyond_plan. Amounts for each trade are in workflow_results. Requires scope investigations:read.",
         "security": [
           {
             "bearerAuth": [
@@ -5418,7 +5418,7 @@
           },
           "check": {
             "$ref": "#/components/schemas/FrequencyCheck",
-            "description": "Omitted only when no entry limit applied to the session. A limit that could not be read is a check with state unknown.",
+            "description": "Omitted only when no entry limit applied to the session. A limit that could not be read is a check with state unknown. On the day a rule takes effect, a report without the check cannot be shown to be wrong, because it carries no opening time.",
             "title": "Check"
           }
         },
@@ -6299,7 +6299,13 @@
       },
       "Plan": {
         "additionalProperties": false,
+        "description": "The plan recorded for one trade at entry.\n\nSend trade_id whenever the report covers other trades. Without it, a plan that no other F02\ntrade cites is treated as the plan of the F01 trade.",
         "properties": {
+          "trade_id": {
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Trade Id",
+            "type": "string"
+          },
           "stop": {
             "anyOf": [
               {

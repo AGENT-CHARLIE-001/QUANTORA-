@@ -131,6 +131,11 @@ def test_export_documents_session_limits_and_times() -> None:
     about = DOCUMENT["info"]["description"]
     for text in ("T25:00:00Z", "10,000", "2,000", "never truncates"):
         assert text in about
+    report = DOCUMENT["paths"]["/api/v1/investigations/{id}"]["get"]["description"]
+    assert "at most one core amount of each kind" in report
+    plan = schemas["Plan"]
+    assert "trade_id" in plan["properties"] and "trade_id" not in plan["required"]
+    assert "cannot be shown" in schemas["Frequency"]["properties"]["check"]["description"]
     limits = [
         response["description"]
         for path in DOCUMENT["paths"].values()

@@ -30,7 +30,7 @@ REF = "#/components/schemas/"
 
 INFO = {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.3",
+    "version": "1.0.0-draft.4",
     "description": (
         "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no "
         "handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\n"
@@ -84,7 +84,9 @@ OPERATIONS = {
         "getInvestigation",
         "Current state or report. Completed and partial reports carry workflow_results with one "
         "outcome per selected workflow. Partial means some required work failed and verified "
-        "results survived.",
+        "results survived. Findings name no trade, so a report holds at most one core amount of "
+        "each kind: gross_pnl, planned_risk, limit_excess and loss_beyond_plan. Amounts for each "
+        "trade are in workflow_results.",
     ),
     "GET /investigations/{id}/events": (
         "streamInvestigationEvents",
