@@ -77,7 +77,7 @@ services:
     profiles: [app]
     networks: [ui]
     environment:
-      VITE_API_BASE_URL: http://127.0.0.1:${API_PORT:-8001}/api/v1
+      VITE_API_BASE_URL: http://127.0.0.1:${API_PORT:-8001}
     volumes:
       - type: bind
         source: ./frontend/src
