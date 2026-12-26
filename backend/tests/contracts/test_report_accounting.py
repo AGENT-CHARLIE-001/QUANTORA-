@@ -857,3 +857,61 @@ def test_two_trades_share_one_core_finding_of_each_kind() -> None:
         accept(jobs.Report, data)
     data["findings"] = [first, second]
     reject(jobs.Report, data)
+
+
+# P102-C04R2-F1: one named plan per trade
+
+
+def add_plan(data: dict[str, Any], owner: str | None) -> None:
+    """An uncited plan without a stop, in addition to the plans already present."""
+    details: dict[str, Any] = dict(stop=None, max_risk="1000.00", rule_version=1)
+    if owner:
+        details["trade_id"] = owner
+    data["sources"].append(dict(id="PX", ref="fixture-v1/extra/plan", at=OTHER_AT, details=details))
+
+
+def test_a_trade_cannot_have_two_named_plans() -> None:
+    data = example("completed")
+    plan_of(data, "E3")["trade_id"] = "Q-001"
+    accept(jobs.Report, data)
+    add_plan(data, "Q-001")
+    reject(jobs.Report, data)
+    plan_of(data, "PX")["trade_id"] = "T-3"
+    accept(jobs.Report, data)
+    # Unnamed duplicates cannot be recognised and stay accepted.
+    del plan_of(data, "PX")["trade_id"]
+    accept(jobs.Report, data)
+
+
+def test_two_named_plans_are_rejected_for_any_trade_and_section() -> None:
+    f02 = mixed("Q-001", "T-2")
+    plan_of(f02, "P2")["trade_id"] = "T-2"
+    for data, owner in ((f02, "T-2"), (example_file("f03-completed"), "T-8")):
+        add_plan(data, "T-9")
+        accept(jobs.Report, data)
+        plan_of(data, "PX")["trade_id"] = owner
+        if owner == "T-8":
+            accept(jobs.Report, data)
+            data["sources"].append(dict(copy.deepcopy(data["sources"][-1]), id="PY"))
+        reject(jobs.Report, data)
+
+
+# P102-C04R2-F4: a gap between two versions, and the evidence an entry check needs
+
+
+def test_a_check_cannot_be_missing_between_two_versions() -> None:
+    data = behaviour()
+    add_version(data, "2026-12-14T09:15:01+05:30")
+    accept(jobs.Report, data)
+    del days(data)[1]["check"]
+    reject(jobs.Report, data)
+
+
+def test_unknown_opening_time_needs_no_rule_evidence() -> None:
+    data = behaviour()
+    check = days(data)[2]["check"]
+    check.update(state="unknown", session_opens_at=None, evidence=[], reason="No calendar.")
+    accept(jobs.Report, data)
+    check.update(state="pass", session_opens_at="2026-12-14T09:15:00+05:30")
+    del check["reason"]
+    reject(jobs.Report, data)

@@ -398,6 +398,10 @@ class _ReportEnvelope(State):
         ids = {s.id for s in self.sources}
         if len(ids) != len(self.sources):
             raise ValueError("duplicate source id")
+        plans = [s.details for s in self.sources if isinstance(s.details, Plan)]
+        owners = [plan.trade_id for plan in plans if plan.trade_id]
+        if len(set(owners)) != len(owners):
+            raise ValueError("a trade has only one recorded plan")
         cutoff = datetime.fromisoformat(self.as_of)
         for s in self.sources:
             if any(datetime.fromisoformat(t) > cutoff for t in (s.at, s.available_at) if t):
