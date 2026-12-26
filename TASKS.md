@@ -57,7 +57,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 |---|---|---|---|---|---|---|
 | P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 started, base merge confirmed by CB-00 | Author released, held for corrections |
 | P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | review, revision 2 | 249bcf2081230ebaa5358f30fdcd67d8ef1b274d | CB-R-02-C04 verified the earlier a7e09a7. Fresh CB-R requested for the delta | Author released, held for corrections |
-| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | review | 5c54fff53366e0d4aad29f045efb90b9dc7f9275 | CA-R-08-C01 started, fresh context | Author stopped editing, held for corrections |
+| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified at the listed SHA, revision 2 requested by CA-00 | 5c54fff53366e0d4aad29f045efb90b9dc7f9275 | CA-R-08-C01 verified, no Critical or High. The new delta needs a fresh CA-R | Reserved again for revision 2 |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
 
 ```yaml
@@ -97,7 +97,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-08"]
   acceptance_ids: ["P108-F1","P108-F2","P108-F3","P108-F4","P108-F5","P108-F6","G1"]
   integration_order: 3
-  state: "review"
+  state: "changes_requested"
 ```
 
 **Integration sequence.** P1-05-C01 carries P1-05, P1-06 and P1-01-C02. P1-02-C04 carries P1-06 and P1-02-C03. P1-08-C01 carries P1-08. Merging the three heads in order from main includes each reviewed commit once. Rerun every check on the result and request a separate fresh Session B reviewer who neither authored nor reviewed a W02 part.
@@ -130,6 +130,17 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 
 - **W02-P13 clarification, CA-00.** A report holds at most one core INR finding of each kind, as the code already enforces, because core findings name no trade. Per-trade amounts stay in the typed sections. No behaviour change.
 - AGENT_WORKFLOWS F02 step 4 and F03 step 1 should state the coverage denominator and the session-open rule. No reservation exists. Due before freeze.
+
+**P1-08-C01 verdict at 5c54fff.** CA-R-08-C01 verified it with no Critical or High. P108-F1, F3, F4, F5 and F6 are closed. P108-F2 is partly closed. The changed Places a live order tool received no call. 48 of 51 mutations were caught, and probes passed 251 alone and on a7e09a7 with networking disabled. [CI run 51937389541](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51937389541) succeeded. The authorisation covers all six findings, so CA-00 returns the items below before integration, inside the same task and paths. Preserve 5c54fff.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P108-C01-F1 | Medium | When probes overlap, a Python warning from an in-process server reaches stderr or the py.warnings log | Server text leaks. A remote server cannot trigger it and nothing overlaps probes today | CB-02 | Revision 2 |
+| P108-C01-F2 | Low | exclude_unset or exclude_defaults drops the synthetic marker from failures | An unlabelled failure could look like provider evidence | CB-02 | Revision 2 |
+| P108-C01-F3 | Low | An extra tool, changed instructions and an oversized handshake pass without a record | A changed server goes unnoticed. The extra tool is never called | CB-02 | Revision 2 |
+| P108-C01-F4 | Low | Null, NaN and Infinity hash alike, and key order is untested | Ambiguous fingerprint with a lenient parser | CB-02 | Revision 2 |
+
+- **TP-05 application, CA-00.** An unapproved tool is never called and is always recorded as a safe diagnostic holding no server text, for example a count. It does not block an approved tool whose pinned definition is unchanged. Changed server instructions are recorded the same way. An oversized handshake returns RESPONSE_TOO_LARGE.
 
 #### Approved rulings and conditions
 
