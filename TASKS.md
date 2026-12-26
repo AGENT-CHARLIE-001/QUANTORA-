@@ -147,6 +147,18 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 
 **P1-07-T01 evidence, CA-00 reproduction, not a review verdict.** 72b6cb19a485ffff1a80103f2ae9103672466709 adds five files under tools/client-types and edits offline.yml. The lockfile holds 33 registry packages with integrity hashes and no install scripts. On the base contract, schema.ts is SHA-256 7b47fec05051eda57fbd920eeee6f16ba1371ecff164430a9b520479d62e6496 and schemas.json b5689d45c0abac35e3f0ad1aaab840ea6fa4bba22e5a8619d70666bf69a3b0f3, equal to the author's. With networking disabled, the CI types step exited 0 with matching files and in the pending state, and 1 for either file changed, both missing or a changed contract. The frontend step still built with 36 tests.
 
+**Contract gaps reported by CB-01, 26 December 2026.** None blocks P1-07.
+
+| ID | Severity | Gap | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| W03-G1 | Medium | The draft P1-02-C05 Text pattern took 1.4 s in JavaScript on 20,000 characters containing NUL | A faulty response freezes a browser tab | CA-02 | In P1-02-C05, before review |
+| W03-G2 | Medium | The contract does not list the CORS headers a browser needs. Expose X-Request-ID and Retry-After. Allow Authorization, X-API-Key, Content-Type, Idempotency-Key and Last-Event-ID, for ALLOWED_ORIGIN only | Requests fail or error details are hidden in the browser, though server tests pass | CA-01 implements and tests. CA-02 documents | P2-01 |
+| W03-G3 | Low | After a timed-out POST /investigations the caller cannot learn whether a job exists. No idempotency key or listing route is defined | A user may start the same investigation twice | CA-00 to propose options to Charlie, since each changes the contract | Before freeze |
+| W03-G4 | Low | No maximum response or SSE frame size is stated | A client must choose its own | CA-02 documents final limits | Before freeze |
+| W03-G5 | Low | The Accepted.investigation_id type allows IDs such as inv.1, which stream_url cannot hold. The runtime rejects them together | Schema and runtime disagree | CA-02 | Before freeze |
+
+- **W03-D9.** The client may refuse a response above 16 MiB or an SSE frame above 1 MiB, with an explicit error and never a truncated result. These are provisional client safety limits, not contract limits. For G3 the client reports the outcome as unknown and never resends by itself.
+
 **Outstanding risks.** The contract may change types that CB-01 has already generated, so D6 forces a regeneration. The app login can read and change every account, so services must filter by owner. Financial limits that need account state or market prices belong to P2-04 and P2-05 tests.
 
 ### W02 correction cycle · authorised by Charlie · 26 December 2026
