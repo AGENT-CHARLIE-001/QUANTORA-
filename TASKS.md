@@ -59,12 +59,12 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths |
 |---|---|---|---|---|---|---|
-| P1-05-C02 | CA-01 | feature/p1-05-c02-ca01 | review | 3d0b3ea09ffe8554f528cd027026d82f36a80830 | CB-R-05-C02 in progress | Author released, held for corrections |
+| P1-05-C02 | CA-01 | feature/p1-05-c02-ca01 | verified | 3d0b3ea09ffe8554f528cd027026d82f36a80830 | CB-R-05-C02 verified, no Critical, High or Medium | Released |
 | P1-02-C05 | CA-02 | feature/p1-02-c05-ca02 | verified | eb900a4ca2fd363f144f4a2849e54320d817c72b | CB-R-02-C05 verified, no Critical, High or Medium | Released |
 | P1-07-T01 | CA-03 | feature/p1-07-t01-ca03 | verified | 72b6cb19a485ffff1a80103f2ae9103672466709 | CB-R-07-T01 verified, no Critical, High or Medium | Released |
 | P1-08-C02 | CB-02 | feature/p1-08-c02-cb02 | verified | 46d65eda4bd84b3875c25b8ac639f44fe8736e2e | CA-R-08-C02 verified, no Critical, High or Medium | Released |
 | P1-07 | CB-01 | feature/p1-07-cb01 | verified | c913e5393a59fee6927103e6f0dabe6a666f0f63 | CA-R-07 verified, no Critical or High, one Medium deferred | Released |
-| P1-W03-COMB | CA-00 | feature/p1-w03-combined, not created | blocked on all five | — | Fresh Session B reviewer with no W03 authorship or review | Not started |
+| P1-W03-COMB | CA-00 | feature/p1-w03-combined | review | 11a630daf425059f0e0e05c556aec6dbdf6bfd47 | CB-R-W03-COMB in progress, no W03 history | Held unchanged for review |
 
 ```yaml
 - task: "P1-05-C02"
@@ -78,7 +78,7 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
   depends_on: ["P1-05","P1-05-C01"]
   acceptance_ids: ["W02-P17","W02-COMB-F2","W02-COMB-F4","W02-COMB-F5 session date","W02-COMB-F6 DATABASE_SCHEMA","F09","G1"]
   integration_order: 1
-  state: "review"
+  state: "verified"
 - task: "P1-02-C05"
   owner: "CA-02"
   reviewer: "CB-R-02-C05, fresh non-author"
@@ -156,6 +156,16 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 | P107-T01-F3 | Low | Once P1-07 is integrated, deleting frontend/src/api turns the check back into a warning | A removed client would not fail CI | CA-03 | After P1-07 integration, before freeze |
 
 **P1-05-C02 evidence, CA-00 reproduction, not a review verdict.** 3d0b3ea09ffe8554f528cd027026d82f36a80830 is one commit on the base in seven reserved files. On a clean export the CI database step passed with 381 tests and none skipped, and the no-network Python step with 580. [CI run 51986979696](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51986979696) succeeded. The author reports 23 of 23 mutations caught and one earlier timeout of an existing failed-login test on a busy machine.
+
+**P1-05-C02 verdict.** CB-R-05-C02 verified 3d0b3ea09ffe8554f528cd027026d82f36a80830. W02-COMB-F2 is closed, and contract and database limits agree on every code point tested. An addendum on the failed-login test timeout is awaited.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P105-C02-F1 | Low | When the check refuses an error, the driver exception and the PostgreSQL log repeat about its first 64 bytes | Unsafe text could reach a log on a refused write | CA-01 for the document. P2-05 and P3-02 log only the constraint and SQLSTATE and test a canary | P2-05 |
+| P105-C02-F2 | Low | No test fails if PUBLIC receives a column grant. The migration grants correctly | A later grant error could pass | CA-01 | Before freeze |
+| P105-C02-F3 | Low | DATABASE_SCHEMA omits P2-01 from the cross-dataset tests and says too broadly that code has no control characters | P2-01 could miss a test | CA-01 | Before P2-01 |
+
+**P1-W03-COMB assembled.** 11a630daf425059f0e0e05c556aec6dbdf6bfd47, tree c8be083f5b0da212d5308ae833c4e12cd497f288, base main 7b2cb68d83008ce3fe7e484d84f293a6429190a4. Five unedited merges in order: P1-05-C02, P1-02-C05, P1-07-T01, P1-08-C02, P1-07. No conflict and no other edit. Session B predicted the same tree. [CI run 51993440723](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51993440723) succeeded with 650 non-database, 381 database, 7 generator and 287 frontend tests. It is not authorised for main.
 
 **P1-07 evidence, CA-00 reproduction, not a review verdict.** c913e5393a59fee6927103e6f0dabe6a666f0f63 contains the verified P1-02-C05 and P1-07-T01 commits. Beyond their clean merge, only frontend/src/api and frontend/tests/api differ. The CI frontend step passed with 287 tests and a production build. The CI drift step exits 0 as submitted and 1 with an altered schema.ts, which exercises P107-T01-F1 once.
 
