@@ -4,6 +4,7 @@ Each test commits only rows with its own random tag and deletes exactly those af
 """
 
 import asyncio
+import json
 import os
 import secrets
 import subprocess
@@ -20,9 +21,10 @@ from psycopg import errors
 from sqlalchemy import Connection, Engine, select, text, update
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 
+from app.contracts.investigations import Failed
 from app.db.engine import create_engine, session_factory
 from app.db.models import Account, Principal
-from tests.db.world import ORDERED, TABLES, UNRECONCILED, Row, T, add, build, purge, rows
+from tests.db.world import FAILED, ORDERED, TABLES, UNRECONCILED, Row, T, add, build, purge, rows
 
 SETUP = [
     "principals",
@@ -85,6 +87,50 @@ def test_failed_login_never_prints_the_password(
         assert "OperationalError" in output
         assert "password authentication failed for user" in output
         assert "1 error" in output and "skipped" not in output
+
+
+def test_failed_job_reads_back_as_the_contract_response(app_engine: Engine, tag: str) -> None:
+    jobs = TABLES["investigations"]
+    mine = (jobs.c.account_id == f"acct_{tag}") & (jobs.c.investigation_id == f"inv_{tag}")
+    with app_engine.begin() as connection:
+        build(connection, tag, ["threads", "investigations"])
+    with app_engine.begin() as connection:
+        changed = connection.execute(update(jobs).values(FAILED).where(mine)).rowcount
+    assert changed == 1
+    with app_engine.connect() as connection:
+        row = connection.execute(select(jobs).where(mine)).one()._asdict()
+    job = Failed.model_validate_json(
+        json.dumps(
+            {name: row[name] for name in Failed.model_fields if name != "error"}
+            | {"as_of": row["as_of"].isoformat()}
+            | {"error": row["error"] | {"trace_id": row["trace_id"]}}
+        )
+    )
+    assert job.error.model_dump(exclude={"trace_id"}, exclude_none=True) == FAILED["error"]
+    assert (job.status, job.error.trace_id) == ("failed", f"tr_{tag}")
+
+
+def test_failed_job_cannot_cross_accounts(app_engine: Engine, engine: Engine, tag: str) -> None:
+    """The keys refuse a foreign thread. Row filtering by owner stays with the service."""
+    other = f"{tag}x"
+    with engine.begin() as connection:
+        foreign = build(connection, other, ["principals", "datasets", "accounts", "threads"])
+    try:
+        job = rows(tag)["investigations"] | FAILED
+        with app_engine.connect() as connection:
+            with pytest.raises(IntegrityError) as error, connection.begin_nested():
+                add(connection, "investigations", job | {"thread_id": f"th_{other}"})
+            assert isinstance(error.value.orig, errors.ForeignKeyViolation)
+            build(connection, tag, ["threads", "investigations"])
+            jobs = TABLES["investigations"]
+            theirs = update(jobs).values(FAILED).where(jobs.c.account_id == f"acct_{other}")
+            assert connection.execute(theirs).rowcount == 0
+            with pytest.raises(ProgrammingError) as denied:
+                connection.execute(update(jobs).values(FAILED | {"account_id": f"acct_{other}"}))
+            assert isinstance(denied.value.orig, errors.InsufficientPrivilege)
+    finally:
+        with engine.begin() as connection:
+            purge(connection, foreign["accounts"] | foreign["instruments"])
 
 
 RACES: list[tuple[str, str, str, Row]] = [
@@ -383,6 +429,8 @@ def test_account_lock_serialises_writers_without_losing_cash(
         "UPDATE previews SET price = 1",
         "UPDATE command_receipts SET request_hash = 'x'",
         "UPDATE investigations SET account_id = 'other'",
+        "UPDATE investigations SET trace_id = 'other'",
+        "ALTER TABLE investigations DROP CONSTRAINT ck_investigations_error",
         "UPDATE principals SET role = 'reviewer'",
         "UPDATE observations SET basis = 'x'",
         "UPDATE alembic_version SET version_num = 'x'",

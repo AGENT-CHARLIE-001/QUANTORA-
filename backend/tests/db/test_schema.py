@@ -14,7 +14,7 @@ from sqlalchemy.exc import DBAPIError
 
 from alembic import command
 from app.db.models import Base
-from tests.db.world import TABLES, add, rows
+from tests.db.world import FAILED, TABLES, Row, T, add, build, purge, rows
 
 APP, MIGRATOR = "quantora_app", "quantora_migrator"
 
@@ -176,7 +176,7 @@ def wait_until_blocked_by(writer: Connection) -> None:
         WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))""")
     deadline = time.monotonic() + 15
     while not writer.scalar(blocked):
-        assert time.monotonic() < deadline, "the downgrade did not wait for the open write"
+        assert time.monotonic() < deadline, "the migration did not wait for the open write"
         time.sleep(0.02)
 
 
@@ -257,3 +257,134 @@ def test_migration_cycle_in_disposable_database(
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert catalog(connection, "public") == disposable
+
+
+JOB = ["principals", "datasets", "accounts", "threads"]
+LIVE_STATES: dict[str, Row] = {
+    "running": {},
+    "queued": {"status": "queued"},
+    "needs_clarification": {
+        "status": "needs_clarification",
+        "pending_field": "stop",
+        "lease_owner": None,
+        "lease_until": None,
+        "deadline_at": None,
+    },
+    **{
+        status: {"status": status, "finished_at": T}
+        for status in ("completed", "partial", "cancelled")
+    },
+}
+OLD_FAILED: Row = {"status": "failed", "finished_at": T}
+
+
+def jobs(connection: Connection) -> list[Row]:
+    query = text("SELECT to_jsonb(i) FROM investigations i ORDER BY investigation_id")
+    return list(connection.scalars(query))
+
+
+def revision(connection: Connection) -> object:
+    return connection.scalar(text("SELECT version_num FROM alembic_version"))
+
+
+@pytest.fixture
+def account(engine: Engine, disposable: Schema) -> Iterator[Row]:
+    """One committed account that may own investigations, with a valid running job to insert."""
+    with engine.begin() as connection:
+        data = build(connection, "cycle", JOB)
+    yield data["investigations"]
+    with engine.begin() as connection:
+        purge(connection, data["accounts"] | data["instruments"])
+
+
+@pytest.fixture
+def before_error(config: Config, account: Row) -> Row:
+    command.downgrade(config, "0001")
+    return account
+
+
+def test_upgrade_keeps_populated_jobs_unchanged(
+    engine: Engine, config: Config, disposable: Schema, before_error: Row
+) -> None:
+    with engine.begin() as connection:
+        for state, change in LIVE_STATES.items():
+            own = {"investigation_id": f"inv_{state}", "trace_id": f"tr_{state}"}
+            add(connection, "investigations", before_error | own | change)
+        old = jobs(connection)
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert jobs(connection) == [job | {"error": None} for job in old]
+        assert catalog(connection, "public") == disposable
+    # No error is stored, so nothing is lost on the way back.
+    command.downgrade(config, "0001")
+    with engine.connect() as connection:
+        assert jobs(connection) == old
+
+
+def test_upgrade_refuses_a_failed_job_without_a_reason(
+    engine: Engine, config: Config, before_error: Row
+) -> None:
+    with engine.begin() as connection:
+        add(connection, "investigations", before_error | OLD_FAILED)
+        before = jobs(connection), catalog(connection, "public")
+    with pytest.raises(DBAPIError, match="failed investigation has no recorded error"):
+        command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert (jobs(connection), catalog(connection, "public")) == before
+        assert revision(connection) == "0001"
+
+
+def test_upgrade_sees_a_failure_that_commits_while_it_waits(
+    engine: Engine, config: Config, before_error: Row
+) -> None:
+    with ThreadPoolExecutor(1) as pool, engine.connect() as writer:
+        add(writer, "investigations", before_error | OLD_FAILED)
+        upgrade = pool.submit(command.upgrade, config, "head")
+        wait_until_blocked_by(writer)
+        writer.commit()
+        with pytest.raises(DBAPIError, match="failed investigation has no recorded error"):
+            upgrade.result(timeout=30)
+        assert revision(writer) == "0001"
+
+
+def test_downgrade_refuses_to_lose_a_stored_error(
+    engine: Engine, config: Config, account: Row
+) -> None:
+    with engine.begin() as connection:
+        add(connection, "investigations", account | FAILED)
+        before = jobs(connection), catalog(connection, "public")
+    with pytest.raises(DBAPIError, match="refusing to drop stored investigation errors"):
+        command.downgrade(config, "0001")
+    with engine.connect() as connection:
+        assert (jobs(connection), catalog(connection, "public")) == before
+        assert revision(connection) == "0002"
+
+
+def test_downgrade_sees_an_error_that_commits_while_it_waits(
+    engine: Engine, config: Config, account: Row
+) -> None:
+    with ThreadPoolExecutor(1) as pool, engine.connect() as writer:
+        add(writer, "investigations", account | FAILED)
+        downgrade = pool.submit(command.downgrade, config, "0001")
+        wait_until_blocked_by(writer)
+        writer.commit()
+        with pytest.raises(DBAPIError, match="refusing to drop stored investigation errors"):
+            downgrade.result(timeout=30)
+        assert revision(writer) == "0002"
+
+
+@pytest.mark.parametrize("target", ["0002", "0001"])
+def test_error_column_change_gives_up_on_a_write_that_never_finishes(
+    engine: Engine, config: Config, account: Row, target: str
+) -> None:
+    move = command.upgrade if target == "0002" else command.downgrade
+    if target == "0002":
+        command.downgrade(config, "0001")
+    with ThreadPoolExecutor(1) as pool, engine.connect() as writer:
+        add(writer, "investigations", account)
+        change = pool.submit(move, config, target)
+        with pytest.raises(DBAPIError) as error:
+            change.result(timeout=20)
+        assert isinstance(error.value.orig, errors.LockNotAvailable)
+        assert revision(writer) == ("0001" if target == "0002" else "0002")
+        writer.rollback()
