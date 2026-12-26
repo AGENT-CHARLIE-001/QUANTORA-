@@ -157,15 +157,24 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 
 **P1-05-C02 evidence, CA-00 reproduction, not a review verdict.** 3d0b3ea09ffe8554f528cd027026d82f36a80830 is one commit on the base in seven reserved files. On a clean export the CI database step passed with 381 tests and none skipped, and the no-network Python step with 580. [CI run 51986979696](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51986979696) succeeded. The author reports 23 of 23 mutations caught and one earlier timeout of an existing failed-login test on a busy machine.
 
-**P1-05-C02 verdict.** CB-R-05-C02 verified 3d0b3ea09ffe8554f528cd027026d82f36a80830. W02-COMB-F2 is closed, and contract and database limits agree on every code point tested. An addendum on the failed-login test timeout is awaited.
+**P1-05-C02 verdict.** CB-R-05-C02 verified 3d0b3ea09ffe8554f528cd027026d82f36a80830. W02-COMB-F2 is closed, and contract and database limits agree on every code point tested. F4 below comes from the reviewer's addendum.
 
 | ID | Severity | Finding | Risk until fixed | Owner | Due |
 |---|---|---|---|---|---|
 | P105-C02-F1 | Low | When the check refuses an error, the driver exception and the PostgreSQL log repeat about its first 64 bytes | Unsafe text could reach a log on a refused write | CA-01 for the document. P2-05 and P3-02 log only the constraint and SQLSTATE and test a canary | P2-05 |
 | P105-C02-F2 | Low | No test fails if PUBLIC receives a column grant. The migration grants correctly | A later grant error could pass | CA-01 | Before freeze |
 | P105-C02-F3 | Low | DATABASE_SCHEMA omits P2-01 from the cross-dataset tests and says too broadly that code has no control characters | P2-01 could miss a test | CA-01 | Before P2-01 |
+| P105-C02-F4 | Low | The failed-login test allows 60 seconds per case, which one slow CPU exceeds. Raise it to 180 seconds with the same assertions, no skip or retry. From P1-05-C01 | False failures only, never a false pass | CA-01 | Next change to backend/tests/db |
 
 **P1-W03-COMB assembled.** 11a630daf425059f0e0e05c556aec6dbdf6bfd47, tree c8be083f5b0da212d5308ae833c4e12cd497f288, base main 7b2cb68d83008ce3fe7e484d84f293a6429190a4. Five unedited merges in order: P1-05-C02, P1-02-C05, P1-07-T01, P1-08-C02, P1-07. No conflict and no other edit. Session B predicted the same tree. [CI run 51993440723](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51993440723) succeeded with 650 non-database, 381 database, 7 generator and 287 frontend tests. It is not authorised for main.
+
+**P1-W03-COMB evidence, CA-00 checks, not a review verdict.** On clean exports of 11a630d:
+
+- Python step 650 tests, database step 381 with none skipped, frontend step 287 with the build, generator step passed. Export current with two hash seeds, uv lock check passed.
+- The drift step exits 1 for an altered schema.ts, a missing schemas.json and a stale contract, and names the file.
+- Two fresh databases: head 0002, no model drift, two upgrades and two seeds each, identical data and schema, seeded downgrade refused.
+- Q-001 calculated from the stored rows equals the amounts the client reads. A failed job stored by PostgreSQL is read unchanged by the client, and a 501 character message is refused.
+- The first database run did not start because Docker had no free network range. CA-00 removed the containers and networks of its own finished projects, kept the volumes and reran the step. Two CA-00 scripts were corrected and rerun. The candidate did not change.
 
 **P1-07 evidence, CA-00 reproduction, not a review verdict.** c913e5393a59fee6927103e6f0dabe6a666f0f63 contains the verified P1-02-C05 and P1-07-T01 commits. Beyond their clean merge, only frontend/src/api and frontend/tests/api differ. The CI frontend step passed with 287 tests and a production build. The CI drift step exits 0 as submitted and 1 with an altered schema.ts, which exercises P107-T01-F1 once.
 
