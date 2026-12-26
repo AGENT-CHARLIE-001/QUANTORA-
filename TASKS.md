@@ -57,7 +57,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 |---|---|---|---|---|---|---|
 | P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 started, base merge confirmed by CB-00 | Author released, held for corrections |
 | P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | verified | 0492d3182f771235c17d25f6609ff2f6ea341f22 | CB-R-02-C04R3 verified, no Critical, High or Medium | Released |
-| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | review, revision 2 | 251f8d90f188370bd33a7380e181b07171b0af36 | CA-R-08-C01 verified the earlier 5c54fff. CA-R-08-C01R2 started on the delta, fresh context | Author stopped editing, held for corrections |
+| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified, one Medium recorded | 251f8d90f188370bd33a7380e181b07171b0af36 | CA-R-08-C01R2 verified, no Critical or High | Released |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
 
 ```yaml
@@ -97,7 +97,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-08"]
   acceptance_ids: ["P108-F1","P108-F2","P108-F3","P108-F4","P108-F5","P108-F6","G1"]
   integration_order: 3
-  state: "review"
+  state: "verified"
 ```
 
 **Integration sequence.** P1-05-C01 carries P1-05, P1-06 and P1-01-C02. P1-02-C04 carries P1-06 and P1-02-C03. P1-08-C01 carries P1-08. Merging the three heads in order from main includes each reviewed commit once. Rerun every check on the result and request a separate fresh Session B reviewer who neither authored nor reviewed a W02 part.
@@ -162,6 +162,18 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 | P108-C01-F2 | Low | exclude_unset or exclude_defaults drops the synthetic marker from failures | An unlabelled failure could look like provider evidence | CB-02 | Revision 2 |
 | P108-C01-F3 | Low | An extra tool, changed instructions and an oversized handshake pass without a record | A changed server goes unnoticed. The extra tool is never called | CB-02 | Revision 2 |
 | P108-C01-F4 | Low | Null, NaN and Infinity hash alike, and key order is untested | Ambiguous fingerprint with a lenient parser | CB-02 | Revision 2 |
+
+**Verdict at 251f8d9.** CA-R-08-C01R2 verified revision 2 with no Critical or High. P108-C01-F2 and F4 are closed. P108-C01-F1, P108-C01-F3 and the original P108-F2 pass their stated retests but stay partly closed through the first two findings below. 24 of 29 mutations were caught. Probes passed 278 alone and on 0492d31, with networking disabled. [CI run 51952666133](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51952666133) succeeded.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P108-C01R2-F1 | Medium | When probes overlap, a warning from a server thread without the probe's context still reaches stderr or the log | Server text leaks. It needs an in-process server and an overlap. Nothing overlaps probes and a remote server cannot trigger it | CB-02 | Before any runner overlaps probes, and before a connected runner exists |
+| P108-C01R2-F2 | Low | A handshake change seen only on a timed-out first attempt is lost after a clean retry | A changed server may go unrecorded. Nothing acts on the flag yet | CB-02 | Before a connected runner exists |
+| P108-C01R2-F3 | Low | model_copy(update=...) and model_construct can replace the synthetic marker | Needs deliberate use of unvalidated methods | CB-02 | Before a connected runner exists |
+| P108-C01R2-F4 | Low | Four behaviours are correct but untested | A later change could break them unseen | CB-02 | Before a connected runner exists |
+
+- **CA-00 disposition.** CA-00 accepts F1 as a recorded limit under REVIEW_PROTOCOL section 4, not as closed. Until it is fixed, run probes one at a time. The docstring must also state the limit.
+- Limits disclosed by CB-02: application changes to warning settings during a session are undone when the last probe ends, code inside a probe cannot record its own warnings, and the unapproved tool count is a minimum if discovery stops early.
 
 - **TP-05 application, CA-00.** An unapproved tool is never called and is always recorded as a safe diagnostic holding no server text, for example a count. It does not block an approved tool whose pinned definition is unchanged. Changed server instructions are recorded the same way. An oversized handshake returns RESPONSE_TOO_LARGE.
 
