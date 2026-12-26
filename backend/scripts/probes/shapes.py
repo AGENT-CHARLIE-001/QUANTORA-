@@ -1,13 +1,30 @@
 """Strict synthetic shapes. One fixed instrument, interval and basis, so Literals suffice."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 from pydantic import BeforeValidator, Field, model_validator
 
 from app.contracts.common import Array, Count, Instant, Price, Wire
+
+# Synthetic, not NSE facts. The window W1 is 12 to 17 November 2026, one bar per session at the
+# 15:30 Asia/Kolkata close. The 13th is an invented holiday, the 14th and 15th a weekend. The
+# age limit only exercises the check. P2-02 owns the real calendar and staleness policy.
+SESSIONS = [
+    datetime.fromisoformat(close)
+    for close in (
+        "2026-11-12T15:30:00+05:30",
+        "2026-11-16T15:30:00+05:30",
+        "2026-11-17T15:30:00+05:30",
+    )
+]
+MAX_AGE = timedelta(days=3)
+
+
+class Stale(ValueError):
+    """Well formed but too old."""
 
 
 class ReadBars(Wire):
@@ -60,16 +77,15 @@ class Series(Wire):
     adjustment_basis: Literal["unadjusted"]
     bars: Annotated[Array[Bar], Field(min_length=1, max_length=1000)]
 
-    @model_validator(mode="after")
-    def ordered(self) -> Self:
-        times = [datetime.fromisoformat(bar.observed_at) for bar in self.bars]
-        if any(later <= earlier for earlier, later in zip(times, times[1:], strict=False)):
-            raise ValueError("duplicate or unordered bars")
-        return self
-
 
 def parse_series(payload: object, as_of: datetime) -> Series:
     series = Series.model_validate(payload)
+    times = [datetime.fromisoformat(bar.observed_at) for bar in series.bars]
+    if as_of - max(times) > MAX_AGE:
+        raise Stale
+    # Equality also rejects gaps, duplicates, disorder, wrong spacing and out-of-window bars.
+    if times != SESSIONS:
+        raise ValueError("not the requested sessions")
     # observed_at <= available_at already holds, so this also rejects future bars.
     if any(datetime.fromisoformat(bar.available_at) > as_of for bar in series.bars):
         raise ValueError("not available at the cut-off")

@@ -15,13 +15,16 @@ def main() -> None:
     records = []
     for provider in PROVIDERS:
         grant = gate(provider, os.environ)
-        code = "ELIGIBLE" if isinstance(grant, SecretStr) else grant
+        code = "ELIGIBLE_UNVERIFIED" if isinstance(grant, SecretStr) else grant
         records.append(
-            Diagnostic(provider=provider, code=code).model_dump(include={"provider", "code"})
+            Diagnostic(provider=provider, code=code).model_dump(
+                include={"evidence", "provider", "code"}
+            )
         )
     print(
         json.dumps(
             {
+                "evidence": "synthetic_offline",
                 "live_capability": "unverified",
                 "providers": records,
                 "telemetry": "off" if telemetry_off(os.environ) else "TELEMETRY_ENABLED",

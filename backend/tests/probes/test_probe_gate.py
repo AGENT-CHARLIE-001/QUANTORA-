@@ -106,8 +106,9 @@ def test_denied_rest_probes_never_touch_the_transport(change: dict[str, str]) ->
         run(probe_market(env, transport, as_of=AS_OF)),
         run(probe_model(env, transport)),
     ):
-        assert result.code not in ("OK", "INVALID_OUTPUT")
+        assert result.code not in ("SYNTHETIC_OK", "INVALID_OUTPUT")
         assert result.attempts == 0
+        assert result.model_dump()["evidence"] == "synthetic_offline"
     assert script.requests == []
 
 
@@ -115,10 +116,21 @@ def test_denied_rest_probes_never_touch_the_transport(change: dict[str, str]) ->
     "field", [{"schema_fingerprint": "free text"}, {"code": "free text"}, {"detail": "x"}]
 )
 def test_the_record_has_no_field_for_free_text(field: dict[str, str]) -> None:
-    valid = {"provider": "nvidia", "code": "OK", "schema_fingerprint": "a" * 64}
-    assert Diagnostic.model_validate(valid).code == "OK"
+    valid = {"provider": "nvidia", "code": "SYNTHETIC_OK", "schema_fingerprint": "a" * 64}
+    assert Diagnostic.model_validate(valid).code == "SYNTHETIC_OK"
     with pytest.raises(ValidationError):
         Diagnostic.model_validate(valid | field)
+
+
+@pytest.mark.parametrize("value", ["connected", "", None])
+def test_the_synthetic_marker_cannot_be_changed(value: object) -> None:
+    valid = {"provider": "nvidia", "code": "MODE_OFFLINE"}
+    record = Diagnostic.model_validate(valid)
+    assert record.evidence == "synthetic_offline"
+    with pytest.raises(ValidationError):
+        Diagnostic.model_validate(valid | {"evidence": value})
+    with pytest.raises(ValidationError):
+        record.evidence = value  # type: ignore[assignment]
 
 
 def test_a_live_transport_is_refused() -> None:
@@ -133,8 +145,12 @@ def test_command_offline_record(
     main()
     record = json.loads(capsys.readouterr().out)
     assert record == {
+        "evidence": "synthetic_offline",
         "live_capability": "unverified",
-        "providers": [{"provider": p, "code": "MODE_OFFLINE"} for p in PROVIDERS],
+        "providers": [
+            {"evidence": "synthetic_offline", "provider": p, "code": "MODE_OFFLINE"}
+            for p in PROVIDERS
+        ],
         "telemetry": "off",
     }
 
@@ -155,8 +171,12 @@ def test_command_reports_eligibility_without_the_credential_or_a_live_claim(
     main()
     output = capsys.readouterr()
     record = json.loads(output.out)
-    assert {"provider": "upstox", "code": "ELIGIBLE"} in record["providers"]
-    assert {"provider": "nvidia", "code": "PERMISSION_MISSING"} in record["providers"]
+    assert {r["provider"]: r["code"] for r in record["providers"]} == {
+        "nvidia": "PERMISSION_MISSING",
+        "upstox": "ELIGIBLE_UNVERIFIED",
+        "nse_mcp": "PERMISSION_MISSING",
+    }
+    assert all(r["evidence"] == "synthetic_offline" for r in record["providers"])
     assert record["live_capability"] == "unverified"
     assert SECRET not in output.out + output.err
 

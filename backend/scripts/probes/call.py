@@ -8,6 +8,7 @@ from typing import NamedTuple
 import httpx
 
 from .gate import Code, Diagnostic, Provider
+from .shapes import Stale
 
 DATA_SECONDS = 5.0
 MODEL_SECONDS = 25.0
@@ -35,6 +36,8 @@ async def _once(attempt: Callable[[], Awaitable[Outcome]], seconds: float) -> Ou
         return Outcome("TIMEOUT")
     except httpx.NetworkError:
         return Outcome("SOURCE_UNAVAILABLE")
+    except Stale:
+        return Outcome("STALE_DATA")
     except (ValueError, ArithmeticError, RecursionError):
         # Pydantic, JSON, Unicode and Decimal failures from untrusted content.
         return Outcome("INVALID_OUTPUT")

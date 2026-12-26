@@ -12,7 +12,7 @@ import httpx
 
 from scripts.probes.gate import Diagnostic, Provider
 
-AS_OF = datetime(2026, 1, 7, 12, tzinfo=UTC)
+AS_OF = datetime(2026, 11, 18, 3, tzinfo=UTC)
 SECRET = "CANARY-credential-7f3a"
 ACCESS: dict[Provider, tuple[str, str]] = {
     "nvidia": ("QUANTORA_PROBE_NVIDIA_PERMITTED", "NVIDIA_API_KEY"),
@@ -81,10 +81,26 @@ async def hang() -> httpx.Response:
     raise AssertionError("the attempt was not bounded")
 
 
+# Written out independently of the calendar under test. The 13th is the synthetic holiday.
 _BARS = [
-    ("2026-01-05T10:00:00+00:00", "2026-01-05T10:01:00+00:00"),
-    ("2026-01-06T10:00:00+00:00", "2026-01-06T10:01:00+00:00"),
+    ("2026-11-12T15:30:00+05:30", "2026-11-12T15:31:00+05:30"),
+    ("2026-11-16T10:00:00+00:00", "2026-11-16T10:01:00+00:00"),
+    ("2026-11-17T15:30:00+05:30", "2026-11-17T15:31:00+05:30"),
 ]
+
+
+def bar(observed: str, available: str | None = None) -> dict[str, Any]:
+    return {
+        "observed_at": observed,
+        "available_at": available or observed,
+        "open": "1500.10",
+        "high": "1510",
+        "low": "1490.05",
+        "close": "1505.5",
+        "volume": 100,
+    }
+
+
 _SERIES: dict[str, Any] = {
     "instrument_id": "I1",
     "symbol": "SYNTH",
@@ -92,23 +108,56 @@ _SERIES: dict[str, Any] = {
     "interval": "1d",
     "currency": "INR",
     "adjustment_basis": "unadjusted",
-    "bars": [
-        {
-            "observed_at": observed,
-            "available_at": available,
-            "open": "1500.10",
-            "high": "1510",
-            "low": "1490.05",
-            "close": "1505.5",
-            "volume": 100,
-        }
-        for observed, available in _BARS
-    ],
+    "bars": [bar(observed, available) for observed, available in _BARS],
 }
 
 
 def series() -> dict[str, Any]:
     return copy.deepcopy(_SERIES)
+
+
+# Every way the bars can disagree with the request. Used through REST and MCP.
+_FIRST, _MIDDLE, _LAST = (bar(*times) for times in _BARS)
+BAD_WINDOWS: dict[str, tuple[list[dict[str, Any]], str]] = {
+    "1990 alone": ([bar("1990-01-02T15:30:00+05:30")], "STALE_DATA"),
+    "1990 and current": ([bar("1990-01-02T15:30:00+05:30"), _LAST], "INVALID_OUTPUT"),
+    "1990 before a full window": (
+        [bar("1990-01-02T15:30:00+05:30"), _FIRST, _MIDDLE, _LAST],
+        "INVALID_OUTPUT",
+    ),
+    "30 seconds apart": (
+        [_FIRST, _MIDDLE, bar("2026-11-17T15:29:30+05:30"), _LAST],
+        "INVALID_OUTPUT",
+    ),
+    "session before the window": (
+        [bar("2026-11-11T15:30:00+05:30"), _FIRST, _MIDDLE, _LAST],
+        "INVALID_OUTPUT",
+    ),
+    "session after the window": (
+        [_FIRST, _MIDDLE, _LAST, bar("2026-11-18T15:30:00+05:30")],
+        "INVALID_OUTPUT",
+    ),
+    "holiday": ([_FIRST, bar("2026-11-13T15:30:00+05:30"), _MIDDLE, _LAST], "INVALID_OUTPUT"),
+    "saturday": ([_FIRST, bar("2026-11-14T15:30:00+05:30"), _MIDDLE, _LAST], "INVALID_OUTPUT"),
+    "sunday": ([_FIRST, bar("2026-11-15T15:30:00+05:30"), _MIDDLE, _LAST], "INVALID_OUTPUT"),
+    "missing first session": ([_MIDDLE, _LAST], "INVALID_OUTPUT"),
+    "missing middle session": ([_FIRST, _LAST], "INVALID_OUTPUT"),
+    "missing last session": ([_FIRST, _MIDDLE], "INVALID_OUTPUT"),
+    "session open, not close": (
+        [_FIRST, _MIDDLE, bar("2026-11-17T09:15:00+05:30")],
+        "INVALID_OUTPUT",
+    ),
+    "one second after the close": (
+        [_FIRST, _MIDDLE, bar("2026-11-17T15:30:01+05:30")],
+        "INVALID_OUTPUT",
+    ),
+    "close in the wrong zone": (
+        [_FIRST, _MIDDLE, bar("2026-11-17T15:30:00+00:00")],
+        "INVALID_OUTPUT",
+    ),
+}
+# Late enough for the session after the window to have been published.
+WINDOW_AS_OF = datetime(2026, 11, 18, 11, tzinfo=UTC)
 
 
 def selection(tool: str = "read_bars", **extra: object) -> dict[str, Any]:

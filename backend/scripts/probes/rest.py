@@ -14,7 +14,7 @@ from .call import DATA_SECONDS, MAX_BYTES, MODEL_SECONDS, Outcome, default_jitte
 from .gate import Code, Diagnostic, Provider, gate
 from .shapes import ReadActions, ReadBars, loads, parse_series
 
-MARKET_URL = "https://market.invalid/bars?instrument=I1&interval=1d"
+MARKET_URL = "https://market.invalid/bars?instrument=I1&interval=1d&window=W1"
 MODEL_URL = "https://model.invalid/chat/completions"
 MODEL = "synthetic-model"
 PROMPT = "Synthetic check. Reply with JSON choosing one tool to read bars for I1 over W1."
@@ -64,6 +64,8 @@ def _retry_after(headers: httpx.Headers) -> float:
 async def _exchange(
     transport: httpx.AsyncBaseTransport, request: httpx.Request, check: Callable[[bytes], Code]
 ) -> Outcome:
+    if request.url.scheme != "https":
+        return Outcome("REQUEST_REJECTED")
     # Calling the transport directly means no redirects, proxies, cookies, decompression or
     # httpx request logging.
     response = await transport.handle_async_request(request)
@@ -111,7 +113,7 @@ async def probe_market(
 ) -> Diagnostic:
     def check(body: bytes) -> Code:
         parse_series(loads(body), as_of)
-        return "OK"
+        return "SYNTHETIC_OK"
 
     def build(headers: dict[str, str]) -> httpx.Request:
         return httpx.Request("GET", MARKET_URL, headers=headers)
@@ -130,7 +132,7 @@ def check_model(body: bytes) -> Code:
         TOOLS[selection.tool].model_validate(selection.arguments)
     except ValidationError:
         return "INVALID_ARGUMENT"
-    return "OK"
+    return "SYNTHETIC_OK"
 
 
 async def probe_model(

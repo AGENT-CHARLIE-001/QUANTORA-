@@ -3,18 +3,22 @@ import json
 import logging
 import traceback
 from collections.abc import AsyncIterator, Callable
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import httpx
 import pytest
 
+from scripts.probes import rest
 from scripts.probes.gate import Diagnostic
-from scripts.probes.rest import MARKET_URL, MODEL_URL, probe_market, probe_model
+from scripts.probes.rest import probe_market, probe_model
 from scripts.probes.shapes import loads, parse_series
 from tests.probes.probe_support import (
     AS_OF,
+    BAD_WINDOWS,
     SECRET,
+    WINDOW_AS_OF,
     Script,
     completion,
     connected,
@@ -27,9 +31,11 @@ from tests.probes.probe_support import (
 )
 
 
-def market(script: Script, jitter: Callable[[], float] = no_jitter) -> Diagnostic:
+def market(
+    script: Script, jitter: Callable[[], float] = no_jitter, as_of: datetime = AS_OF
+) -> Diagnostic:
     transport = httpx.MockTransport(script)
-    return run(probe_market(connected("upstox"), transport, as_of=AS_OF, jitter=jitter))
+    return run(probe_market(connected("upstox"), transport, as_of=as_of, jitter=jitter))
 
 
 def model(script: Script) -> Diagnostic:
@@ -50,14 +56,31 @@ def status(code: int, **headers: str) -> httpx.Response:
 
 def test_requests_use_the_fixed_target_and_credential() -> None:
     script = Script(ok())
-    assert summary(market(script)) == ("OK", 1)
-    assert str(script.requests[0].url) == MARKET_URL
-    assert script.requests[0].headers["Authorization"] == f"Bearer {SECRET}"
+    assert summary(market(script)) == ("SYNTHETIC_OK", 1)
+    request = script.requests[0]
+    # Literal values, so changing the constant in the code fails here.
+    assert request.method == "GET"
+    assert str(request.url) == "https://market.invalid/bars?instrument=I1&interval=1d&window=W1"
+    assert request.headers["Authorization"] == f"Bearer {SECRET}"
+    assert request.headers["Accept-Encoding"] == "identity"
 
     script = Script(httpx.Response(200, json=completion(selection())))
-    assert summary(model(script)) == ("OK", 1)
-    assert str(script.requests[0].url) == MODEL_URL
-    assert SECRET not in script.requests[0].content.decode()
+    assert summary(model(script)) == ("SYNTHETIC_OK", 1)
+    request = script.requests[0]
+    assert request.method == "POST"
+    assert str(request.url) == "https://model.invalid/chat/completions"
+    assert request.headers["Authorization"] == f"Bearer {SECRET}"
+    assert request.headers["Accept-Encoding"] == "identity"
+    assert SECRET not in request.content.decode()
+
+
+def test_a_downgraded_target_is_never_contacted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rest, "MARKET_URL", "http://market.invalid/bars")
+    monkeypatch.setattr(rest, "MODEL_URL", "http://model.invalid/chat/completions")
+    for probe in (market, model):
+        script = Script(ok())
+        assert summary(probe(script)) == ("REQUEST_REJECTED", 1)
+        assert script.requests == []
 
 
 def test_attempts_are_capped_at_five_seconds_for_data() -> None:
@@ -91,7 +114,7 @@ def test_model_attempts_are_capped_at_25_seconds_and_the_shared_deadline() -> No
 )
 def test_transient_faults_get_two_retries(fault: httpx.Response | Exception, code: str) -> None:
     script = Script(fault, fault, ok())
-    assert summary(market(script)) == ("OK", 3)
+    assert summary(market(script)) == ("SYNTHETIC_OK", 3)
     assert script.times == pytest.approx([0, 0.5, 1.5])
 
     script = Script(fault, fault, fault, ok())
@@ -124,7 +147,7 @@ def test_permanent_faults_are_not_retried(response: httpx.Response | Exception, 
 
 def test_retry_after_is_honoured_and_jitter_added() -> None:
     script = Script(status(429, Retry_After="7"), ok())
-    assert summary(market(script, jitter=lambda: 0.2)) == ("OK", 2)
+    assert summary(market(script, jitter=lambda: 0.2)) == ("SYNTHETIC_OK", 2)
     assert script.times == pytest.approx([0, 7.2])
 
 
@@ -141,7 +164,7 @@ def test_retry_after_beyond_the_deadline_or_unreadable_stops(value: str) -> None
 
 def test_retry_after_just_inside_the_deadline_is_waited() -> None:
     script = Script(status(503, Retry_After="59"), ok())
-    assert summary(market(script)) == ("OK", 2)
+    assert summary(market(script)) == ("SYNTHETIC_OK", 2)
 
 
 def test_oversized_bodies_stop_early_and_close() -> None:
@@ -208,7 +231,7 @@ BAD_SERIES: dict[str, Callable[[dict[str, Any]], object]] = {
     "unordered": lambda s: s["bars"].reverse(),
     "duplicate": lambda s: s["bars"].append(s["bars"][-1]),
     "same instant, other offset": lambda s: s["bars"][1].update(
-        observed_at="2026-01-05T15:30:00+05:30"
+        observed_at="2026-11-12T10:00:00+00:00"
     ),
 }
 BAD_BARS: dict[str, dict[str, object]] = {
@@ -226,14 +249,14 @@ BAD_BARS: dict[str, dict[str, object]] = {
     "negative volume": {"volume": -1},
     "fractional volume": {"volume": 1.5},
     "text volume": {"volume": "100"},
-    "naive time": {"observed_at": "2026-01-06T10:00:00"},
+    "naive time": {"observed_at": "2026-11-16T15:30:00"},
     "not a time": {"observed_at": "yesterday"},
-    "available before observed": {"available_at": "2026-01-06T09:59:59+00:00"},
+    "available before observed": {"available_at": "2026-11-16T09:59:59+00:00"},
     "future bar": {
-        "observed_at": "2026-01-07T12:00:01+00:00",
-        "available_at": "2026-01-07T12:00:01+00:00",
+        "observed_at": "2026-11-18T03:00:01+00:00",
+        "available_at": "2026-11-18T03:00:01+00:00",
     },
-    "published after the cut-off": {"available_at": "2026-01-07T12:00:01+00:00"},
+    "published after the cut-off": {"available_at": "2026-11-18T03:00:01+00:00"},
     "extra field": {"vwap": "1"},
 }
 
@@ -264,8 +287,30 @@ def test_missing_bar_field_is_rejected(field: str) -> None:
 
 def test_availability_at_the_cut_off_is_accepted() -> None:
     payload = series()
-    payload["bars"][1]["available_at"] = "2026-01-07T17:30:00+05:30"
-    assert len(parse_series(payload, AS_OF).bars) == 2
+    payload["bars"][1]["available_at"] = "2026-11-18T08:30:00+05:30"
+    assert len(parse_series(payload, AS_OF).bars) == 3
+
+
+@pytest.mark.parametrize("name", BAD_WINDOWS)
+def test_bars_must_match_the_requested_window(name: str) -> None:
+    bars, code = BAD_WINDOWS[name]
+    script = Script(httpx.Response(200, json=series() | {"bars": bars}), ok())
+    assert summary(market(script, as_of=WINDOW_AS_OF)) == (code, 1)
+    assert summary(market(Script(ok()), as_of=WINDOW_AS_OF)) == ("SYNTHETIC_OK", 1)
+
+
+def test_the_last_session_counts_from_the_moment_it_is_available() -> None:
+    published = datetime.fromisoformat("2026-11-17T15:31:00+05:30")
+    assert market(Script(ok()), as_of=published).code == "SYNTHETIC_OK"
+    early = published - timedelta(seconds=1)
+    assert market(Script(ok()), as_of=early).code == "INVALID_OUTPUT"
+
+
+def test_the_age_limit_is_inclusive() -> None:
+    limit = datetime.fromisoformat("2026-11-20T15:30:00+05:30")
+    assert market(Script(ok()), as_of=limit).code == "SYNTHETIC_OK"
+    late = limit + timedelta(seconds=1)
+    assert summary(market(Script(ok(), ok()), as_of=late)) == ("STALE_DATA", 1)
 
 
 @pytest.mark.parametrize(
@@ -319,7 +364,7 @@ def test_second_allowlisted_tool_is_accepted() -> None:
     body = completion(
         {"tool": "read_actions", "arguments": {"instrument_ref": "I1", "window_ref": "W1"}}
     )
-    assert summary(model(Script(httpx.Response(200, json=body)))) == ("OK", 1)
+    assert summary(model(Script(httpx.Response(200, json=body)))) == ("SYNTHETIC_OK", 1)
 
 
 # Redaction
@@ -346,7 +391,7 @@ def test_canaries_reach_no_sink(
     for fault in faults:
         for probe in (market, model):
             result = probe(Script(fault))
-            assert result.code != "OK"
+            assert result.code != "SYNTHETIC_OK"
             assert "CANARY" not in repr(result) + str(result) + result.model_dump_json()
 
     async def interrupted() -> None:

@@ -9,8 +9,8 @@ from app.contracts.common import Count, Wire
 
 Provider = Literal["nvidia", "upstox", "nse_mcp"]
 Code = Literal[
-    "ELIGIBLE",
-    "OK",
+    "ELIGIBLE_UNVERIFIED",
+    "SYNTHETIC_OK",
     # Activation, in the order checked
     "MODE_OFFLINE",
     "MODE_UNKNOWN",
@@ -28,17 +28,20 @@ Code = Literal[
     # Content
     "RESPONSE_TOO_LARGE",
     "INVALID_OUTPUT",
+    "STALE_DATA",
     "OUTPUT_TRUNCATED",
     "TOOL_DENIED",
     "INVALID_ARGUMENT",
     "CAPABILITY_MISSING",
     "SCHEMA_DRIFT",
+    "IDENTITY_MISMATCH",
 ]
 
 
 class Diagnostic(Wire):
-    """Allowlisted fields only. Provider text has nowhere to go."""
+    """Allowlisted fields only, always marked synthetic. Provider text has nowhere to go."""
 
+    evidence: Literal["synthetic_offline"] = "synthetic_offline"
     provider: Provider
     code: Code
     attempts: Count = 0

@@ -1,60 +1,128 @@
 """Read-only MCP capability probe against an in-process server."""
 
+import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+import warnings
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
 from datetime import datetime
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from mcp import ClientSession
+from mcp.client.session import MessageHandlerFnT
 from mcp.server import Server
-from mcp.shared.memory import create_connected_server_and_client_session
-from mcp.types import CallToolResult, PaginatedRequestParams, Tool
+from mcp.shared.memory import create_client_server_memory_streams
+from mcp.types import (
+    CallToolResult,
+    InitializeResult,
+    ListToolsResult,
+    PaginatedRequestParams,
+    ServerNotification,
+    Tool,
+    ToolListChangedNotification,
+)
 from pydantic import SecretStr, ValidationError
 
 from app.contracts.common import Wire
 
 from .call import DATA_SECONDS, MAX_BYTES, Outcome, default_jitter, run
 from .gate import Code, Diagnostic, gate
-from .shapes import ReadBars, parse_series
+from .shapes import ReadBars, Stale, parse_series
 
 MAX_PAGES = 5
 
 
 class Approved(NamedTuple):
+    server: tuple[str, str]
     remote: str
+    read_only: bool
     arguments: type[Wire]
     fingerprint: str
 
 
-# Maintained by hand. A server cannot add to this map. The remote name and pin are synthetic.
+# Maintained by hand and the only source of permission. A server cannot add to it, and its hints
+# and descriptions grant nothing. The identity, remote name and pin are synthetic.
 APPROVED = {
     "read_bars": Approved(
+        ("synthetic-history", "1"),
         "synthetic_history",
+        True,
         ReadBars,
-        "3b89757a3abd6afa23ba9c483c1a58f1d9ea2937b2a0a265dd8278826128fbf0",
+        "f6d65a28331a43851ca773380a2ddab4e2400bdd47364fa480fd6eb0ce389b12",
     )
 }
 
 
 def fingerprint(tool: Tool) -> str:
-    """Hash both schemas. The SDK validates results against the server's output schema."""
-    schemas = json.dumps([tool.inputSchema, tool.outputSchema], sort_keys=True)
-    return hashlib.sha256(schemas.encode()).hexdigest()
+    """Hash everything the SDK keeps, unknown fields included, so any change needs a review."""
+    definition = json.dumps(tool.model_dump(mode="json", by_alias=True), sort_keys=True)
+    return hashlib.sha256(definition.encode()).hexdigest()
+
+
+_probing: ContextVar[bool] = ContextVar("probing", default=False)
+_open = 0
+_warning_state: Any = None
 
 
 @contextmanager
 def _quiet() -> Iterator[None]:
-    """The SDK logs rejected server messages verbatim, partly on the root logger."""
-    # ponytail: process-wide while a session is open. Use a filter if probes ever share a process.
-    previous = logging.root.manager.disable
-    logging.disable(logging.CRITICAL)
+    """Drop SDK records from this probe only. The SDK logs server messages verbatim.
+
+    The SDK uses the root logger and its own. Tasks it starts inherit this context, other tasks
+    do not. Each probe adds and removes its own filter, so overlap in any order is safe.
+
+    The SDK server also wraps each message in catch_warnings, which does not survive overlap and
+    can leave warnings captured for good. The last probe to finish restores what the first found.
+    """
+    global _open, _warning_state
+
+    def outside(_: logging.LogRecord) -> bool:
+        return not _probing.get()
+
+    # A logger's filters do not see records from its children, so each one is listed.
+    loggers = [logging.root] + [
+        logger
+        for name, logger in list(logging.root.manager.loggerDict.items())
+        if isinstance(logger, logging.Logger) and name.split(".")[0] in ("mcp", "client")
+    ]
+    if not _open:
+        _warning_state = warnings.catch_warnings()
+        _warning_state.__enter__()
+    _open += 1
+    for logger in loggers:
+        logger.addFilter(outside)
+    token = _probing.set(True)
     try:
         yield
     finally:
-        logging.disable(previous)
+        _probing.reset(token)
+        for logger in loggers:
+            logger.removeFilter(outside)
+        _open -= 1
+        if not _open:
+            _warning_state.__exit__(None, None, None)
+
+
+@asynccontextmanager
+async def _connect(
+    server: Server[Any, Any], on_message: MessageHandlerFnT
+) -> AsyncIterator[tuple[ClientSession, InitializeResult]]:
+    """The SDK's in-memory helper, keeping the initialize result that it discards."""
+    async with create_client_server_memory_streams() as (local, remote), asyncio.TaskGroup() as tg:
+        running = tg.create_task(server.run(*remote, server.create_initialization_options()))
+        try:
+            async with ClientSession(*local, message_handler=on_message) as session:
+                yield session, await session.initialize()
+        finally:
+            running.cancel()
+
+
+def _too_large(result: ListToolsResult | CallToolResult) -> bool:
+    """Bytes as the SDK encodes them. In process, the objects already exist by this point."""
+    return len(result.model_dump_json(by_alias=True, exclude_none=True).encode()) > MAX_BYTES
 
 
 async def _discover(session: ClientSession, approved: Approved) -> Outcome:
@@ -62,7 +130,7 @@ async def _discover(session: ClientSession, approved: Approved) -> Outcome:
     cursor: str | None = None
     for _ in range(MAX_PAGES):
         page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor))
-        if len(page.model_dump_json()) > MAX_BYTES:
+        if _too_large(page):
             return Outcome("RESPONSE_TOO_LARGE")
         seen += [fingerprint(tool) for tool in page.tools if tool.name == approved.remote]
         cursor = page.nextCursor
@@ -74,31 +142,39 @@ async def _discover(session: ClientSession, approved: Approved) -> Outcome:
         return Outcome("CAPABILITY_MISSING")
     if seen != [approved.fingerprint]:
         return Outcome("SCHEMA_DRIFT", fingerprint=seen[-1])
-    return Outcome("OK", fingerprint=approved.fingerprint)
+    return Outcome("SYNTHETIC_OK", fingerprint=approved.fingerprint)
 
 
 async def _read(
-    session: ClientSession, approved: Approved, arguments: dict[str, object]
+    session: ClientSession,
+    approved: Approved,
+    arguments: dict[str, object],
+    changes: list[object],
 ) -> Outcome | CallToolResult:
     found = await _discover(session, approved)
-    if found.code != "OK":
+    if found.code != "SYNTHETIC_OK":
         return found
+    if changes:
+        return Outcome("SCHEMA_DRIFT")
     try:
-        return await session.call_tool(approved.remote, arguments)
+        result = await session.call_tool(approved.remote, arguments)
     except (RuntimeError, ValueError):
         return Outcome("INVALID_OUTPUT", fingerprint=approved.fingerprint)
+    return Outcome("SCHEMA_DRIFT") if changes else result
 
 
 def _check(result: CallToolResult, as_of: datetime) -> Code:
     if result.isError:
         return "PROVIDER_ERROR"
-    if len(result.model_dump_json()) > MAX_BYTES:
+    if _too_large(result):
         return "RESPONSE_TOO_LARGE"
     try:
         parse_series(result.structuredContent, as_of)
+    except Stale:
+        return "STALE_DATA"
     except ValueError:
         return "INVALID_OUTPUT"
-    return "OK"
+    return "SYNTHETIC_OK"
 
 
 async def probe_mcp(
@@ -116,7 +192,7 @@ async def probe_mcp(
     if not isinstance(server, Server):
         return Diagnostic(provider="nse_mcp", code="LIVE_TRANSPORT_DENIED")
     approved = APPROVED.get(alias)
-    if approved is None:
+    if approved is None or not approved.read_only:
         return Diagnostic(provider="nse_mcp", code="TOOL_DENIED")
     try:
         checked = approved.arguments.model_validate(dict(arguments)).model_dump()
@@ -124,8 +200,18 @@ async def probe_mcp(
         return Diagnostic(provider="nse_mcp", code="INVALID_ARGUMENT")
 
     async def attempt() -> Outcome:
-        async with create_connected_server_and_client_session(server) as session:
-            result = await _read(session, approved, checked)
+        changes: list[object] = []
+
+        async def on_message(message: object) -> None:
+            if isinstance(message, ServerNotification) and isinstance(
+                message.root, ToolListChangedNotification
+            ):
+                changes.append(message)
+
+        async with _connect(server, on_message) as (session, hello):
+            if (hello.serverInfo.name, hello.serverInfo.version) != approved.server:
+                return Outcome("IDENTITY_MISMATCH")
+            result = await _read(session, approved, checked, changes)
         if isinstance(result, Outcome):
             return result
         code = _check(result, as_of)
