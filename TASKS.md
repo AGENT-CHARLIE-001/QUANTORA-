@@ -58,7 +58,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 | P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | verified | 1d4ac8b47c2252e7a44ca14d5f120305ebadc007 | CB-R-05-C01R2 verified, no Critical, High or Medium | Released |
 | P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | verified | 0492d3182f771235c17d25f6609ff2f6ea341f22 | CB-R-02-C04R3 verified, no Critical, High or Medium | Released |
 | P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified, one Medium recorded | 251f8d90f188370bd33a7380e181b07171b0af36 | CA-R-08-C01R2 verified, no Critical or High | Released |
-| P1-W02-COMB | CA-00 | feature/p1-w02-combined | review | 7b2cb68d83008ce3fe7e484d84f293a6429190a4, tree b85e840a76ea79610e3a2f722b4cd9075dd1a9e5 | Fresh Session B combined reviewer requested | Merge only, no edits |
+| P1-W02-COMB | CA-00 | feature/p1-w02-combined | verified, two Medium recorded, merge awaiting Charlie | 7b2cb68d83008ce3fe7e484d84f293a6429190a4, tree b85e840a76ea79610e3a2f722b4cd9075dd1a9e5 | CB-R-COMB verified, no Critical or High | Merge only, no edits |
 
 ```yaml
 - task: "P1-05-C01"
@@ -217,6 +217,20 @@ Commit 7b2cb68d83008ce3fe7e484d84f293a6429190a4, tree b85e840a76ea79610e3a2f722b
 | Two fresh databases: upgrade twice, heads, alembic check, seed twice, seeded downgrade | Identical schemas and reseed. Rows match across databases except creation times and random password hashes. Downgrade refused |
 
 **Skipped, with reasons.** backend/tests/integration, frontend/tests/api and evals/run.py do not exist yet, so CI prints a pending warning for each. They belong to later tasks. No connected provider, handler, live HTTP or SSE check ran. None is authorised or built.
+
+**Combined verdict.** CB-R-COMB, who neither wrote nor reviewed any W02 part, verified this commit and tree with no Critical or High. They rebuilt the same tree from the three heads, reran the extracted CI steps with the same counts, and reproduced Q-001, the missing stop with coverage 0/1, cross-account refusals and concurrent confirmation from the database. 18 of 22 mutations were caught. CA-00 records the findings below and leaves the commit unchanged, because no handler uses these paths yet and a new commit would need another combined review.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| W02-COMB-F1 | Medium | The contract accepts NUL in text, year 1 or 9999 times whose offset leaves the range, and quantities whose cash exceeds Money | A 500 where 422 is promised, or a job that fails on every load. No wrong amount or disclosure | CA-02 for the contract. CA-01 for service tests in P2-01 and P2-05, CB-02 in P2-04 | Contract before freeze. Tests with each service |
+| W02-COMB-F2 | Medium | A failed job must return its error, but investigations has no place for it | After a restart the service would have to invent the reason | CA-00 for the ruling, CA-01 for the change | Before P2-05 starts |
+| W02-COMB-F3 | Low | decision_at is the plan time in storage and the entry time in the F02 report | Copying the column gives a rejected report. Fails closed | CA-02, with a P2-05 test | Before P2-05 |
+| W02-COMB-F4 | Low | The service boundary table omits ownership filtering and quotes from another account's dataset | A service author may assume the database filters rows by account | CA-02, with tests in P2-01, P2-04 and P2-05 | Before P2-01 |
+| W02-COMB-F5 | Low | No test fails if the export is marked frozen or session dates are judged in UTC | An accidental freeze marker or date shift could go unseen | CA-02 for the export, CA-01 for sessions | Before freeze |
+| W02-COMB-F6 | Low | API_CONTRACTS, DATABASE_SCHEMA and LLD examples or lists disagree with the seed, migration and routes | Readers follow an outdated document | CA-02 | Before freeze |
+| W02-COMB-F7 | Low | The probe docstring does not state the P108-C01R2-F1 limit, as CA-00 required | A developer may overlap probes unaware | CB-02, with P108-C01R2-F1 | With P108-C01R2-F1 |
+
+- **W02-P17, proposed by CA-00, awaiting Charlie.** Store the safe error of a failed job, code, message and retryable, in a nullable JSONB column on investigations. A check requires it exactly when status is failed. trace_id already has its own column. Add it as an additive revision 0002, owned by CA-01, before P2-05. No raw exception text. It is not part of this candidate.
 
 No merge to main, contract freeze, P1-07, W03 or provider activation is authorised by this record.
 
