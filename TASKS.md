@@ -58,12 +58,45 @@ All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordinat
 | P1-05 | CA-01 | feature/p1-05-ca01 | active | — | — | No |
 | P1-06 | CA-02 | feature/p1-06-ca02 | verified | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
 | P1-08 | CB-02 | feature/p1-08-cb02 | active, reported by CB-00 | — | — | No |
+| P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | active | — | — | No |
+| P1-01-C02 | CA-01 | feature/p1-01-c02-ca01, not created | queued until P1-05 is submitted | — | — | Not started |
 
 Baseline on each Session A worktree before writing, from backend with uv run --locked: pytest 104 passed, ruff check, ruff format --check and mypy app tests exited 0.
 
-**W02-O1 · open, no reserved writer** (raised by CB-00). W01 set P1-06 as the deadline for F03 frequency metadata, further examples and null-or-absent semantics. The P1-06 reservation excludes models and examples, so P1-06 cannot close them. P102-C02-F1 and F2 also lack a current writer. CA-00 proposes a scoped contract child task before P1-07. Awaiting Charlie. No reservation granted.
+#### Approved corrections · Charlie · 26 December 2026
 
-**W02-O2 · open contract gap** (reported by CA-02, reproduced by CA-00). 39 response arrays in the export carry no maxItems because the models set none. Request arrays are bounded. Needs a model change or explicit waiver before freeze. Include in the W02-O1 proposal.
+Charlie approved both child tasks and rulings W02-P1 to W02-P6. Neither task authorises a freeze, new route, client generation, W03 or merge. Both stack on the verified P1-06 commit, which stays unchanged.
+
+```yaml
+- task: "P1-02-C03"
+  owner: "CA-02"
+  reviewer: "fresh CB-R, not CB-R-06's session"
+  base_sha: "3184b4475f118662a0d54e77814c56e3786a16cd"
+  contract_ref: "API v1 at base with W02-P1 to W02-P6, freeze pending"
+  branch: "feature/p1-02-c03-ca02"
+  write_paths: ["backend/app/contracts/","contracts/examples/","backend/tests/contracts/","contracts/openapi.json","backend/scripts/export_openapi.py"]
+  shared_reservations: ["contracts/examples/","contracts/openapi.json"]
+  depends_on: ["P1-06"]
+  acceptance_ids: ["Q-001","G1","W02-O1","W02-O2","P102-C02-F1","P102-C02-F2","P106-F2","P106-F4","P106-F6"]
+  integration_order: 4
+  state: "active"
+- task: "P1-01-C02"
+  owner: "CA-01"
+  reviewer: "fresh CB-R"
+  base_sha: "3184b4475f118662a0d54e77814c56e3786a16cd"
+  contract_ref: "W02-P6, P106-F1, P106-F3"
+  branch: "feature/p1-01-c02-ca01"
+  write_paths: [".github/workflows/offline.yml","compose.yaml"]
+  shared_reservations: [".github/workflows/offline.yml","compose.yaml"]
+  depends_on: ["P1-05 submitted","P1-06"]
+  acceptance_ids: ["G1"]
+  integration_order: 5
+  state: "queued"
+```
+
+**W02-O1 · open, no reserved writer** (raised by CB-00). W01 set P1-06 as the deadline for F03 frequency metadata, further examples and null-or-absent semantics. The P1-06 reservation excludes models and examples, so P1-06 cannot close them. P102-C02-F1 and F2 also lack a current writer. CA-00 proposes a scoped contract child task before P1-07. Resolved by the approval below.
+
+**W02-O2 · open contract gap** (reported by CA-02, reproduced by CA-00). 39 response arrays in the export carry no maxItems because the models set none. Request arrays are bounded. Assigned to P1-02-C03.
 
 **P1-06 candidate evidence, CA-00 reproduction, not a review verdict.** Two exports with different hash seeds gave SHA-256 d0f5012f5b4dcccf66146bbdbb0d4f3e2259839c6eed3b71e42391863f4b14e7. Operations match all 13 routes. From backend, export --check, pytest tests/contracts (104 passed), ruff check, ruff format --check, mypy app tests and mypy scripts exited 0. Only the two reserved files changed. Handler parity pending. Not frozen. [CI run 51920977355](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51920977355) succeeded on the exact SHA. The official OpenAPI meta-schema was unavailable to CA-02. CB-R-06 reports openapi-spec-validator accepted the file.
 
@@ -82,7 +115,7 @@ Verified at 3184b4475f118662a0d54e77814c56e3786a16cd for the export scope, repor
 
 CA-02 also reported, for W02-O1: F03 frequency lacks a limit, rule version and verdict. No examples for partial, paused, failed, cancelled, F03–F05, 409 or 429. Integers may exceed the JavaScript safe range. FieldIssue.path cannot name a header. No .gitattributes rule fixes the export's line endings.
 
-**Rulings proposed by CA-00, pending approval with W02-O1.** No contract change made.
+**Rulings approved by Charlie on 26 December 2026.** P1-02-C03 applies the contract parts. Later handlers follow them.
 
 - W02-P1. Preview with a missing or foreign trade_id or unknown instrument_id returns the generic 404, following API §7. Keep the ownership check for the owned result.
 - W02-P2. Malformed Last-Event-ID and a missing or invalid Idempotency-Key return 422.

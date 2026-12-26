@@ -91,6 +91,7 @@ Default leads describe responsibility, not permission to edit an entire tree. Th
 | D-001 | Paper-only local build with five bounded workflows | Accepted | PRD and feature cases |
 | D-002 | Shared PostgreSQL authority, read-only graph tools and optional Langfuse Cloud | Accepted | HLD, database schema and security design |
 | D-003 | First split uses the Q-001 API and a shared UI fixture | Accepted | LLD and feature handoff |
+| D-005 | API rulings W02-P1 to W02-P6: generic 404 for foreign or unknown preview references and malformed path ids, 422 for bad required headers, nonempty cancel bodies and non-forward advances, and an origin-only client base URL | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#p1-06-verdict-and-follow-ups--cb-r-06--26-december-2026) |
 
 For each new engineering decision, the task author records ID, alternatives, chosen behaviour, reason, affected consumers, risk, review status and commit in the handoff. The coordinator adds a dated summary and evidence link here after review. Mark superseded decisions with their successor. Never treat a proposed entry as accepted.
 
