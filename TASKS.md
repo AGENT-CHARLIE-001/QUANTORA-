@@ -56,7 +56,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
 | P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 started, base merge confirmed by CB-00 | Author released, held for corrections |
-| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | review | a7e09a7b2fb855f6972a5f4c2f73c5adb7e30504 | CB-R-02-C04 requested | Author released, held for corrections |
+| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | active, revision 2 on top of the verified commit | a7e09a7b2fb855f6972a5f4c2f73c5adb7e30504 | CB-R-02-C04 verified a7e09a7. The new delta needs a fresh review | Reserved again for revision 2 |
 | P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | review | 5c54fff53366e0d4aad29f045efb90b9dc7f9275 | CA-R-08-C01 started, fresh context | Author stopped editing, held for corrections |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
 
@@ -85,7 +85,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-02-C03"]
   acceptance_ids: ["P102-C03-O1","P102-C03-F1","P102-C03-F2","P102-C03-F3","P102-C03-F4","P105-F1 documentation","Q-001","G1"]
   integration_order: 2
-  state: "review"
+  state: "active"
 - task: "P1-08-C01"
   owner: "CB-02"
   reviewer: "fresh CA-R, not CA-R-08's context"
@@ -114,6 +114,17 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 - **W02-P12 application, CA-00.** A no_applicable_rule trade is eligible, so it counts in the coverage denominator, not the numerator, and never in compliance. This follows assessed / eligible in AGENT_WORKFLOWS F02 step 4 and the feature specification. The report shows the reason beside the lower coverage.
 - The contract cannot prove that F02 omitted a trade only it selected, that a rule version cited alone was superseded, or that F01 arithmetic is right. P3-04, the F03 service and the F01 producer each need a test.
 - DATABASE_SCHEMA §3 describes the P1-05-C01 ledger trigger. Integrate only with P1-05-C01. CA-00 confirmed the wording matches the trigger at a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef.
+
+**P1-02-C04 verdict at a7e09a7.** CB-R-02-C04 verified it with no Critical or High, closing P102-C03-O1, P102-C03-F1 to F4 and the P105-F1 documentation for the contract. It found no document against the coverage ruling. CA-00 returns the findings below to the author before integration, inside the authorised task and paths, so the combined review is not repeated. Preserve a7e09a7.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P102-C04-F1 | Medium | Another trade's plan is taken as the F01 trade's own, so a valid report is rejected | A producer loses a combined report or drops honest evidence. Fails closed with no wrong amount | CA-02 | Revision 2, before the combined branch |
+| P102-C04-F2 | Low | An omitted frequency check on the day a rule begins is undocumented, and one boundary mutation survives | A forgotten check may pass unseen | CA-02, plus an F03 producer test | Revision 2 |
+| P102-C04-F3 | Low | The F03 rule-evidence requirement is undocumented | Producers guess the requirement | CA-02 | Revision 2 |
+
+- **W02-P13 clarification, CA-00.** A report holds at most one core INR finding of each kind, as the code already enforces, because core findings name no trade. Per-trade amounts stay in the typed sections. No behaviour change.
+- AGENT_WORKFLOWS F02 step 4 and F03 step 1 should state the coverage denominator and the session-open rule. No reservation exists. Due before freeze.
 
 #### Approved rulings and conditions
 
