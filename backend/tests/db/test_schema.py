@@ -2,13 +2,14 @@
 
 import os
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from psycopg import errors
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import ColumnElement, Connection, Engine, delete, select, text
 from sqlalchemy.exc import DBAPIError
 
 from alembic import command
@@ -61,7 +62,10 @@ SELECT tablename, 'index', indexname, indexdef FROM pg_indexes WHERE schemaname 
 """)
 
 
-def catalog(conn: Connection, schema: str) -> set[tuple[str, str, str, str]]:
+Schema = set[tuple[str, str, str, str]]
+
+
+def catalog(conn: Connection, schema: str) -> Schema:
     return {
         (table, kind, name, definition.replace(f"{schema}.", "").replace("pg_temp.", ""))
         for table, kind, name, definition in conn.execute(CATALOG, {"schema": schema})
@@ -166,9 +170,6 @@ def test_role_boundaries(conn: Connection) -> None:
             AND relkind = 'S'""")
 
 
-CYCLE = "instrument_id = 'ins_cycle'"
-
-
 def wait_until_blocked_by(writer: Connection) -> None:
     # pg_stat_activity is cached for the rest of a transaction. pg_locks is not.
     blocked = text("""SELECT count(*) FROM pg_locks
@@ -179,47 +180,74 @@ def wait_until_blocked_by(writer: Connection) -> None:
         time.sleep(0.02)
 
 
-def test_migration_cycle_in_disposable_database(engine: Engine, config: Config) -> None:
+@pytest.fixture
+def disposable(engine: Engine, config: Config) -> Iterator[Schema]:
+    """Permit a downgrade only in the named database. Leaves it empty and at head."""
     with engine.connect() as connection:
         database = connection.scalar(text("SELECT current_database()"))
         if os.environ.get("QUANTORA_DISPOSABLE_DB") != database:
             pytest.skip("drops the schema. Set QUANTORA_DISPOSABLE_DB to a throwaway database name")
         before = catalog(connection, "public")
-
-    command.upgrade(config, "head")  # already at head
+    yield before
+    command.upgrade(config, "head")
     with engine.begin() as connection:
-        add(connection, "instruments", rows("cycle")["instruments"])
-    try:
-        with pytest.raises(DBAPIError, match="refusing to drop a populated schema"):
-            command.downgrade(config, "base")
-        with engine.connect() as connection:
-            assert catalog(connection, "public") == before
-    finally:
-        with engine.begin() as connection:
-            connection.execute(text(f"DELETE FROM instruments WHERE {CYCLE}"))
+        for table in GUARDED:
+            connection.execute(delete(TABLES[table]).where(cycle_row(table)))
 
-    # A write that commits while the downgrade waits must survive it.
+
+def cycle_row(table: str) -> ColumnElement[bool]:
+    (key,) = TABLES[table].primary_key
+    match: ColumnElement[bool] = key == rows("cycle")[table][key.name]
+    return match
+
+
+# Every other table references one of these, directly or through a parent.
+GUARDED = ["principals", "datasets", "instruments"]
+
+
+@pytest.mark.parametrize("table", GUARDED)
+def test_downgrade_refuses_a_populated_table(
+    engine: Engine, config: Config, disposable: Schema, table: str
+) -> None:
+    with engine.begin() as connection:
+        add(connection, table, rows("cycle")[table])
+    with pytest.raises(DBAPIError, match="refusing to drop a populated schema"):
+        command.downgrade(config, "base")
+    with engine.connect() as connection:
+        assert catalog(connection, "public") == disposable
+
+
+@pytest.mark.parametrize("table", GUARDED)
+def test_downgrade_keeps_a_write_that_commits_while_it_waits(
+    engine: Engine, config: Config, disposable: Schema, table: str
+) -> None:
     with ThreadPoolExecutor(1) as pool, engine.connect() as writer:
-        add(writer, "instruments", rows("cycle")["instruments"])
+        add(writer, table, rows("cycle")[table])
         downgrade = pool.submit(command.downgrade, config, "base")
         wait_until_blocked_by(writer)
         writer.commit()
         with pytest.raises(DBAPIError, match="refusing to drop a populated schema"):
             downgrade.result(timeout=30)
-        assert writer.scalar(text(f"SELECT count(*) FROM instruments WHERE {CYCLE}")) == 1
-        writer.execute(text(f"DELETE FROM instruments WHERE {CYCLE}"))
-        writer.commit()
+        assert writer.execute(select(TABLES[table]).where(cycle_row(table))).one()
 
-    # A write that never finishes makes the downgrade give up instead of waiting for ever.
+
+def test_downgrade_gives_up_on_a_write_that_never_finishes(
+    engine: Engine, config: Config, disposable: Schema
+) -> None:
     with ThreadPoolExecutor(1) as pool, engine.connect() as writer:
         add(writer, "instruments", rows("cycle")["instruments"])
         downgrade = pool.submit(command.downgrade, config, "base")
         with pytest.raises(DBAPIError) as error:
             downgrade.result(timeout=20)
         assert isinstance(error.value.orig, errors.LockNotAvailable)
-        assert catalog(writer, "public") == before
+        assert catalog(writer, "public") == disposable
         writer.rollback()
 
+
+def test_migration_cycle_in_disposable_database(
+    engine: Engine, config: Config, disposable: Schema
+) -> None:
+    command.upgrade(config, "head")  # already at head
     command.downgrade(config, "base")
     with engine.connect() as connection:
         assert catalog(connection, "public") == set()
@@ -228,4 +256,4 @@ def test_migration_cycle_in_disposable_database(engine: Engine, config: Config) 
         )
     command.upgrade(config, "head")
     with engine.connect() as connection:
-        assert catalog(connection, "public") == before
+        assert catalog(connection, "public") == disposable

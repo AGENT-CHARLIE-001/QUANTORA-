@@ -6,10 +6,13 @@ Each test commits only rows with its own random tag and deletes exactly those af
 import asyncio
 import os
 import secrets
+import subprocess
+import sys
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from pathlib import Path
 from threading import Barrier
 
 import pytest
@@ -31,6 +34,7 @@ SETUP = [
     "observations",
     "rule_versions",
 ]
+BACKEND = Path(__file__).resolve().parents[2]
 PENDING = dict.fromkeys(("order_id", "status_code", "response", "committed_at"))
 
 
@@ -43,6 +47,44 @@ def tag(engine: Engine) -> Iterator[str]:
     yield tag
     with engine.begin() as connection:
         purge(connection, data["accounts"] | data["instruments"])
+
+
+OUTPUT_OPTIONS = [
+    [],
+    ["--tb=long"],
+    ["--showlocals"],
+    ["-vv"],
+    ["-vv", "--tb=long", "--showlocals", "--full-trace"],
+]
+
+
+@pytest.mark.parametrize("variable", ["QUANTORA_APP_PASSWORD", "PGPASSWORD"])
+def test_failed_login_never_prints_the_password(
+    monkeypatch: pytest.MonkeyPatch, variable: str
+) -> None:
+    """Runs one test in a child pytest with a dummy password that PostgreSQL refuses."""
+    dummy = "dummy-canary-password"
+    # Set in place. An env argument would put every real password in a printable frame.
+    monkeypatch.setenv("QUANTORA_APP_PASSWORD", dummy)
+    monkeypatch.setenv(variable, dummy)
+    monkeypatch.setenv("QUANTORA_DB_TESTS_STRICT", "1")
+    child = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider"]
+    child.append("tests/db/test_live.py::test_app_role_completes_a_buy")
+
+    def run(options: list[str]) -> tuple[int, str]:
+        done = subprocess.run(
+            [*child, *options], cwd=BACKEND, capture_output=True, text=True, timeout=60
+        )
+        return done.returncode, done.stdout + done.stderr
+
+    with ThreadPoolExecutor(len(OUTPUT_OPTIONS)) as pool:
+        results = list(pool.map(run, OUTPUT_OPTIONS))
+    for options, (code, output) in zip(OUTPUT_OPTIONS, results, strict=True):
+        assert code == 1, options
+        assert dummy not in output, f"password printed with {options}"
+        assert "OperationalError" in output
+        assert "password authentication failed for user" in output
+        assert "1 error" in output and "skipped" not in output
 
 
 RACES: list[tuple[str, str, str, Row]] = [

@@ -62,12 +62,26 @@ def conn(engine: Engine) -> Iterator[Connection]:
 
 
 @pytest.fixture(scope="session")
-def app_engine(engine: Engine) -> Engine:
-    password = os.environ.get("QUANTORA_APP_PASSWORD")
-    if not password:
+def app_engine(engine: Engine, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Engine]:
+    """Sign in through a private libpq service file, which outranks the PG* environment.
+
+    pytest prints the arguments and locals of failing frames, so the password must never be a
+    Python argument or variable. libpq reads the file itself.
+    """
+    if not os.environ.get("QUANTORA_APP_PASSWORD"):
         pytest.skip("live denied writes need QUANTORA_APP_PASSWORD. Catalog checks still ran")
-    return create_engine(
-        URL,
-        poolclass=NullPool,
-        connect_args={"user": "quantora_app", "password": password, "connect_timeout": 10},
-    )
+    service = tmp_path_factory.mktemp("login") / "pg_service.conf"
+    service.touch(mode=0o600)
+    options = {"service": "quantora_app", "connect_timeout": 10}
+    app_engine = create_engine(URL, poolclass=NullPool, connect_args=options)
+    try:
+        with service.open("w") as file:
+            file.write("[quantora_app]\nuser=quantora_app\npassword=")
+            file.write(os.environ["QUANTORA_APP_PASSWORD"] + "\n")
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("PGSERVICEFILE", str(service))
+            with app_engine.connect():  # Fail once here instead of inside every test.
+                pass
+            yield app_engine
+    finally:
+        service.unlink()

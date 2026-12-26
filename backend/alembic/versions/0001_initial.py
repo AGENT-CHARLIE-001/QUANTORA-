@@ -2,6 +2,9 @@
 
 LangGraph checkpoint tables have their own setup step and are not created here.
 
+This revision was amended before its first merge. A database created from an earlier copy also
+reports 0001 as head but lacks trg_ledger_amount, and upgrade will not add it. Recreate its volume.
+
 Revision ID: 0001
 Revises:
 """
