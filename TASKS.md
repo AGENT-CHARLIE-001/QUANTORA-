@@ -1,6 +1,6 @@
 # QUANTORA · Implementation register
 
-**26 December 2026 · 4 of 33 tasks done · W02 candidates verified, corrections active**
+**26 December 2026 · 7 of 33 tasks done · W02 merged to main · W03 active**
 
 ## Dispatch log
 
@@ -49,6 +49,102 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   state: "verified"
 ```
 
+### W03 dispatch · authorised by Charlie · 26 December 2026
+
+After an external technical review by ChatGPT, approve with conditions, Charlie authorised the W02 merge, W02-P17 with migration 0002, the W02-COMB-F1 contract corrections, the P108-C01R2-F1 probe correction, P1-07, isolated type-generation tooling and a combined W03 review branch. Excluded: merging W03 to main, W04, contract freeze, new public routes, provider activation, brokerage credentials, paid services and product scope changes.
+
+**W02 merge evidence.** CA-00 checked main, candidate, tree, ancestry, CI and the four current verdicts, then fast-forwarded main from 0c60ce1a538f184bdd03b663e65d67829a104cfa to 7b2cb68d83008ce3fe7e484d84f293a6429190a4, tree b85e840a76ea79610e3a2f722b4cd9075dd1a9e5. No merge commit or edit. Local and remote main equal the reviewed candidate. [Main CI run 51974987149](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51974987149) succeeded with 580 non-database, 320 database and 36 frontend tests. P1-05, P1-06, P1-08, P1-01-C02, P1-02-C03 and the three W02 corrections are done within their verified scopes. Open findings keep their owners and due points. **Phase 1 is not complete.**
+
+**Baseline for every W03 branch:** 7b2cb68d83008ce3fe7e484d84f293a6429190a4. Coordination stays on docs/claude-w02-handoff.
+
+| Task | Owner | Branch | State | Candidate | Review evidence | Paths |
+|---|---|---|---|---|---|---|
+| P1-05-C02 | CA-01 | feature/p1-05-c02-ca01 | active | — | CB-R-05-C02, not started | Reserved |
+| P1-02-C05 | CA-02 | feature/p1-02-c05-ca02 | active | — | CB-R-02-C05, not started | Reserved |
+| P1-07-T01 | CA-03 | feature/p1-07-t01-ca03 | active | — | CB-R-07-T01, not started | Reserved |
+| P1-08-C02 | CB-02 | feature/p1-08-c02-cb02 | active | — | CA-R-08-C02, not started | Reserved |
+| P1-07 | CB-01 | feature/p1-07-cb01 | active | — | CA-R-07, not started | Reserved |
+| P1-W03-COMB | CA-00 | feature/p1-w03-combined, not created | blocked on all five | — | Fresh Session B reviewer with no W03 authorship or review | Not started |
+
+```yaml
+- task: "P1-05-C02"
+  owner: "CA-01"
+  reviewer: "CB-R-05-C02, fresh non-author"
+  base_sha: "7b2cb68d83008ce3fe7e484d84f293a6429190a4"
+  contract_ref: "1.0.0-draft.4 at base, export SHA-256 4099d0655d099f31c5e9a8ab8fd321670b92689b84fcb766d132f6dc98472e9c, freeze pending"
+  branch: "feature/p1-05-c02-ca01"
+  write_paths: ["backend/alembic/versions/","backend/app/db/","backend/tests/db/","docs/DATABASE_SCHEMA.md"]
+  shared_reservations: ["backend/alembic/versions/","docs/DATABASE_SCHEMA.md"]
+  depends_on: ["P1-05","P1-05-C01"]
+  acceptance_ids: ["W02-P17","W02-COMB-F2","W02-COMB-F4","W02-COMB-F5 session date","W02-COMB-F6 DATABASE_SCHEMA","F09","G1"]
+  integration_order: 1
+  state: "active"
+- task: "P1-02-C05"
+  owner: "CA-02"
+  reviewer: "CB-R-02-C05, fresh non-author"
+  base_sha: "7b2cb68d83008ce3fe7e484d84f293a6429190a4"
+  contract_ref: "1.0.0-draft.4 at base, export SHA-256 4099d0655d099f31c5e9a8ab8fd321670b92689b84fcb766d132f6dc98472e9c, freeze pending"
+  branch: "feature/p1-02-c05-ca02"
+  write_paths: ["backend/app/contracts/","backend/tests/contracts/","backend/scripts/export_openapi.py","contracts/openapi.json","contracts/examples/","docs/API_CONTRACTS.md","docs/LLD.md"]
+  shared_reservations: ["contracts/","docs/API_CONTRACTS.md","docs/LLD.md"]
+  depends_on: ["P1-02-C04","P1-06"]
+  acceptance_ids: ["W02-COMB-F1","W02-COMB-F3","W02-COMB-F5 frozen flag","W02-COMB-F6 API and LLD","Q-001","G1"]
+  integration_order: 2
+  state: "active"
+- task: "P1-07-T01"
+  owner: "CA-03"
+  reviewer: "CB-R-07-T01, fresh non-author"
+  base_sha: "7b2cb68d83008ce3fe7e484d84f293a6429190a4"
+  contract_ref: "1.0.0-draft.4 at base, export SHA-256 4099d0655d099f31c5e9a8ab8fd321670b92689b84fcb766d132f6dc98472e9c, freeze pending"
+  branch: "feature/p1-07-t01-ca03"
+  write_paths: ["tools/client-types/",".github/workflows/offline.yml"]
+  shared_reservations: ["tools/client-types/package.json","tools/client-types/package-lock.json",".github/workflows/offline.yml"]
+  depends_on: ["P1-06"]
+  acceptance_ids: ["C01-D4","P106-F3 CI mount","G1"]
+  integration_order: 3
+  state: "active"
+- task: "P1-08-C02"
+  owner: "CB-02"
+  reviewer: "CA-R-08-C02, fresh non-author"
+  base_sha: "7b2cb68d83008ce3fe7e484d84f293a6429190a4"
+  contract_ref: "1.0.0-draft.4 at base, export SHA-256 4099d0655d099f31c5e9a8ab8fd321670b92689b84fcb766d132f6dc98472e9c, freeze pending"
+  branch: "feature/p1-08-c02-cb02"
+  write_paths: ["backend/scripts/probes/","backend/tests/probes/"]
+  shared_reservations: []
+  depends_on: ["P1-08-C01"]
+  acceptance_ids: ["P108-C01R2-F1","P108-F2","W02-COMB-F7","G1"]
+  integration_order: 4
+  state: "active"
+- task: "P1-07"
+  owner: "CB-01"
+  reviewer: "CA-R-07, fresh non-author"
+  base_sha: "7b2cb68d83008ce3fe7e484d84f293a6429190a4"
+  contract_ref: "1.0.0-draft.4 at base, export SHA-256 4099d0655d099f31c5e9a8ab8fd321670b92689b84fcb766d132f6dc98472e9c, freeze pending"
+  branch: "feature/p1-07-cb01"
+  write_paths: ["frontend/src/api/","frontend/tests/api/"]
+  shared_reservations: []
+  depends_on: ["P1-03","P1-06","P1-02-C05","P1-07-T01"]
+  acceptance_ids: ["Q-001","C01-D6","P106-F3","P106-F5","G1"]
+  integration_order: 5
+  state: "active"
+```
+
+**Decisions for this wave**
+
+- **W03-D1, stored error limits.** The contract sets no maximum length for Error. Code keeps the Id pattern with at most 64 characters, and message keeps the nonblank Text rule with at most 500, counted in Unicode code points. CA-01 enforces them in 0002 and CA-02 in the contract. Stored keys are exactly code, message and retryable. trace_id stays in its own column.
+- **W03-D2, atomic failure.** Error and status failed are written in one UPDATE, because terminal rows reject later updates. P2-05 and P3-02 must follow this.
+- **W03-D3, existing failed rows.** Migration 0002 invents no reason. It stops with a clear message if any failed investigation exists. No service has written one yet.
+- **W03-D4, generator.** tools/client-types holds openapi-typescript 7.13.0 and TypeScript 5.9.3 with its own lockfile and --default-non-nullable=false. The app keeps TypeScript 7.1.2 and its manifests.
+  - Generate: npm --prefix tools/client-types run generate. Check drift: npm --prefix tools/client-types run check.
+  - Input: contracts/openapi.json. Output: frontend/src/api/generated/schema.ts, and schemas.json holding only the component schemas, byte for byte deterministic. CB-01 owns and commits both outputs. CA-03 never writes them.
+  - CI fails on drift or a missing output once frontend/src/api exists, and mounts contracts/openapi.json read-only in the frontend step. Before that it prints a pending warning.
+- **W03-D5, client validation.** CB-01 may write a small validator over schemas.json with no new dependency. It must fail on a schema keyword it does not know. Cross-field rules stay with the backend. contracts/openapi.json remains the only authority.
+- **W03-D6, sequence.** CB-01 starts on the merged contract. Before submitting, they merge the verified P1-02-C05 and P1-07-T01 commits unedited into their branch and regenerate.
+- **W03-D7, probe scope.** P1-08-C02 covers P108-C01R2-F1 and W02-COMB-F7 only, as authorised. P108-C01R2-F2 to F4 stay due before a connected runner exists.
+- **W03-D8, shared documents.** CA-01 owns DATABASE_SCHEMA.md. CA-02 owns API_CONTRACTS.md and LLD.md. The AGENT_WORKFLOWS sentences on F02 coverage and F03 session open stay unreserved, due before freeze.
+
+**Outstanding risks.** The contract may change types that CB-01 has already generated, so D6 forces a regeneration. The app login can read and change every account, so services must filter by owner. Financial limits that need account state or market prices belong to P2-04 and P2-05 tests.
+
 ### W02 correction cycle · authorised by Charlie · 26 December 2026
 
 Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the conditions below, and a combined review branch once all three candidates are independently verified. Excludes merge to main, W03, P1-07, contract freeze, provider activation, new public endpoints and unrelated architecture changes. The five verified W02 commits and their evidence stay unchanged. This section supersedes the proposed and awaiting-Charlie wording below.
@@ -58,7 +154,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 | P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | verified | 1d4ac8b47c2252e7a44ca14d5f120305ebadc007 | CB-R-05-C01R2 verified, no Critical, High or Medium | Released |
 | P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | verified | 0492d3182f771235c17d25f6609ff2f6ea341f22 | CB-R-02-C04R3 verified, no Critical, High or Medium | Released |
 | P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified, one Medium recorded | 251f8d90f188370bd33a7380e181b07171b0af36 | CA-R-08-C01R2 verified, no Critical or High | Released |
-| P1-W02-COMB | CA-00 | feature/p1-w02-combined | verified, two Medium recorded, merge awaiting Charlie | 7b2cb68d83008ce3fe7e484d84f293a6429190a4, tree b85e840a76ea79610e3a2f722b4cd9075dd1a9e5 | CB-R-COMB verified, no Critical or High | Merge only, no edits |
+| P1-W02-COMB | CA-00 | feature/p1-w02-combined | done, merged to main at the same commit | 7b2cb68d83008ce3fe7e484d84f293a6429190a4, tree b85e840a76ea79610e3a2f722b4cd9075dd1a9e5 | CB-R-COMB verified, no Critical or High | Merge only, no edits |
 
 ```yaml
 - task: "P1-05-C01"
@@ -73,7 +169,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-05","P1-06","P1-01-C02"]
   acceptance_ids: ["P105-F2","P105-F3","P105-F4","P105-F5","F06","F09","G1"]
   integration_order: 1
-  state: "verified"
+  state: "done"
 - task: "P1-02-C04"
   owner: "CA-02"
   reviewer: "CB-R-02-C04, fresh non-author"
@@ -85,7 +181,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-02-C03"]
   acceptance_ids: ["P102-C03-O1","P102-C03-F1","P102-C03-F2","P102-C03-F3","P102-C03-F4","P105-F1 documentation","Q-001","G1"]
   integration_order: 2
-  state: "verified"
+  state: "done"
 - task: "P1-08-C01"
   owner: "CB-02"
   reviewer: "fresh CA-R, not CA-R-08's context"
@@ -97,7 +193,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-08"]
   acceptance_ids: ["P108-F1","P108-F2","P108-F3","P108-F4","P108-F5","P108-F6","G1"]
   integration_order: 3
-  state: "verified"
+  state: "done"
 ```
 
 **Integration sequence.** P1-05-C01 carries P1-05, P1-06 and P1-01-C02. P1-02-C04 carries P1-06 and P1-02-C03. P1-08-C01 carries P1-08. Merging the three heads in order from main includes each reviewed commit once. Rerun every check on the result and request a separate fresh Session B reviewer who neither authored nor reviewed a W02 part.
@@ -230,7 +326,7 @@ Commit 7b2cb68d83008ce3fe7e484d84f293a6429190a4, tree b85e840a76ea79610e3a2f722b
 | W02-COMB-F6 | Low | API_CONTRACTS, DATABASE_SCHEMA and LLD examples or lists disagree with the seed, migration and routes | Readers follow an outdated document | CA-02 | Before freeze |
 | W02-COMB-F7 | Low | The probe docstring does not state the P108-C01R2-F1 limit, as CA-00 required | A developer may overlap probes unaware | CB-02, with P108-C01R2-F1 | With P108-C01R2-F1 |
 
-- **W02-P17, proposed by CA-00, awaiting Charlie.** Store the safe error of a failed job, code, message and retryable, in a nullable JSONB column on investigations. A check requires it exactly when status is failed. trace_id already has its own column. Add it as an additive revision 0002, owned by CA-01, before P2-05. No raw exception text. It is not part of this candidate.
+- **W02-P17, proposed by CA-00, now approved by Charlie with conditions. See the W03 dispatch.** Store the safe error of a failed job, code, message and retryable, in a nullable JSONB column on investigations. A check requires it exactly when status is failed. trace_id already has its own column. Add it as an additive revision 0002, owned by CA-01, before P2-05. No raw exception text. It is not part of this candidate.
 
 No merge to main, contract freeze, P1-07, W03 or provider activation is authorised by this record.
 

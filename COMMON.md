@@ -1,6 +1,6 @@
 # QUANTORA · Shared engineering context
 
-**26 December 2026 · Wave 01 merged · Wave 02 authorised for implementation only**
+**26 December 2026 · Wave 02 merged · Wave 03 authorised for implementation and combined review**
 
 ## Start here
 
@@ -10,7 +10,8 @@ QUANTORA helps a user investigate a simulated Indian equity trade, see the sourc
 
 | Reference | What to use it for |
 |---|---|
-| [Merged main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa) | Immutable W02 implementation base `0c60ce1a538f184bdd03b663e65d67829a104cfa`. W01 delivered infrastructure, typed contracts, the UI shell and 100 labelled cases. Runtime services and evaluation scores are still pending |
+| [Current main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/7b2cb68d83008ce3fe7e484d84f293a6429190a4) | Immutable W03 implementation base `7b2cb68d83008ce3fe7e484d84f293a6429190a4`. Adds the W02 schema, contract, draft OpenAPI and offline probes. No handler, login or live connection exists |
+| [W01 main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa) | Earlier W02 implementation base `0c60ce1a538f184bdd03b663e65d67829a104cfa`. W01 delivered infrastructure, typed contracts, the UI shell and 100 labelled cases. Runtime services and evaluation scores are still pending |
 | [W01 closure](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/c9eded6c1022234d9edd47393067c0f726d75e18) | Historical review and merge evidence |
 | [Prior dispatch](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/ee1f9b1574ce23b71583d443d9da591914a68493) | Superseded planning snapshot. Do not start from the old writer branches |
 | `docs/claude-w02-handoff` | Authoritative coordination branch. Read its CLAUDE.md, TASKS.md, COMMON.md and review protocol even when a feature checkout still contains W01 instructions |
@@ -25,7 +26,7 @@ QUANTORA helps a user investigate a simulated Indian equity trade, see the sourc
 |---|---|
 | Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
 | Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | W02 active. G1 and W03 pending |
+| Phase | W02 merged. W03 active. G1 pending, so Phase 1 is not complete |
 | Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CA-00 coordinates W02 |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
 | Dispatch | [Correction cycle](TASKS.md#w02-correction-cycle--authorised-by-charlie--26-december-2026) and [verified W02 tasks](TASKS.md#w02-transitions--ca-00) |
@@ -93,6 +94,8 @@ Default leads describe responsibility, not permission to edit an entire tree. Th
 | D-003 | First split uses the Q-001 API and a shared UI fixture | Accepted | LLD and feature handoff |
 | D-005 | API rulings W02-P1 to W02-P6: generic 404 for foreign or unknown preview references and malformed path ids, 422 for bad required headers, nonempty cancel bodies and non-forward advances, and an origin-only client base URL | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#p1-06-verdict-and-follow-ups--cb-r-06--26-december-2026) |
 | D-006 | Rulings W02-P7 to W02-P16 with conditions: service-owned paper and job rules with database tests, restricted provisioning and verifier reads, mutable-row locking, complete F02 accounting, typed INR findings, session-open frequency rules, RATE_LIMITED and response safety limits | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#approved-rulings-and-conditions) |
+| D-007 | W02 merged by fast-forward to 7b2cb68d83008ce3fe7e484d84f293a6429190a4 after an external review, approve with conditions | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#dispatch-log) |
+| D-008 | W02-P17: a failed investigation stores a safe code, message and retryable flag, written atomically with the status by additive migration 0002. W03 decisions W03-D1 to W03-D8 apply it and set the type generator | W02-P17 accepted by Charlie. W03-D1 to D8 set by CA-00 within that authorisation | [Register](TASKS.md#dispatch-log) |
 
 For each new engineering decision, the task author records ID, alternatives, chosen behaviour, reason, affected consumers, risk, review status and commit in the handoff. The coordinator adds a dated summary and evidence link here after review. Mark superseded decisions with their successor. Never treat a proposed entry as accepted.
 
