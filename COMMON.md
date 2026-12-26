@@ -28,7 +28,7 @@ QUANTORA helps a user investigate a simulated Indian equity trade, see the sourc
 | Phase | W02 active. G1 and W03 pending |
 | Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CA-00 coordinates W02 |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
-| Dispatch | [Three active tasks](TASKS.md#w02-transitions--ca-00) |
+| Dispatch | [Correction cycle](TASKS.md#w02-correction-cycle--authorised-by-charlie--26-december-2026) and [verified W02 tasks](TASKS.md#w02-transitions--ca-00) |
 
 ## Shared goal and constraints
 
@@ -92,6 +92,7 @@ Default leads describe responsibility, not permission to edit an entire tree. Th
 | D-002 | Shared PostgreSQL authority, read-only graph tools and optional Langfuse Cloud | Accepted | HLD, database schema and security design |
 | D-003 | First split uses the Q-001 API and a shared UI fixture | Accepted | LLD and feature handoff |
 | D-005 | API rulings W02-P1 to W02-P6: generic 404 for foreign or unknown preview references and malformed path ids, 422 for bad required headers, nonempty cancel bodies and non-forward advances, and an origin-only client base URL | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#p1-06-verdict-and-follow-ups--cb-r-06--26-december-2026) |
+| D-006 | Rulings W02-P7 to W02-P16 with conditions: service-owned paper and job rules with database tests, restricted provisioning and verifier reads, mutable-row locking, complete F02 accounting, typed INR findings, session-open frequency rules, RATE_LIMITED and response safety limits | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#approved-rulings-and-conditions) |
 
 For each new engineering decision, the task author records ID, alternatives, chosen behaviour, reason, affected consumers, risk, review status and commit in the handoff. The coordinator adds a dated summary and evidence link here after review. Mark superseded decisions with their successor. Never treat a proposed entry as accepted.
 

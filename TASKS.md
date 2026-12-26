@@ -1,6 +1,6 @@
 # QUANTORA · Implementation register
 
-**26 December 2026 · 4 of 33 tasks done · W02 active**
+**26 December 2026 · 4 of 33 tasks done · W02 candidates verified, corrections active**
 
 ## Dispatch log
 
@@ -48,6 +48,74 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   integration_order: 3
   state: "verified"
 ```
+
+### W02 correction cycle · authorised by Charlie · 26 December 2026
+
+Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the conditions below, and a combined review branch once all three candidates are independently verified. Excludes merge to main, W03, P1-07, contract freeze, provider activation, new public endpoints and unrelated architecture changes. The five verified W02 commits and their evidence stay unchanged. This section supersedes the proposed and awaiting-Charlie wording below.
+
+| Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
+|---|---|---|---|---|---|---|
+| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | active | — | — | No |
+| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | active | — | — | No |
+| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | ready, awaiting CB-00 acknowledgement | — | — | No |
+| P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
+
+```yaml
+- task: "P1-05-C01"
+  owner: "CA-01"
+  reviewer: "CB-R-05-C01, fresh non-author"
+  base_sha: "b8ad77da628d890dc149b8383d2b0abe4e74e98b"
+  base_note: "Merge of verified 93b875d06708225ae1195713d1809fdfc6f5a7d3 and 800ccc7d6ce323fe251a75bef14a4628c139a489, no conflicts or edits"
+  contract_ref: "DATABASE_SCHEMA at 0c60ce1a538f184bdd03b663e65d67829a104cfa with W02-P7 to W02-P11"
+  branch: "feature/p1-05-c01-ca01"
+  write_paths: ["backend/alembic/","backend/app/db/","backend/tests/db/",".github/workflows/offline.yml"]
+  shared_reservations: ["backend/alembic/",".github/workflows/offline.yml"]
+  depends_on: ["P1-05","P1-06","P1-01-C02"]
+  acceptance_ids: ["P105-F2","P105-F3","P105-F4","P105-F5","F06","F09","G1"]
+  integration_order: 1
+  state: "active"
+- task: "P1-02-C04"
+  owner: "CA-02"
+  reviewer: "CB-R-02-C04, fresh non-author"
+  base_sha: "f24e64396c17fdf177fcf7a593f2b609e7d68e2a"
+  contract_ref: "API v1 at base with W02-P1 to W02-P16, freeze pending"
+  branch: "feature/p1-02-c04-ca02"
+  write_paths: ["backend/app/contracts/","backend/tests/contracts/","contracts/","backend/scripts/export_openapi.py","docs/API_CONTRACTS.md","docs/LLD.md","docs/DATABASE_SCHEMA.md"]
+  shared_reservations: ["contracts/","docs/API_CONTRACTS.md","docs/LLD.md","docs/DATABASE_SCHEMA.md"]
+  depends_on: ["P1-02-C03"]
+  acceptance_ids: ["P102-C03-O1","P102-C03-F1","P102-C03-F2","P102-C03-F3","P102-C03-F4","P105-F1 documentation","Q-001","G1"]
+  integration_order: 2
+  state: "active"
+- task: "P1-08-C01"
+  owner: "CB-02"
+  reviewer: "fresh CA-R, not CA-R-08's context"
+  base_sha: "f137e6124b8148bca51d51f0c1043cf3233af1bd"
+  contract_ref: "TOOL_PERMISSIONS and SECURITY at 0c60ce1a538f184bdd03b663e65d67829a104cfa"
+  branch: "feature/p1-08-c01-cb02"
+  write_paths: ["backend/scripts/probes/","backend/tests/probes/"]
+  shared_reservations: []
+  depends_on: ["P1-08"]
+  acceptance_ids: ["P108-F1","P108-F2","P108-F3","P108-F4","P108-F5","P108-F6","G1"]
+  integration_order: 3
+  state: "ready"
+```
+
+**Integration sequence.** P1-05-C01 carries P1-05, P1-06 and P1-01-C02. P1-02-C04 carries P1-06 and P1-02-C03. P1-08-C01 carries P1-08. Merging the three heads in order from main includes each reviewed commit once. Rerun every check on the result and request a separate fresh Session B reviewer who neither authored nor reviewed a W02 part.
+
+#### Approved rulings and conditions
+
+- **W02-P7.** The service transaction enforces paper reconciliation. Keep independently enforceable database constraints. P2-04 needs real database tests for every documented service-level violation, including duplicate financial effects.
+- **W02-P8.** The job service owns lifecycle, counters, lease epochs and terminal events. P2-05 and P3-02 need atomic transitions and real database concurrency tests.
+- **W02-P9.** A separate setup role provisions identities, passwords and API keys. Runtime provisioning rights stay restricted.
+- **W02-P10.** Authentication may read password hashes and key digests with least privilege, limited to necessary paths and columns where practical. Verification material never reaches APIs, model context, logs, telemetry or general agent tools.
+- **W02-P11.** No unnecessary locks on immutable rule, plan and observation rows. Document consistent mutable-record locking, revalidation of account and preview versions, and safe concurrent confirmation. Validate FOR NO KEY UPDATE with real concurrent PostgreSQL tests at the appropriate layer.
+- **W02-P12.** Every eligible F02 trade is accounted for exactly once as assessed, unknown, no applicable rule or failed lookup. A failed lookup produces partial or failed according to surviving verified results. Preserve compliance and coverage denominators.
+- **W02-P13.** Core INR findings require the appropriate typed section and equal its authoritative typed amount.
+- **W02-P14.** The rule version at session open judges the session. An omitted Frequency.check means no applicable frequency rule. Multiple rows cannot conceal a session-level violation.
+- **W02-P15.** RATE_LIMITED is the standard 429 code.
+- **W02-P16.** 10,000 and 2,000 are approved safety limits. Required results are never silently truncated.
+
+**Deferred with owners.** P105-F1 service behaviour: CB-02 in P2-04, with documentation now in P1-02-C04. P105-F6: CA-01 before P2-01. P105-F7: query owner when a query needs an index. P102-C02-F3: before P2-04. P102-C02-F4: before P2-05.
 
 ### W02 transitions · CA-00
 
