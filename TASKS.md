@@ -22,7 +22,7 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   depends_on: ["P1-01"]
   acceptance_ids: ["F06","F09"]
   integration_order: 1
-  state: "review"
+  state: "verified"
 - task: "P1-06"
   owner: "CA-02"
   reviewer: "CB-R-06"
@@ -55,7 +55,7 @@ All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordinat
 
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
-| P1-05 | CA-01 | feature/p1-05-ca01 | review | 93b875d06708225ae1195713d1809fdfc6f5a7d3 | CB-R-05 requested | Author stopped editing, held for corrections |
+| P1-05 | CA-01 | feature/p1-05-ca01 | verified | 93b875d06708225ae1195713d1809fdfc6f5a7d3 | CB-R-05 verified, no Critical or High, conditions recorded below | Read-only until integration |
 | P1-06 | CA-02 | feature/p1-06-ca02 | verified | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
 | P1-08 | CB-02 | feature/p1-08-cb02 | verified | f137e6124b8148bca51d51f0c1043cf3233af1bd | CA-R-08 verified, no Critical or High, follow-ups recorded below | Read-only until integration |
 | P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | review | f24e64396c17fdf177fcf7a593f2b609e7d68e2a | Fresh CB-R requested | Author stopped editing, held for corrections |
@@ -114,13 +114,35 @@ Proposals without a reservation: mypy on tests in CI, the app password and a thr
 
 **Integration dependency.** P1-08 imports Wire, Array, Count, Instant and Price from backend/app/contracts/common.py. Rerun tests/probes on a tree combining P1-02-C03 with P1-08.
 
-**P1-02-C03 candidate evidence, CA-00 reproduction, not a review verdict.** f24e64396c17fdf177fcf7a593f2b609e7d68e2a changes 20 files, all reserved. Two exports with different hash seeds gave SHA-256 2dc52bfecf093959bb75300efba544b2352156963e611f6de643222f01e7b184 with 13 routes and 54 arrays, none unbounded. pytest tests/contracts passed 228 and mypy app tests exited 0. A scratch tree adding the P1-01-C02, P1-05 and P1-08 files passed the full no-network CI Python step with 414 tests, including tests/probes against the new common.py. Database tests were not rerun on it and it is not a combined review. CA-02 reports 55 of 57 mutations caught and the other two equivalent, plus unchanged validation of the 85 evaluation requests and 24 ownership bodies.
+**P1-02-C03 candidate evidence, CA-00 reproduction, not a review verdict.** f24e64396c17fdf177fcf7a593f2b609e7d68e2a changes 20 files, all reserved. Two exports with different hash seeds gave SHA-256 2dc52bfecf093959bb75300efba544b2352156963e611f6de643222f01e7b184 with 13 routes and 54 arrays, none unbounded. pytest tests/contracts passed 228 and mypy app tests exited 0. A scratch tree adding the P1-01-C02, P1-05 and P1-08 files passed the full no-network CI Python step with 414 tests, including tests/probes against the new common.py. pytest tests/db also passed all 279 on it, with the app login, in a separate throwaway database. It is not a combined review. CA-02 reports 55 of 57 mutations caught and the other two equivalent, plus unchanged validation of the 85 evaluation requests and 24 ownership bodies.
 
 - Breaking changes for consumers: null rejected for optional fields, integers above 2^53-1, Last-Event-ID above 16 digits, array limits, repeated citations, negative zero, and stricter F01, F02 and F03 report checks.
 - **P102-C03-O1 · open.** A report that omits an eligible F02 trade and also carries no plan for it is still accepted, so P102-C02-F2 is not fully closed. Proposed owner CB-02, with a producer test in P3-04.
 - Limits without a documented basis: 10,000 for fills, timeline and positions, and 2,000 for frequency, findings and text lists. Review before freeze. Producers must report failed work, never truncate.
 - RATE_LIMITED is a placeholder 429 code with no documented source.
 - docs/API_CONTRACTS.md now lags. It needs a reservation before freeze. The export reads two example blocks from it, so editing those requires a new export.
+
+#### P1-05 verdict and follow-ups · CB-R-05 · 26 December 2026
+
+Verified at 93b875d06708225ae1195713d1809fdfc6f5a7d3, reported by CB-00. All 21 documented tables match the live catalogue. No merge or combination covered. Owners and dates below satisfy the review condition and grant no write access. Proposed child P1-05-C01 awaits Charlie.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P105-F1 | Medium | The documented lock order deadlocks. The receipt foreign key takes KEY SHARE on the account before FOR UPDATE. FOR NO KEY UPDATE fixes it without a migration | Competing confirmations return a server error instead of 409. Money stayed correct | CB-02 for the service in P2-04. CA-02 for LLD §4 and DATABASE_SCHEMA §4 wording, proposed in P1-02-C04 | Before P2-04 starts |
+| P105-F2 | Medium | Seven mutants survive all 279 tests, including an ownership key that loses account_id in model and migration | A later migration could weaken ownership unnoticed. The candidate is correct | CA-01, proposed P1-05-C01 | Before W02 merge, at latest the next migration |
+| P105-F3 | Medium | CI skips 33 live-role and downgrade tests | A privilege regression passes CI | CA-01, proposed P1-05-C01 | Before W02 merge |
+| P105-F4 | Medium | The ledger accepts a buy with a positive cash_delta, against DATABASE_SCHEMA §3 | A service defect could credit cash for a purchase. Nothing writes the ledger yet | CA-01, proposed P1-05-C01 | Before P2-04 starts |
+| P105-F5 | Low | The downgrade guard can lose a concurrent write | Data loss only during a downgrade | CA-01, proposed P1-05-C01 | With F2 |
+| P105-F6 | Low | Temp objects and default function rights are open to the app role | Wider rights than needed | CA-01 | Before P2-01 |
+| P105-F7 | Low | Some foreign keys lack supporting indexes | Slower queries later | Query owner | When a query needs one |
+
+**Rulings proposed by CA-00, pending approval.**
+
+- W02-P7. Paper reconciliation rules stay in the service transaction, as DATABASE_SCHEMA §§3–4 states. P2-04 must include a database-level test for each violation the schema accepts, starting with a second fill on one order.
+- W02-P8. Job event order, terminal finality, counters and lease epochs stay in the job service. P2-05 and P3-02 must test them at database level.
+- W02-P9. P2-01 provisions the reviewer, passwords and API keys through a setup role. P2-02 defines how connected observations are stored.
+- W02-P10. The app role may read password_hash and key digests, because login and key lookup need them.
+- W02-P11. Immutable rule, plan and observation rows need no lock. LLD §4 step 2 should say so.
 
 #### P1-08 verdict and follow-ups · CA-R-08 · 26 December 2026
 
