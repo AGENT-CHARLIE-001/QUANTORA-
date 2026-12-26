@@ -7,7 +7,7 @@ import logging
 import threading
 import warnings
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
-from contextlib import AbstractContextManager, asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from typing import Any, NamedTuple
@@ -66,44 +66,46 @@ def fingerprint(item: Tool | InitializeResult) -> str:
     return hashlib.sha256(definition.encode()).hexdigest()
 
 
+# One MCP probe at a time in the whole process, across tasks, event loops and threads.
+_slot = threading.Lock()
 _probing: ContextVar[bool] = ContextVar("probing", default=False)
-_lock = threading.Lock()
-_open = 0
-_muted: AbstractContextManager[None]
-
-
-@contextmanager
-def _mute_warnings() -> Iterator[None]:
-    """Drop warnings raised inside a probe and put the process state back afterwards.
-
-    The SDK server wraps every message in catch_warnings. Interleaved, those swap the output and
-    the filters back in the wrong order. They never touch _showwarnmsg, the one function that
-    every warning passes through, so the check sits there.
-    """
-    hooks = vars(warnings)
-    show = hooks["_showwarnmsg"]
-
-    def outside(message: warnings.WarningMessage) -> None:
-        if not _probing.get():
-            show(message)
-
-    with warnings.catch_warnings():
-        hooks["_showwarnmsg"] = outside
-        try:
-            yield
-        finally:
-            hooks["_showwarnmsg"] = show
 
 
 @contextmanager
 def _quiet() -> Iterator[None]:
-    """Keep server text out of logs and warnings. Only this probe's own output is dropped.
+    """Keep server text out of SDK logs, warnings and thread tracebacks while the slot is held.
 
-    The SDK logs server messages verbatim, on the root logger and its own. Tasks it starts inherit
-    this context, other tasks and threads do not. Each probe has its own log filter. The warning
-    hook is shared, installed by the first open probe and removed by the last.
+    The SDK logs server messages verbatim, on the root logger and its own. Those records are
+    dropped only from tasks that carry this probe's context.
+
+    A thread carries no context, so one that started during the probe is taken to be the
+    server's. Its warnings are dropped, and if it crashes only the fact is reported.
+
+    The SDK server wraps every message in catch_warnings. Two messages handled at once swap the
+    output back in the wrong order, even in one session. They never touch _showwarnmsg, the one
+    function that every warning passes through, so the check sits there. The outer
+    catch_warnings puts back what they leave behind.
+
+    See the package docstring for what this cannot contain.
     """
-    global _open, _muted
+    hooks = vars(warnings)
+    show, crash = hooks["_showwarnmsg"], threading.excepthook
+    before = set(threading.enumerate())
+
+    def from_server() -> bool:
+        return _probing.get() or threading.current_thread() not in before
+
+    def on_warning(message: warnings.WarningMessage) -> None:
+        if not from_server():
+            show(message)
+
+    def on_crash(args: threading.ExceptHookArgs) -> None:
+        if from_server():
+            if args.exc_type is SystemExit:
+                return  # Not a crash. The default hook ignores it too.
+            withheld = RuntimeError("detail withheld during an MCP probe")
+            args = threading.ExceptHookArgs((RuntimeError, withheld, None, None))
+        crash(args)
 
     def outside(_: logging.LogRecord) -> bool:
         return not _probing.get()
@@ -114,24 +116,18 @@ def _quiet() -> Iterator[None]:
         for name, logger in list(logging.root.manager.loggerDict.items())
         if isinstance(logger, logging.Logger) and name.split(".")[0] in ("mcp", "client")
     ]
-    with _lock:
-        if not _open:
-            _muted = _mute_warnings()
-            _muted.__enter__()
-        _open += 1
-    for logger in loggers:
-        logger.addFilter(outside)
-    token = _probing.set(True)
-    try:
-        yield
-    finally:
-        _probing.reset(token)
+    with warnings.catch_warnings():
+        hooks["_showwarnmsg"], threading.excepthook = on_warning, on_crash
         for logger in loggers:
-            logger.removeFilter(outside)
-        with _lock:
-            _open -= 1
-            if not _open:
-                _muted.__exit__(None, None, None)
+            logger.addFilter(outside)
+        token = _probing.set(True)
+        try:
+            yield
+        finally:
+            for logger in loggers:
+                logger.removeFilter(outside)
+            hooks["_showwarnmsg"], threading.excepthook = show, crash
+            _probing.reset(token)
 
 
 @asynccontextmanager
@@ -256,6 +252,12 @@ async def probe_mcp(
         code = _check(result, as_of)
         return Outcome(code, fingerprint=approved.fingerprint)
 
-    with _quiet():
-        result = await run("nse_mcp", DATA_SECONDS, attempt, jitter)
+    # Refused rather than queued, so nobody waits, and a probe inside a probe cannot deadlock.
+    if not _slot.acquire(blocking=False):
+        return Diagnostic(provider="nse_mcp", code="PROBE_BUSY")
+    try:
+        with _quiet():
+            result = await run("nse_mcp", DATA_SECONDS, attempt, jitter)
+    finally:
+        _slot.release()
     return Diagnostic.model_validate(result.model_dump() | facts)

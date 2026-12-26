@@ -18,6 +18,7 @@ Code = Literal[
     "CREDENTIAL_MISSING",
     "TELEMETRY_ENABLED",
     "LIVE_TRANSPORT_DENIED",
+    "PROBE_BUSY",
     # Transport
     "TIMEOUT",
     "RATE_LIMITED",
