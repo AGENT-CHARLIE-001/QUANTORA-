@@ -55,7 +55,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
-| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | active, narrow revision 2 | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 verified a3a82c0. The new delta needs a fresh review | Reserved again for revision 2 |
+| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review, revision 2 | 1d4ac8b47c2252e7a44ca14d5f120305ebadc007 | CB-R-05-C01 verified the earlier a3a82c0. Fresh CB-R requested for the delta | Author released, held for corrections |
 | P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | verified | 0492d3182f771235c17d25f6609ff2f6ea341f22 | CB-R-02-C04R3 verified, no Critical, High or Medium | Released |
 | P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified, one Medium recorded | 251f8d90f188370bd33a7380e181b07171b0af36 | CA-R-08-C01R2 verified, no Critical or High | Released |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
@@ -73,7 +73,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-05","P1-06","P1-01-C02"]
   acceptance_ids: ["P105-F2","P105-F3","P105-F4","P105-F5","F06","F09","G1"]
   integration_order: 1
-  state: "active"
+  state: "review"
 - task: "P1-02-C04"
   owner: "CA-02"
   reviewer: "CB-R-02-C04, fresh non-author"
@@ -119,6 +119,10 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 
 - Limit: the table owner, quantora_migrator, can still disable the ledger trigger or change a fill after posting. The exact-amount rule covers ordinary writes by every role.
 - Until revision 2 lands, do not share output from a failed local tests/db run.
+
+**Revision 2 evidence, CA-00 reproduction, not a review verdict.** 1d4ac8b47c2252e7a44ca14d5f120305ebadc007 adds one commit to a3a82c0 in four reserved files. With quantora_app set to NOLOGIN and a dummy password, a3a82c0 printed it on 4 lines and 1d4ac8b on none, by default and with -vv --tb=long --showlocals --full-trace. Both exited 1. A scratch tree with 0492d31 and 251f8d9 passed both edited CI steps, 580 in the no-network Python step and 320 database tests with none skipped. This is early evidence, not the combined review.
+
+- The app login reads a private libpq service file created with mode 0600 and removed after the run. A killed run can leave it in the pytest temporary directory.
 
 **P1-02-C04 candidate evidence, CA-00 reproduction, not a review verdict.** a7e09a7b2fb855f6972a5f4c2f73c5adb7e30504 changes 14 files, all reserved. Two exports with different hash seeds gave SHA-256 fd9772dfd76909d85bca9ec2cd926355b1030ec52baf44c377059b666025e295. pytest tests/contracts passed 289. A scratch tree with the P1-01-C02, P1-05 and P1-08 files passed the no-network CI Python step with 475 tests, plus mypy app tests. CA-02 reports 109 of 113 mutations caught, three equivalent and one covered by a separate test.
 
