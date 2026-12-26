@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, RootModel
 
-from .common import Count, Id, Positive, Wire, Workflow
+from .common import Count, Id, Omit, Positive, Wire, Workflow
 from .investigations import Clarification, FindingNotice, TerminalStatus
 
 
@@ -49,7 +49,7 @@ class ToolData(Wire):
 class FindingData(FindingNotice):
     """A safe projection. Do not stream values or provider content."""
 
-    workflow: Workflow | None = Field(default=None, exclude_if=lambda v: v is None)
+    workflow: Omit[Workflow] = None
 
 
 class PauseData(Clarification):

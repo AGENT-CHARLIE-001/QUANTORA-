@@ -1,0 +1,19 @@
+{
+  "investigation_id": "inv_007",
+  "thread_id": "th_007",
+  "trace_id": "tr_007",
+  "revision": 3,
+  "status": "failed",
+  "mode": "offline_replay",
+  "as_of": "2026-12-15T12:00:00+05:30",
+  "workflows": [
+    "F01",
+    "F02"
+  ],
+  "error": {
+    "code": "SOURCE_UNAVAILABLE",
+    "message": "The trade records could not be read. Start a new investigation later.",
+    "retryable": true,
+    "trace_id": "tr_007"
+  }
+}

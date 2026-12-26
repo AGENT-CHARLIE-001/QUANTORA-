@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.1",
-    "description": "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\nMoney is a decimal string in INR, never a JSON number. A null amount is unavailable, never zero. JSON bodies are limited to 64 KiB. Send exactly one credential, either a bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in each security requirement are the scopes the principal must hold.\n\nSome rules span several fields and are enforced only by the server, so a payload that matches these schemas can still be rejected with 422."
+    "version": "1.0.0-draft.2",
+    "description": "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\nPaths include /api/v1. Set the client base URL to the origin only and join it to a path or to stream_url without adding the prefix again.\n\nMoney is a decimal string in INR, never a JSON number. A required field that is null is known but unavailable, never zero. An optional field is omitted and never null. JSON bodies are limited to 64 KiB. Send exactly one credential, either a bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in each security requirement are the scopes the principal must hold.\n\nA payload that matches these schemas can still be rejected with 422. The server also checks real calendar dates, rejects integers written with a decimal point, and enforces rules that relate several fields. JSON Schema cannot express those. Array limits are safety bounds, not page sizes. A producer reports failed work and never truncates."
   },
   "x-contract-status": {
     "frozen": false,
@@ -278,6 +278,7 @@
             "schema": {
               "format": "date-time",
               "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+              "title": "As Of",
               "type": "string"
             },
             "description": "Defaults to the current replay instant. A future instant is a 422."
@@ -439,6 +440,7 @@
             "schema": {
               "format": "date",
               "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "title": "From Date",
               "type": "string"
             },
             "description": "Inclusive, by entry session in Asia/Kolkata."
@@ -450,6 +452,7 @@
             "schema": {
               "format": "date",
               "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "title": "To Date",
               "type": "string"
             },
             "description": "Inclusive, by entry session in Asia/Kolkata."
@@ -460,6 +463,7 @@
             "required": false,
             "schema": {
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+              "title": "Symbol",
               "type": "string"
             }
           },
@@ -472,6 +476,7 @@
                 "intraday",
                 "delivery"
               ],
+              "title": "Segment",
               "type": "string"
             }
           },
@@ -481,6 +486,7 @@
             "required": false,
             "schema": {
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+              "title": "Cursor",
               "type": "string"
             },
             "description": "Opaque next_cursor from the previous page, bound to the same filters."
@@ -944,7 +950,7 @@
             }
           },
           "404": {
-            "description": "Missing or foreign object. The two cases are indistinguishable.",
+            "description": "Missing or foreign trade_id, or unknown instrument_id.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -1072,7 +1078,7 @@
               "title": "Idempotency-Key",
               "type": "string"
             },
-            "description": "One opaque key per user intent. Reuse it after an uncertain response."
+            "description": "One opaque key per user intent. Reuse it after an uncertain response. A missing or invalid key is a 422."
           }
         ],
         "requestBody": {
@@ -1155,7 +1161,7 @@
             }
           },
           "404": {
-            "description": "Missing or foreign object. The two cases are indistinguishable.",
+            "description": "Missing or foreign object, or a malformed id. The cases are indistinguishable.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -1190,6 +1196,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "error-409": {
+                    "value": {
+                      "code": "PREVIEW_STALE",
+                      "message": "The replay price changed. Review a new preview before confirming.",
+                      "retryable": false,
+                      "trace_id": "tr_012"
+                    }
+                  }
                 }
               }
             }
@@ -1303,7 +1319,7 @@
               "title": "Idempotency-Key",
               "type": "string"
             },
-            "description": "One opaque key per user intent. Reuse it after an uncertain response."
+            "description": "One opaque key per user intent. Reuse it after an uncertain response. A missing or invalid key is a 422."
           }
         ],
         "requestBody": {
@@ -1426,7 +1442,7 @@
             }
           },
           "422": {
-            "description": "Invalid input. Only code VALIDATION_ERROR may include the optional fields array.",
+            "description": "Invalid input, including an instant at or before the current replay time.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -1611,7 +1627,7 @@
             }
           },
           "404": {
-            "description": "Missing or foreign object. The two cases are indistinguishable.",
+            "description": "Missing or foreign object, or a malformed id. The cases are indistinguishable.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -1710,6 +1726,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "error-429": {
+                    "value": {
+                      "code": "RATE_LIMITED",
+                      "message": "Too many new investigations. Wait before trying again.",
+                      "retryable": true,
+                      "trace_id": "tr_013"
+                    }
+                  }
                 }
               }
             }
@@ -2090,6 +2116,637 @@
                         }
                       }
                     }
+                  },
+                  "q-001-partial": {
+                    "value": {
+                      "investigation_id": "inv_005",
+                      "thread_id": "th_005",
+                      "trace_id": "tr_005",
+                      "revision": 3,
+                      "status": "partial",
+                      "mode": "offline_replay",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "workflows": [
+                        "F01",
+                        "F02"
+                      ],
+                      "findings": [
+                        {
+                          "kind": "gross_pnl",
+                          "inr": "-4500.00",
+                          "evidence": [
+                            "E1",
+                            "E2"
+                          ]
+                        },
+                        {
+                          "kind": "planned_risk",
+                          "inr": "2000.00",
+                          "evidence": [
+                            "E1",
+                            "E3"
+                          ]
+                        },
+                        {
+                          "kind": "loss_beyond_plan",
+                          "inr": "2500.00",
+                          "evidence": [
+                            "E1",
+                            "E2",
+                            "E3"
+                          ]
+                        }
+                      ],
+                      "sources": [
+                        {
+                          "id": "E1",
+                          "ref": "fixture-v1/Q-001/buy",
+                          "at": "2026-12-15T10:15:00+05:30",
+                          "details": {
+                            "fill_id": "f1",
+                            "order_id": "o1",
+                            "side": "buy",
+                            "quantity": 100,
+                            "price": "1500.00",
+                            "executed_at": "2026-12-15T10:15:00+05:30"
+                          },
+                          "available_at": "2026-12-15T10:15:00+05:30",
+                          "purpose": "decision"
+                        },
+                        {
+                          "id": "E2",
+                          "ref": "fixture-v1/Q-001/sell",
+                          "at": "2026-12-15T11:42:00+05:30",
+                          "details": {
+                            "fill_id": "f2",
+                            "order_id": "o2",
+                            "side": "sell",
+                            "quantity": 100,
+                            "price": "1455.00",
+                            "executed_at": "2026-12-15T11:42:00+05:30"
+                          },
+                          "available_at": "2026-12-15T11:42:00+05:30",
+                          "purpose": "outcome"
+                        },
+                        {
+                          "id": "E3",
+                          "ref": "fixture-v1/Q-001/plan-v1",
+                          "at": "2026-12-15T10:10:00+05:30",
+                          "details": {
+                            "stop": "1480.00",
+                            "max_risk": "1000.00",
+                            "rule_version": 1
+                          },
+                          "available_at": "2026-12-15T10:10:00+05:30",
+                          "purpose": "decision"
+                        }
+                      ],
+                      "limitations": [
+                        "Gross amounts exclude charges. Exit price does not establish intent.",
+                        "F02 did not finish, so the risk limit comparison is missing."
+                      ],
+                      "workflow_results": {
+                        "F01": {
+                          "trade_id": "Q-001",
+                          "timeline": [
+                            "E1",
+                            "E2"
+                          ],
+                          "gross_pnl": "-4500.00",
+                          "planned_risk": "2000.00",
+                          "loss_beyond_plan": "2500.00",
+                          "hypothetical_sale": {
+                            "assumed_exit": "1480.00",
+                            "gross_pnl": "-2000.00",
+                            "execution_uncertainty": "Execution at the planned stop was not guaranteed.",
+                            "evidence": [
+                              "E1",
+                              "E3"
+                            ]
+                          }
+                        },
+                        "F02": {
+                          "status": "failed",
+                          "reason": "The strategy rules could not be read in time."
+                        }
+                      }
+                    }
+                  },
+                  "q-001-needs-clarification": {
+                    "value": {
+                      "investigation_id": "inv_006",
+                      "thread_id": "th_006",
+                      "trace_id": "tr_006",
+                      "revision": 4,
+                      "status": "needs_clarification",
+                      "mode": "offline_replay",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "workflows": [
+                        "F01"
+                      ],
+                      "clarification": {
+                        "field": "trade_id",
+                        "question": "Which closed trade should I review?"
+                      }
+                    }
+                  },
+                  "q-001-failed": {
+                    "value": {
+                      "investigation_id": "inv_007",
+                      "thread_id": "th_007",
+                      "trace_id": "tr_007",
+                      "revision": 3,
+                      "status": "failed",
+                      "mode": "offline_replay",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "workflows": [
+                        "F01",
+                        "F02"
+                      ],
+                      "error": {
+                        "code": "SOURCE_UNAVAILABLE",
+                        "message": "The trade records could not be read. Start a new investigation later.",
+                        "retryable": true,
+                        "trace_id": "tr_007"
+                      }
+                    }
+                  },
+                  "q-001-cancelled": {
+                    "value": {
+                      "investigation_id": "inv_008",
+                      "thread_id": "th_008",
+                      "trace_id": "tr_008",
+                      "revision": 2,
+                      "status": "cancelled",
+                      "mode": "offline_replay",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "workflows": [
+                        "F01",
+                        "F02"
+                      ]
+                    }
+                  },
+                  "f03-completed": {
+                    "value": {
+                      "investigation_id": "inv_009",
+                      "thread_id": "th_009",
+                      "trace_id": "tr_009",
+                      "revision": 3,
+                      "status": "completed",
+                      "mode": "offline_replay",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "workflows": [
+                        "F03"
+                      ],
+                      "findings": [
+                        {
+                          "kind": "next_entry_after_loss",
+                          "observed": "80% higher median entry value after losses than after wins.",
+                          "evidence": [
+                            "T1"
+                          ]
+                        },
+                        {
+                          "kind": "daily_entry_limit",
+                          "verdict": "violation",
+                          "observed": "6 entries on 2026-12-10 against a limit of 5.",
+                          "evidence": [
+                            "D1",
+                            "R1"
+                          ]
+                        }
+                      ],
+                      "sources": [
+                        {
+                          "id": "D1",
+                          "ref": "fixture-v1/F03/session-2026-12-10",
+                          "at": "2026-12-10T15:30:00+05:30",
+                          "available_at": "2026-12-10T15:30:00+05:30"
+                        },
+                        {
+                          "id": "P1",
+                          "ref": "fixture-v1/F03/P1",
+                          "at": "2026-12-11T09:20:00+05:30",
+                          "available_at": "2026-12-11T09:20:00+05:30",
+                          "details": {
+                            "fill_id": "p1",
+                            "order_id": "o7",
+                            "side": "buy",
+                            "quantity": 20,
+                            "price": "200.00",
+                            "executed_at": "2026-12-11T09:20:00+05:30"
+                          }
+                        },
+                        {
+                          "id": "P2",
+                          "ref": "fixture-v1/F03/P2",
+                          "at": "2026-12-11T09:20:05+05:30",
+                          "available_at": "2026-12-11T09:20:05+05:30",
+                          "details": {
+                            "fill_id": "p2",
+                            "order_id": "o7",
+                            "side": "buy",
+                            "quantity": 30,
+                            "price": "200.00",
+                            "executed_at": "2026-12-11T09:20:05+05:30"
+                          }
+                        },
+                        {
+                          "id": "P3",
+                          "ref": "fixture-v1/F03/P3",
+                          "at": "2026-12-11T09:20:09+05:30",
+                          "available_at": "2026-12-11T09:20:09+05:30",
+                          "details": {
+                            "fill_id": "p3",
+                            "order_id": "o7",
+                            "side": "buy",
+                            "quantity": 50,
+                            "price": "200.00",
+                            "executed_at": "2026-12-11T09:20:09+05:30"
+                          }
+                        },
+                        {
+                          "id": "D3",
+                          "ref": "fixture-v1/F03/session-2026-12-14",
+                          "at": "2026-12-14T15:30:00+05:30",
+                          "available_at": "2026-12-14T15:30:00+05:30"
+                        },
+                        {
+                          "id": "D4",
+                          "ref": "fixture-v1/F03/session-2026-12-15",
+                          "at": "2026-12-15T11:30:00+05:30",
+                          "available_at": "2026-12-15T11:30:00+05:30"
+                        },
+                        {
+                          "id": "T1",
+                          "ref": "fixture-v1/F03/closed-trades",
+                          "at": "2026-12-15T11:30:00+05:30",
+                          "available_at": "2026-12-15T11:30:00+05:30"
+                        },
+                        {
+                          "id": "R1",
+                          "ref": "fixture-v1/F03/rule-v1",
+                          "at": "2026-12-10T09:15:00+05:30",
+                          "available_at": "2026-12-10T09:15:00+05:30"
+                        }
+                      ],
+                      "limitations": [
+                        "These are observed patterns. They do not establish motive.",
+                        "No entry limit version was found for 2026-12-15."
+                      ],
+                      "workflow_results": {
+                        "F03": {
+                          "from_date": "2026-12-10",
+                          "to_date": "2026-12-15",
+                          "excluded": 1,
+                          "comparisons": [
+                            {
+                              "metric": "holding_seconds",
+                              "after_win": {
+                                "count": 8,
+                                "median": "60"
+                              },
+                              "after_loss": {
+                                "count": 5,
+                                "median": "120"
+                              },
+                              "sample": "sufficient",
+                              "difference_pct": "100.00",
+                              "evidence": [
+                                "T1"
+                              ]
+                            },
+                            {
+                              "metric": "next_entry_inr",
+                              "after_win": {
+                                "count": 5,
+                                "median": "20000.00"
+                              },
+                              "after_loss": {
+                                "count": 5,
+                                "median": "36000.00"
+                              },
+                              "sample": "sufficient",
+                              "difference_pct": "80.00",
+                              "evidence": [
+                                "T1"
+                              ]
+                            }
+                          ],
+                          "frequency": [
+                            {
+                              "session": "2026-12-10",
+                              "entries": 6,
+                              "evidence": [
+                                "D1"
+                              ],
+                              "check": {
+                                "state": "violation",
+                                "observed": 6,
+                                "threshold": 5,
+                                "rule_version": 1,
+                                "evidence": [
+                                  "R1"
+                                ]
+                              }
+                            },
+                            {
+                              "session": "2026-12-11",
+                              "entries": 1,
+                              "evidence": [
+                                "P1",
+                                "P2",
+                                "P3"
+                              ],
+                              "check": {
+                                "state": "pass",
+                                "observed": 1,
+                                "threshold": 5,
+                                "rule_version": 1,
+                                "evidence": [
+                                  "R1"
+                                ]
+                              }
+                            },
+                            {
+                              "session": "2026-12-14",
+                              "entries": 5,
+                              "evidence": [
+                                "D3"
+                              ],
+                              "check": {
+                                "state": "pass",
+                                "observed": 5,
+                                "threshold": 5,
+                                "rule_version": 1,
+                                "evidence": [
+                                  "R1"
+                                ]
+                              }
+                            },
+                            {
+                              "session": "2026-12-15",
+                              "entries": 2,
+                              "evidence": [
+                                "D4"
+                              ],
+                              "check": {
+                                "state": "unknown",
+                                "observed": 2,
+                                "threshold": null,
+                                "rule_version": null,
+                                "evidence": [],
+                                "reason": "No entry limit version was found for this session."
+                              }
+                            }
+                          ],
+                          "sample_limitations": [
+                            "One break-even trade is excluded from the holding time groups."
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "f04-completed": {
+                    "value": {
+                      "investigation_id": "inv_010",
+                      "thread_id": "th_010",
+                      "trace_id": "tr_010",
+                      "revision": 3,
+                      "status": "completed",
+                      "mode": "offline_replay",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "workflows": [
+                        "F04"
+                      ],
+                      "findings": [
+                        {
+                          "kind": "claim",
+                          "verdict": "supported",
+                          "observed": "10.00%",
+                          "evidence": [
+                            "B1",
+                            "B2"
+                          ]
+                        },
+                        {
+                          "kind": "claim",
+                          "verdict": "contradicted",
+                          "observed": "2.1x",
+                          "evidence": [
+                            "B2",
+                            "V1"
+                          ]
+                        },
+                        {
+                          "kind": "claim",
+                          "verdict": "unverifiable",
+                          "observed": null,
+                          "evidence": []
+                        }
+                      ],
+                      "sources": [
+                        {
+                          "id": "B1",
+                          "ref": "fixture-v1/F04/bar-2026-12-11",
+                          "at": "2026-12-11T15:30:00+05:30",
+                          "available_at": "2026-12-11T15:30:00+05:30",
+                          "details": {
+                            "exchange": "NSE",
+                            "instrument_id": "sim_abc",
+                            "interval": "1d",
+                            "adjustment_basis": "unadjusted",
+                            "open": "99.00",
+                            "high": "101.00",
+                            "low": "98.00",
+                            "close": "100.00",
+                            "volume": 100
+                          }
+                        },
+                        {
+                          "id": "B2",
+                          "ref": "fixture-v1/F04/bar-2026-12-14",
+                          "at": "2026-12-14T15:30:00+05:30",
+                          "available_at": "2026-12-14T15:30:00+05:30",
+                          "details": {
+                            "exchange": "NSE",
+                            "instrument_id": "sim_abc",
+                            "interval": "1d",
+                            "adjustment_basis": "unadjusted",
+                            "open": "101.00",
+                            "high": "111.00",
+                            "low": "100.00",
+                            "close": "110.00",
+                            "volume": 210
+                          }
+                        },
+                        {
+                          "id": "V1",
+                          "ref": "fixture-v1/F04/prior-20-volumes",
+                          "at": "2026-12-11T15:30:00+05:30",
+                          "available_at": "2026-12-11T15:30:00+05:30"
+                        }
+                      ],
+                      "limitations": [
+                        "Prices are unadjusted. A future price cannot be verified."
+                      ],
+                      "workflow_results": {
+                        "F04": {
+                          "claims": [
+                            {
+                              "original": "ABC rose 10%",
+                              "interpretation": "Close to close change from 11 to 14 December 2026 on NSE.",
+                              "observed": "10.00%",
+                              "source_at": "2026-12-14T15:30:00+05:30",
+                              "verdict": "supported",
+                              "evidence": [
+                                "B1",
+                                "B2"
+                              ]
+                            },
+                            {
+                              "original": "on at least 5x its usual volume",
+                              "interpretation": "Volume on 14 December 2026 against the mean of the 20 prior completed sessions.",
+                              "observed": "2.1x",
+                              "source_at": "2026-12-14T15:30:00+05:30",
+                              "verdict": "contradicted",
+                              "evidence": [
+                                "B2",
+                                "V1"
+                              ]
+                            },
+                            {
+                              "original": "it will rise again tomorrow",
+                              "interpretation": "A future price movement.",
+                              "observed": null,
+                              "source_at": null,
+                              "verdict": "unverifiable",
+                              "evidence": [],
+                              "absence_reason": "A future outcome has no observation."
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "f05-violation": {
+                    "value": {
+                      "investigation_id": "inv_011",
+                      "thread_id": "th_011",
+                      "trace_id": "tr_011",
+                      "revision": 3,
+                      "status": "completed",
+                      "mode": "offline_replay",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "workflows": [
+                        "F05"
+                      ],
+                      "findings": [
+                        {
+                          "kind": "proposal_check",
+                          "verdict": "violation",
+                          "observed": "3 of 6 checks failed.",
+                          "evidence": [
+                            "A1",
+                            "Q1",
+                            "R1"
+                          ]
+                        }
+                      ],
+                      "sources": [
+                        {
+                          "id": "Q1",
+                          "ref": "fixture-v1/F05/quote",
+                          "at": "2026-12-15T12:00:00+05:30",
+                          "available_at": "2026-12-15T12:00:00+05:30"
+                        },
+                        {
+                          "id": "A1",
+                          "ref": "fixture-v1/F05/account-snapshot",
+                          "at": "2026-12-15T12:00:00+05:30",
+                          "available_at": "2026-12-15T12:00:00+05:30"
+                        },
+                        {
+                          "id": "R1",
+                          "ref": "fixture-v1/F05/rule-v1",
+                          "at": "2026-12-15T09:15:00+05:30",
+                          "available_at": "2026-12-15T09:15:00+05:30"
+                        }
+                      ],
+                      "limitations": [
+                        "This check is read-only. It creates no preview or order."
+                      ],
+                      "workflow_results": {
+                        "F05": {
+                          "status": "violation",
+                          "rule_version": 1,
+                          "checks": [
+                            {
+                              "rule": "stop_below_entry",
+                              "actual": "1485.00",
+                              "threshold": "1500.00",
+                              "state": "pass",
+                              "evidence": [
+                                "Q1"
+                              ]
+                            },
+                            {
+                              "rule": "planned_risk",
+                              "actual": "3000.00",
+                              "threshold": "1000.00",
+                              "state": "violation",
+                              "evidence": [
+                                "Q1",
+                                "R1"
+                              ]
+                            },
+                            {
+                              "rule": "projected_daily_loss",
+                              "actual": "3000.00",
+                              "threshold": "3000.00",
+                              "state": "pass",
+                              "evidence": [
+                                "A1",
+                                "Q1",
+                                "R1"
+                              ]
+                            },
+                            {
+                              "rule": "daily_entries",
+                              "actual": 1,
+                              "threshold": 5,
+                              "state": "pass",
+                              "evidence": [
+                                "A1",
+                                "R1"
+                              ]
+                            },
+                            {
+                              "rule": "exposure_pct",
+                              "actual": "300.00",
+                              "threshold": "25.00",
+                              "state": "violation",
+                              "evidence": [
+                                "A1",
+                                "Q1",
+                                "R1"
+                              ]
+                            },
+                            {
+                              "rule": "cash_required",
+                              "actual": "300000.00",
+                              "threshold": "100000.00",
+                              "state": "violation",
+                              "evidence": [
+                                "A1",
+                                "Q1"
+                              ]
+                            }
+                          ],
+                          "limit_excess": "2000.00"
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -2136,7 +2793,7 @@
             }
           },
           "404": {
-            "description": "Missing or foreign object. The two cases are indistinguishable.",
+            "description": "Missing or foreign object, or a malformed id. The cases are indistinguishable.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -2211,7 +2868,7 @@
     "/api/v1/investigations/{id}/events": {
       "get": {
         "operationId": "streamInvestigationEvents",
-        "description": "Progress stream. Use authenticated fetch. Closing it does not cancel the investigation. Requires scope investigations:read.",
+        "description": "Progress stream. The request must send Accept: text/event-stream. Use authenticated fetch. Closing the stream does not cancel the investigation. Requires scope investigations:read.",
         "security": [
           {
             "bearerAuth": [
@@ -2240,7 +2897,8 @@
             "in": "header",
             "required": false,
             "schema": {
-              "pattern": "^[0-9]+$",
+              "pattern": "^[0-9]{1,16}$",
+              "title": "Last-Event-Id",
               "type": "string"
             },
             "description": "Last sequence received. Only later events are replayed."
@@ -2321,7 +2979,7 @@
             }
           },
           "404": {
-            "description": "Missing or foreign object. The two cases are indistinguishable.",
+            "description": "Missing or foreign object, or a malformed id. The cases are indistinguishable.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -2559,7 +3217,7 @@
             }
           },
           "404": {
-            "description": "Missing or foreign object. The two cases are indistinguishable.",
+            "description": "Missing or foreign object, or a malformed id. The cases are indistinguishable.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -2684,7 +3342,7 @@
     "/api/v1/investigations/{id}/cancel": {
       "post": {
         "operationId": "cancelInvestigation",
-        "description": "Empty body. Repeating it on a terminal investigation preserves that state. Requires scope investigations:run.",
+        "description": "Send no body. Repeating it on a terminal investigation preserves that state. Requires scope investigations:run.",
         "security": [
           {
             "bearerAuth": [
@@ -2779,7 +3437,27 @@
             }
           },
           "404": {
-            "description": "Missing or foreign object. The two cases are indistinguishable.",
+            "description": "Missing or foreign object, or a malformed id. The cases are indistinguishable.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The body is not empty.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -2854,7 +3532,7 @@
           },
           "revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Revision",
             "type": "integer"
           },
@@ -2900,7 +3578,7 @@
           },
           "revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Revision",
             "type": "integer"
           },
@@ -2941,7 +3619,8 @@
             },
             "maxItems": 5,
             "title": "Workflows",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "status": {
             "enum": [
@@ -2952,17 +3631,9 @@
             "type": "string"
           },
           "current_stage": {
-            "anyOf": [
-              {
-                "pattern": "\\S",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Current Stage"
+            "pattern": "\\S",
+            "title": "Current Stage",
+            "type": "string"
           }
         },
         "required": [
@@ -2983,7 +3654,7 @@
         "properties": {
           "expected_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Revision",
             "type": "integer"
           },
@@ -3012,7 +3683,7 @@
           },
           "account_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Account Revision",
             "type": "integer"
           },
@@ -3021,6 +3692,7 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Auto Closed Trade Ids",
             "type": "array"
           },
@@ -3029,6 +3701,7 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Unresolved Trade Ids",
             "type": "array"
           }
@@ -3109,6 +3782,7 @@
               "pattern": "\\S",
               "type": "string"
             },
+            "maxItems": 2000,
             "title": "Failed Work",
             "type": "array"
           },
@@ -3122,9 +3796,11 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Timeline",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "gross_pnl": {
             "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
@@ -3176,12 +3852,8 @@
               },
               {
                 "$ref": "#/components/schemas/Unavailable"
-              },
-              {
-                "type": "null"
               }
             ],
-            "default": null,
             "title": "Benchmark"
           }
         },
@@ -3200,29 +3872,13 @@
         "additionalProperties": false,
         "properties": {
           "benchmark": {
-            "anyOf": [
-              {
-                "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Benchmark"
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Benchmark",
+            "type": "string"
           },
           "hypothetical": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Hypothetical"
+            "title": "Hypothetical",
+            "type": "boolean"
           }
         },
         "title": "AutopsyInput",
@@ -3253,26 +3909,27 @@
             "type": "string"
           },
           "open": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Open",
             "type": "string"
           },
           "high": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "High",
             "type": "string"
           },
           "low": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Low",
             "type": "string"
           },
           "close": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Close",
             "type": "string"
           },
           "volume": {
+            "maximum": 9007199254740991,
             "minimum": 0,
             "title": "Volume",
             "type": "integer"
@@ -3301,6 +3958,7 @@
               "pattern": "\\S",
               "type": "string"
             },
+            "maxItems": 2000,
             "title": "Failed Work",
             "type": "array"
           },
@@ -3317,6 +3975,7 @@
             "type": "string"
           },
           "excluded": {
+            "maximum": 9007199254740991,
             "minimum": 0,
             "title": "Excluded",
             "type": "integer"
@@ -3333,6 +3992,7 @@
             "items": {
               "$ref": "#/components/schemas/Frequency"
             },
+            "maxItems": 2000,
             "title": "Frequency",
             "type": "array"
           },
@@ -3341,6 +4001,7 @@
               "pattern": "\\S",
               "type": "string"
             },
+            "maxItems": 2000,
             "title": "Sample Limitations",
             "type": "array"
           }
@@ -3360,48 +4021,24 @@
         "additionalProperties": false,
         "properties": {
           "from_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "From Date"
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "From Date",
+            "type": "string"
           },
           "to_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "To Date"
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "To Date",
+            "type": "string"
           },
           "segment": {
-            "anyOf": [
-              {
-                "enum": [
-                  "intraday",
-                  "delivery"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "intraday",
+              "delivery"
             ],
-            "default": null,
-            "title": "Segment"
+            "title": "Segment",
+            "type": "string"
           }
         },
         "title": "BehaviourInput",
@@ -3430,9 +4067,11 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -3454,7 +4093,7 @@
           },
           "revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Revision",
             "type": "integer"
           },
@@ -3487,7 +4126,7 @@
           },
           "revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Revision",
             "type": "integer"
           },
@@ -3528,7 +4167,8 @@
             },
             "maxItems": 5,
             "title": "Workflows",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "status": {
             "const": "cancelled",
@@ -3603,21 +4243,15 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "absence_reason": {
-            "anyOf": [
-              {
-                "pattern": "\\S",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Absence Reason"
+            "pattern": "\\S",
+            "title": "Absence Reason",
+            "type": "string"
           }
         },
         "required": [
@@ -3635,50 +4269,26 @@
         "additionalProperties": false,
         "properties": {
           "claim": {
-            "anyOf": [
-              {
-                "maxLength": 4000,
-                "pattern": "\\S",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Claim"
+            "maxLength": 4000,
+            "pattern": "\\S",
+            "title": "Claim",
+            "type": "string"
           },
           "symbol": {
-            "anyOf": [
-              {
-                "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Symbol"
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Symbol",
+            "type": "string"
           },
           "claims": {
-            "anyOf": [
-              {
-                "items": {
-                  "maxLength": 4000,
-                  "pattern": "\\S",
-                  "type": "string"
-                },
-                "maxItems": 5,
-                "minItems": 1,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Claims"
+            "items": {
+              "maxLength": 4000,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Claims",
+            "type": "array"
           }
         },
         "title": "ClaimInput",
@@ -3689,7 +4299,7 @@
         "properties": {
           "expected_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Revision",
             "type": "integer"
           },
@@ -3722,6 +4332,7 @@
               "pattern": "\\S",
               "type": "string"
             },
+            "maxItems": 2000,
             "title": "Failed Work",
             "type": "array"
           },
@@ -3835,7 +4446,7 @@
           },
           "revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Revision",
             "type": "integer"
           },
@@ -3874,9 +4485,11 @@
               ],
               "type": "string"
             },
-            "maxItems": 5,
+            "maxItems": 2,
+            "minItems": 2,
             "title": "Workflows",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "status": {
             "const": "completed",
@@ -3894,6 +4507,8 @@
                 }
               ]
             },
+            "maxItems": 4,
+            "minItems": 4,
             "title": "Findings",
             "type": "array"
           },
@@ -3901,6 +4516,8 @@
             "items": {
               "$ref": "#/components/schemas/Source"
             },
+            "maxItems": 3,
+            "minItems": 3,
             "title": "Sources",
             "type": "array"
           },
@@ -3909,6 +4526,7 @@
               "pattern": "\\S",
               "type": "string"
             },
+            "maxItems": 2000,
             "title": "Limitations",
             "type": "array"
           }
@@ -3971,8 +4589,10 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -4030,6 +4650,7 @@
           "actual": {
             "anyOf": [
               {
+                "maximum": 9007199254740991,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -4043,7 +4664,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0,
-                "maximum": 9223372036854775807,
+                "maximum": 9007199254740991,
                 "type": "integer"
               },
               {
@@ -4067,7 +4688,7 @@
         "properties": {
           "expected_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Revision",
             "type": "integer"
           },
@@ -4112,7 +4733,7 @@
           },
           "quantity": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Quantity",
             "type": "integer"
           },
@@ -4122,7 +4743,7 @@
             "type": "string"
           },
           "stop": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Stop",
             "type": "string"
           }
@@ -4160,21 +4781,13 @@
             "type": "string"
           },
           "fields": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FieldIssue"
-                },
-                "maxItems": 32,
-                "minItems": 1,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Fields"
+            "items": {
+              "$ref": "#/components/schemas/FieldIssue"
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
           }
         },
         "required": [
@@ -4238,7 +4851,7 @@
           },
           "quantity": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Quantity",
             "type": "integer"
           },
@@ -4325,7 +4938,7 @@
           },
           "revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Revision",
             "type": "integer"
           },
@@ -4366,7 +4979,8 @@
             },
             "maxItems": 5,
             "title": "Workflows",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "status": {
             "const": "failed",
@@ -4418,6 +5032,8 @@
         "properties": {
           "path": {
             "enum": [
+              "Idempotency-Key",
+              "Last-Event-ID",
               "as_of",
               "body",
               "config",
@@ -4525,12 +5141,12 @@
           },
           "quantity": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Quantity",
             "type": "integer"
           },
           "price": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Price",
             "type": "string"
           },
@@ -4557,7 +5173,7 @@
         "properties": {
           "id": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Id",
             "type": "integer"
           },
@@ -4592,51 +5208,37 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "verdict": {
-            "anyOf": [
-              {
-                "enum": [
-                  "supported",
-                  "contradicted",
-                  "insufficient evidence",
-                  "conflicting evidence",
-                  "unverifiable",
-                  "pass",
-                  "violation",
-                  "unknown",
-                  "compliant",
-                  "incomplete"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "supported",
+              "contradicted",
+              "insufficient evidence",
+              "conflicting evidence",
+              "unverifiable",
+              "pass",
+              "violation",
+              "unknown",
+              "compliant",
+              "incomplete"
             ],
-            "default": null,
-            "title": "Verdict"
+            "title": "Verdict",
+            "type": "string"
           },
           "workflow": {
-            "anyOf": [
-              {
-                "enum": [
-                  "F01",
-                  "F02",
-                  "F03",
-                  "F04",
-                  "F05"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "F01",
+              "F02",
+              "F03",
+              "F04",
+              "F05"
             ],
-            "default": null,
-            "title": "Workflow"
+            "title": "Workflow",
+            "type": "string"
           }
         },
         "required": [
@@ -4650,13 +5252,14 @@
         "additionalProperties": false,
         "properties": {
           "numerator": {
+            "maximum": 9007199254740991,
             "minimum": 0,
             "title": "Numerator",
             "type": "integer"
           },
           "denominator": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Denominator",
             "type": "integer"
           }
@@ -4670,6 +5273,7 @@
       },
       "Frequency": {
         "additionalProperties": false,
+        "description": "Entry orders in one session. Several fills of one order count once.",
         "properties": {
           "session": {
             "format": "date",
@@ -4678,6 +5282,7 @@
             "type": "string"
           },
           "entries": {
+            "maximum": 9007199254740991,
             "minimum": 0,
             "title": "Entries",
             "type": "integer"
@@ -4687,9 +5292,15 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
+          },
+          "check": {
+            "$ref": "#/components/schemas/FrequencyCheck",
+            "title": "Check"
           }
         },
         "required": [
@@ -4700,10 +5311,89 @@
         "title": "Frequency",
         "type": "object"
       },
+      "FrequencyCheck": {
+        "additionalProperties": false,
+        "description": "The daily entry limit in force for one session. The limit is inclusive.",
+        "properties": {
+          "state": {
+            "enum": [
+              "pass",
+              "violation",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "observed": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "rule_version": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Version"
+          },
+          "evidence": {
+            "items": {
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "title": "Evidence",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "reason": {
+            "pattern": "\\S",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "observed",
+          "threshold",
+          "rule_version",
+          "evidence"
+        ],
+        "title": "FrequencyCheck",
+        "type": "object"
+      },
       "Group": {
         "additionalProperties": false,
         "properties": {
           "count": {
+            "maximum": 9007199254740991,
             "minimum": 0,
             "title": "Count",
             "type": "integer"
@@ -4737,6 +5427,7 @@
               "pattern": "\\S",
               "type": "string"
             },
+            "maxItems": 2000,
             "title": "Failed Work",
             "type": "array"
           },
@@ -4753,7 +5444,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0,
-                "maximum": 9223372036854775807,
+                "maximum": 9007199254740991,
                 "type": "integer"
               },
               {
@@ -4791,6 +5482,7 @@
                 }
               ]
             },
+            "maxItems": 8,
             "minItems": 1,
             "title": "Checks",
             "type": "array"
@@ -4798,17 +5490,13 @@
           "limit_excess": {
             "anyOf": [
               {
-                "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+                "pattern": "^[0-9]{1,14}(\\.[0-9]{1,6})?$",
                 "type": "string"
               },
               {
                 "$ref": "#/components/schemas/Unavailable"
-              },
-              {
-                "type": "null"
               }
             ],
-            "default": null,
             "title": "Limit Excess"
           }
         },
@@ -4824,26 +5512,18 @@
         "additionalProperties": false,
         "properties": {
           "instrument_id": {
-            "anyOf": [
-              {
-                "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Instrument Id"
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Instrument Id",
+            "type": "string"
           },
           "entry": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Entry",
             "type": "string"
           },
           "quantity": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Quantity",
             "type": "integer"
           },
@@ -4889,7 +5569,7 @@
         "additionalProperties": false,
         "properties": {
           "assumed_exit": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Assumed Exit",
             "type": "string"
           },
@@ -4908,9 +5588,11 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -4925,61 +5607,27 @@
       "Inputs": {
         "additionalProperties": false,
         "description": "The workflow key discriminates the input type, including for multi-intent jobs.",
+        "minProperties": 1,
         "properties": {
           "F01": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AutopsyInput"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
+            "$ref": "#/components/schemas/AutopsyInput",
+            "title": "F01"
           },
           "F02": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/StrategyInput"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
+            "$ref": "#/components/schemas/StrategyInput",
+            "title": "F02"
           },
           "F03": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BehaviourInput"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
+            "$ref": "#/components/schemas/BehaviourInput",
+            "title": "F03"
           },
           "F04": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ClaimInput"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
+            "$ref": "#/components/schemas/ClaimInput",
+            "title": "F04"
           },
           "F05": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GuardInput"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
+            "$ref": "#/components/schemas/GuardInput",
+            "title": "F05"
           }
         },
         "title": "Inputs",
@@ -4990,7 +5638,7 @@
         "properties": {
           "expected_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Revision",
             "type": "integer"
           },
@@ -5050,111 +5698,56 @@
         "additionalProperties": false,
         "properties": {
           "question": {
-            "anyOf": [
-              {
-                "maxLength": 4000,
-                "pattern": "\\S",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Question"
+            "maxLength": 4000,
+            "pattern": "\\S",
+            "title": "Question",
+            "type": "string"
           },
           "workflows": {
-            "anyOf": [
-              {
-                "items": {
-                  "enum": [
-                    "F01",
-                    "F02",
-                    "F03",
-                    "F04",
-                    "F05"
-                  ],
-                  "type": "string"
-                },
-                "maxItems": 5,
-                "minItems": 1,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Workflows"
+            "items": {
+              "enum": [
+                "F01",
+                "F02",
+                "F03",
+                "F04",
+                "F05"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Workflows",
+            "type": "array",
+            "uniqueItems": true
           },
           "trade_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
-                  "type": "string"
-                },
-                "maxItems": 100,
-                "minItems": 1,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Trade Ids"
+            "items": {
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Trade Ids",
+            "type": "array"
           },
           "instrument_id": {
-            "anyOf": [
-              {
-                "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Instrument Id"
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Instrument Id",
+            "type": "string"
           },
           "as_of": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "As Of"
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "As Of",
+            "type": "string"
           },
           "thread_id": {
-            "anyOf": [
-              {
-                "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Thread Id"
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Thread Id",
+            "type": "string"
           },
           "inputs": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Inputs"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
+            "$ref": "#/components/schemas/Inputs"
           }
         },
         "title": "InvestigationCommand",
@@ -5201,9 +5794,11 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -5228,7 +5823,7 @@
           },
           "rule_version": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Rule Version",
             "type": "integer"
           },
@@ -5237,22 +5832,16 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "reason": {
-            "anyOf": [
-              {
-                "pattern": "\\S",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reason"
+            "pattern": "\\S",
+            "title": "Reason",
+            "type": "string"
           },
           "rule": {
             "const": "above_sma20",
@@ -5262,7 +5851,7 @@
           "observed": {
             "anyOf": [
               {
-                "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+                "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
                 "type": "string"
               },
               {
@@ -5274,7 +5863,7 @@
           "threshold": {
             "anyOf": [
               {
-                "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+                "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
                 "type": "string"
               },
               {
@@ -5323,32 +5912,26 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "verdict": {
-            "anyOf": [
-              {
-                "enum": [
-                  "supported",
-                  "contradicted",
-                  "insufficient evidence",
-                  "conflicting evidence",
-                  "unverifiable",
-                  "pass",
-                  "violation",
-                  "unknown",
-                  "compliant",
-                  "incomplete"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "supported",
+              "contradicted",
+              "insufficient evidence",
+              "conflicting evidence",
+              "unverifiable",
+              "pass",
+              "violation",
+              "unknown",
+              "compliant",
+              "incomplete"
             ],
-            "default": null,
-            "title": "Verdict"
+            "title": "Verdict",
+            "type": "string"
           },
           "observed": {
             "anyOf": [
@@ -5380,6 +5963,7 @@
               "pattern": "\\S",
               "type": "string"
             },
+            "maxItems": 2000,
             "title": "Failed Work",
             "type": "array"
           },
@@ -5390,7 +5974,7 @@
           },
           "open_quantity": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Open Quantity",
             "type": "integer"
           },
@@ -5404,9 +5988,11 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -5423,7 +6009,7 @@
         "properties": {
           "id": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Id",
             "type": "integer"
           },
@@ -5474,7 +6060,7 @@
           },
           "revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Revision",
             "type": "integer"
           }
@@ -5497,7 +6083,7 @@
           },
           "revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Revision",
             "type": "integer"
           },
@@ -5538,7 +6124,8 @@
             },
             "maxItems": 5,
             "title": "Workflows",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "status": {
             "const": "needs_clarification",
@@ -5569,7 +6156,7 @@
           "stop": {
             "anyOf": [
               {
-                "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+                "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
                 "type": "string"
               },
               {
@@ -5579,13 +6166,13 @@
             "title": "Stop"
           },
           "max_risk": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Max Risk",
             "type": "string"
           },
           "rule_version": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Rule Version",
             "type": "integer"
           }
@@ -5608,7 +6195,7 @@
           },
           "account_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Account Revision",
             "type": "integer"
           },
@@ -5635,7 +6222,7 @@
             "type": "boolean"
           },
           "cash": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Cash",
             "type": "string"
           },
@@ -5672,6 +6259,7 @@
             "items": {
               "$ref": "#/components/schemas/Position"
             },
+            "maxItems": 10000,
             "title": "Positions",
             "type": "array"
           },
@@ -5680,6 +6268,7 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Missing Marks",
             "type": "array"
           }
@@ -5737,19 +6326,19 @@
           },
           "open_qty": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Open Qty",
             "type": "integer"
           },
           "average_entry": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Average Entry",
             "type": "string"
           },
           "mark": {
             "anyOf": [
               {
-                "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+                "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
                 "type": "string"
               },
               {
@@ -5835,6 +6424,7 @@
             "type": "boolean"
           },
           "threshold": {
+            "const": false,
             "title": "Threshold",
             "type": "boolean"
           }
@@ -5905,7 +6495,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0,
-                "maximum": 9223372036854775807,
+                "maximum": 9007199254740991,
                 "type": "integer"
               },
               {
@@ -5948,6 +6538,7 @@
                 }
               ]
             },
+            "maxItems": 8,
             "title": "Checks",
             "type": "array"
           },
@@ -5956,6 +6547,7 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Evidence",
             "type": "array"
           }
@@ -5996,7 +6588,7 @@
         "properties": {
           "expected_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Revision",
             "type": "integer"
           },
@@ -6009,7 +6601,7 @@
             "type": "string"
           },
           "value": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Value",
             "type": "string"
           }
@@ -6027,7 +6619,7 @@
         "properties": {
           "expected_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Revision",
             "type": "integer"
           },
@@ -6038,7 +6630,7 @@
           },
           "value": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Value",
             "type": "integer"
           }
@@ -6056,7 +6648,7 @@
         "properties": {
           "id": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Id",
             "type": "integer"
           },
@@ -6101,7 +6693,7 @@
             "type": "string"
           },
           "price": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Price",
             "type": "string"
           },
@@ -6156,23 +6748,23 @@
           },
           "quantity": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Quantity",
             "type": "integer"
           },
           "price": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Price",
             "type": "string"
           },
           "cash_after": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Cash After",
             "type": "string"
           },
           "account_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Account Revision",
             "type": "integer"
           }
@@ -6196,7 +6788,7 @@
         "properties": {
           "expected_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Revision",
             "type": "integer"
           },
@@ -6235,7 +6827,7 @@
           },
           "revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Revision",
             "type": "integer"
           },
@@ -6275,8 +6867,10 @@
               "type": "string"
             },
             "maxItems": 5,
+            "minItems": 1,
             "title": "Workflows",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "status": {
             "enum": [
@@ -6297,6 +6891,7 @@
                 }
               ]
             },
+            "maxItems": 2000,
             "title": "Findings",
             "type": "array"
           },
@@ -6304,6 +6899,7 @@
             "items": {
               "$ref": "#/components/schemas/Source"
             },
+            "maxItems": 10000,
             "title": "Sources",
             "type": "array"
           },
@@ -6312,6 +6908,7 @@
               "pattern": "\\S",
               "type": "string"
             },
+            "maxItems": 2000,
             "title": "Limitations",
             "type": "array"
           },
@@ -6389,8 +6986,10 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -6426,6 +7025,7 @@
           "actual": {
             "anyOf": [
               {
+                "maximum": 9007199254740991,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -6439,7 +7039,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0,
-                "maximum": 9223372036854775807,
+                "maximum": 9007199254740991,
                 "type": "integer"
               },
               {
@@ -6453,8 +7053,10 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -6489,6 +7091,7 @@
             "type": "boolean"
           },
           "threshold": {
+            "const": false,
             "title": "Threshold",
             "type": "boolean"
           },
@@ -6497,9 +7100,11 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -6526,7 +7131,7 @@
           },
           "rule_version": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Rule Version",
             "type": "integer"
           },
@@ -6535,22 +7140,16 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "reason": {
-            "anyOf": [
-              {
-                "pattern": "\\S",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reason"
+            "pattern": "\\S",
+            "title": "Reason",
+            "type": "string"
           },
           "rule": {
             "const": "planned_risk",
@@ -6570,14 +7169,14 @@
             "title": "Observed"
           },
           "threshold": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Threshold",
             "type": "string"
           },
           "limit_excess": {
             "anyOf": [
               {
-                "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+                "pattern": "^[0-9]{1,14}(\\.[0-9]{1,6})?$",
                 "type": "string"
               },
               {
@@ -6604,7 +7203,7 @@
         "properties": {
           "expected_version": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Version",
             "type": "integer"
           },
@@ -6630,23 +7229,23 @@
         "additionalProperties": false,
         "properties": {
           "max_risk": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Max Risk",
             "type": "string"
           },
           "max_projected_daily_loss": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
             "title": "Max Projected Daily Loss",
             "type": "string"
           },
           "max_entries": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Max Entries",
             "type": "integer"
           },
           "max_exposure_pct": {
-            "pattern": "^-?[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "pattern": "^(?=.*[1-9])(0{0,11}100(\\.0{1,6})?|0{0,12}[0-9]{1,2}(\\.[0-9]{1,6})?)$",
             "title": "Max Exposure Pct",
             "type": "string"
           },
@@ -6681,7 +7280,7 @@
           },
           "version": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Version",
             "type": "integer"
           },
@@ -6709,7 +7308,7 @@
         "properties": {
           "expected_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Revision",
             "type": "integer"
           },
@@ -6755,34 +7354,18 @@
             "type": "string"
           },
           "available_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Available At"
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "Available At",
+            "type": "string"
           },
           "purpose": {
-            "anyOf": [
-              {
-                "enum": [
-                  "decision",
-                  "outcome"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "decision",
+              "outcome"
             ],
-            "default": null,
-            "title": "Purpose"
+            "title": "Purpose",
+            "type": "string"
           },
           "details": {
             "anyOf": [
@@ -6794,12 +7377,8 @@
               },
               {
                 "$ref": "#/components/schemas/Bar"
-              },
-              {
-                "type": "null"
               }
             ],
-            "default": null,
             "title": "Details"
           }
         },
@@ -6816,7 +7395,7 @@
         "properties": {
           "id": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Id",
             "type": "integer"
           },
@@ -6860,13 +7439,27 @@
       },
       "Strategy": {
         "additionalProperties": false,
+        "description": "The applied entry-session range, when F02 had one. Trades outside it are not eligible.",
         "properties": {
+          "from_date": {
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "From Date",
+            "type": "string"
+          },
+          "to_date": {
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "To Date",
+            "type": "string"
+          },
           "failed_work": {
             "default": [],
             "items": {
               "pattern": "\\S",
               "type": "string"
             },
+            "maxItems": 2000,
             "title": "Failed Work",
             "type": "array"
           },
@@ -6913,45 +7506,21 @@
         "additionalProperties": false,
         "properties": {
           "from_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "From Date"
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "From Date",
+            "type": "string"
           },
           "to_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "To Date"
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "To Date",
+            "type": "string"
           },
           "rule_id": {
-            "anyOf": [
-              {
-                "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Rule Id"
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Rule Id",
+            "type": "string"
           }
         },
         "title": "StrategyInput",
@@ -6962,7 +7531,7 @@
         "properties": {
           "id": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Id",
             "type": "integer"
           },
@@ -7023,7 +7592,7 @@
           },
           "rule_version": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Rule Version",
             "type": "integer"
           },
@@ -7032,22 +7601,16 @@
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
               "type": "string"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Evidence",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "reason": {
-            "anyOf": [
-              {
-                "pattern": "\\S",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reason"
+            "pattern": "\\S",
+            "title": "Reason",
+            "type": "string"
           },
           "rule": {
             "const": "earliest_entry_ist",
@@ -7098,7 +7661,7 @@
           },
           "expires_in": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expires In",
             "type": "integer"
           }
@@ -7116,7 +7679,7 @@
         "properties": {
           "id": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Id",
             "type": "integer"
           },
@@ -7175,6 +7738,7 @@
             "type": "string"
           },
           "elapsed_ms": {
+            "maximum": 9007199254740991,
             "minimum": 0,
             "title": "Elapsed Ms",
             "type": "integer"
@@ -7258,6 +7822,7 @@
             "items": {
               "$ref": "#/components/schemas/Fill"
             },
+            "maxItems": 10000,
             "minItems": 1,
             "title": "Fills",
             "type": "array"
@@ -7344,6 +7909,7 @@
             "items": {
               "$ref": "#/components/schemas/Trade"
             },
+            "maxItems": 100,
             "title": "Items",
             "type": "array"
           },
@@ -7393,7 +7959,7 @@
         "properties": {
           "expected_revision": {
             "exclusiveMinimum": 0,
-            "maximum": 9223372036854775807,
+            "maximum": 9007199254740991,
             "title": "Expected Revision",
             "type": "integer"
           },
@@ -7424,6 +7990,7 @@
       },
       "WorkflowResults": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "F01": {
             "anyOf": [
@@ -7435,12 +8002,8 @@
               },
               {
                 "$ref": "#/components/schemas/FailedSection"
-              },
-              {
-                "type": "null"
               }
             ],
-            "default": null,
             "title": "F01"
           },
           "F02": {
@@ -7450,12 +8013,8 @@
               },
               {
                 "$ref": "#/components/schemas/FailedSection"
-              },
-              {
-                "type": "null"
               }
             ],
-            "default": null,
             "title": "F02"
           },
           "F03": {
@@ -7465,12 +8024,8 @@
               },
               {
                 "$ref": "#/components/schemas/FailedSection"
-              },
-              {
-                "type": "null"
               }
             ],
-            "default": null,
             "title": "F03"
           },
           "F04": {
@@ -7480,12 +8035,8 @@
               },
               {
                 "$ref": "#/components/schemas/FailedSection"
-              },
-              {
-                "type": "null"
               }
             ],
-            "default": null,
             "title": "F04"
           },
           "F05": {
@@ -7495,12 +8046,8 @@
               },
               {
                 "$ref": "#/components/schemas/FailedSection"
-              },
-              {
-                "type": "null"
               }
             ],
-            "default": null,
             "title": "F05"
           }
         },

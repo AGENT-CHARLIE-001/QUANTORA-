@@ -1,0 +1,6 @@
+{
+  "code": "RATE_LIMITED",
+  "message": "Too many new investigations. Wait before trying again.",
+  "retryable": true,
+  "trace_id": "tr_013"
+}

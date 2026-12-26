@@ -4,15 +4,17 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, RootModel, model_validator
+from pydantic import BeforeValidator, Field, RootModel, model_validator
 
 from .common import (
+    MAX_RECORDS,
     Array,
     Count,
     ExplicitTrue,
     Id,
     Instant,
     Money,
+    NonNegativeMoney,
     Positive,
     Price,
     Segment,
@@ -76,19 +78,19 @@ class ExitCheck(Check):
     threshold: bool | None
 
 
+def _false(value: object) -> Literal[False]:
+    if value is not False:
+        raise ValueError("a blocking position must be absent")
+    return False
+
+
 class PositionBlock(Wire):
     """An existing or unresolved long blocks a new dependent entry only."""
 
     rule: Literal["existing_position", "unresolved_position"]
     state: Literal["violation"]
     actual: ExplicitTrue
-    threshold: bool
-
-    @model_validator(mode="after")
-    def no_existing_position(self) -> Self:
-        if self.threshold:
-            raise ValueError("a blocking position must be absent")
-        return self
+    threshold: Annotated[Literal[False], BeforeValidator(_false)]
 
 
 RuleCheck = Annotated[
@@ -104,7 +106,10 @@ ENTRY_RULES = frozenset(
         "cash_required",
     }
 )
+BLOCK_RULES = frozenset({"existing_position", "unresolved_position"})
 EXIT_RULES = frozenset({"ownership", "quantity", "session", "fill_price"})
+# Rules never repeat, so a check list cannot exceed every entry rule plus both position blocks.
+MAX_CHECKS = len(ENTRY_RULES | BLOCK_RULES)
 
 
 def validate_stop_dependencies(checks: tuple[RuleCheck, ...]) -> None:
@@ -129,8 +134,8 @@ class Preview(Wire):
     replay_at: Instant
     quote: Quote | None
     rule_version: Positive | None
-    checks: Array[RuleCheck]
-    evidence: Array[Id]
+    checks: Annotated[Array[RuleCheck], Field(max_length=MAX_CHECKS)]
+    evidence: Annotated[Array[Id], Field(max_length=MAX_RECORDS)]
 
     @model_validator(mode="after")
     def executable_only_when_complete(self) -> Self:
@@ -180,14 +185,8 @@ class Receipt(Wire):
     simulated: ExplicitTrue
     quantity: Positive
     price: Price
-    cash_after: Money
+    cash_after: NonNegativeMoney
     account_revision: Positive
-
-    @model_validator(mode="after")
-    def paper_only(self) -> Self:
-        if Decimal(self.cash_after) < 0:
-            raise ValueError("invalid paper receipt")
-        return self
 
 
 class Advance(Wire):
@@ -198,5 +197,5 @@ class Advance(Wire):
 class Advanced(Wire):
     replay_at: Instant
     account_revision: Positive
-    auto_closed_trade_ids: Array[Id]
-    unresolved_trade_ids: Array[Id]
+    auto_closed_trade_ids: Annotated[Array[Id], Field(max_length=MAX_RECORDS)]
+    unresolved_trade_ids: Annotated[Array[Id], Field(max_length=MAX_RECORDS)]

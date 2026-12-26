@@ -6,6 +6,7 @@ Nothing is written unless every check in problems() passes.
 
 import argparse
 import json
+import math
 import re
 import sys
 from collections.abc import Iterator
@@ -29,16 +30,21 @@ REF = "#/components/schemas/"
 
 INFO = {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.1",
+    "version": "1.0.0-draft.2",
     "description": (
         "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no "
         "handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\n"
-        "Money is a decimal string in INR, never a JSON number. A null amount is unavailable, "
-        "never zero. JSON bodies are limited to 64 KiB. Send exactly one credential, either a "
-        "bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in "
-        "each security requirement are the scopes the principal must hold.\n\n"
-        "Some rules span several fields and are enforced only by the server, so a payload that "
-        "matches these schemas can still be rejected with 422."
+        "Paths include /api/v1. Set the client base URL to the origin only and join it to a path or "
+        "to stream_url without adding the prefix again.\n\n"
+        "Money is a decimal string in INR, never a JSON number. A required field that is null is "
+        "known but unavailable, never zero. An optional field is omitted and never null. JSON "
+        "bodies are limited to 64 KiB. Send exactly one credential, either a bearer JWT or "
+        "X-API-Key. Supplying both is a 401. For these two schemes the names in each security "
+        "requirement are the scopes the principal must hold.\n\n"
+        "A payload that matches these schemas can still be rejected with 422. The server also "
+        "checks real calendar dates, rejects integers written with a decimal point, and enforces "
+        "rules that relate several fields. JSON Schema cannot express those. Array limits are "
+        "safety bounds, not page sizes. A producer reports failed work and never truncates."
     ),
 }
 
@@ -77,7 +83,8 @@ OPERATIONS = {
     ),
     "GET /investigations/{id}/events": (
         "streamInvestigationEvents",
-        "Progress stream. Use authenticated fetch. Closing it does not cancel the investigation.",
+        "Progress stream. The request must send Accept: text/event-stream. Use authenticated "
+        "fetch. Closing the stream does not cancel the investigation.",
     ),
     "POST /investigations/{id}/clarify": (
         "clarifyInvestigation",
@@ -85,14 +92,14 @@ OPERATIONS = {
     ),
     "POST /investigations/{id}/cancel": (
         "cancelInvestigation",
-        "Empty body. Repeating it on a terminal investigation preserves that state.",
+        "Send no body. Repeating it on a terminal investigation preserves that state.",
     ),
 }
 
 ERRORS = {
     401: "Missing, invalid or ambiguous credential.",
     403: "The credential lacks a required scope.",
-    404: "Missing or foreign object. The two cases are indistinguishable.",
+    404: "Missing or foreign object, or a malformed id. The cases are indistinguishable.",
     409: "State conflict.",
     413: "Body larger than 64 KiB.",
     422: "Invalid input. Only code VALIDATION_ERROR may include the optional fields array.",
@@ -106,12 +113,15 @@ EXTRA_ERRORS: dict[str, dict[int, str]] = {
     "createToken": {401: "Unknown user or bad password, indistinguishable.", 429: ERRORS[429]},
     "listTrades": {409: "CURSOR_STALE. The account changed. Start again from the first page."},
     "createRuleVersion": {409: "expected_version is stale."},
-    "createPaperPreview": {404: ERRORS[404]},
+    "createPaperPreview": {404: "Missing or foreign trade_id, or unknown instrument_id."},
     "createPaperOrder": {
         404: ERRORS[404],
         409: "IDEMPOTENCY_CONFLICT, PREVIEW_CONSUMED or PREVIEW_STALE.",
     },
-    "advancePaperClock": {409: "IDEMPOTENCY_CONFLICT or a stale expected_revision."},
+    "advancePaperClock": {
+        409: "IDEMPOTENCY_CONFLICT or a stale expected_revision.",
+        422: "Invalid input, including an instant at or before the current replay time.",
+    },
     "createInvestigation": {404: ERRORS[404], 429: ERRORS[429]},
     "streamInvestigationEvents": {
         409: "EVENT_WINDOW_EXPIRED, sent before streaming starts. Fetch the current report.",
@@ -119,6 +129,24 @@ EXTRA_ERRORS: dict[str, dict[int, str]] = {
         429: "Too many concurrent streams. Retry-After gives the wait in seconds.",
     },
     "clarifyInvestigation": {409: "expected_revision is obsolete."},
+    "cancelInvestigation": {422: "The body is not empty."},
+}
+
+# Reviewed statuses, stated apart from the derivation above so that losing one fails the export.
+EXPECTED_ERRORS = {
+    "getHealth": "500 503",
+    "createToken": "401 413 422 429 500 503",
+    "getPortfolio": "401 403 422 500 503",
+    "listTrades": "401 403 409 422 500 503",
+    "createRuleVersion": "401 403 409 413 422 500 503",
+    "createPaperPreview": "401 403 404 413 422 500 503",
+    "createPaperOrder": "401 403 404 409 413 422 500 503",
+    "advancePaperClock": "401 403 409 413 422 500 503",
+    "createInvestigation": "401 403 404 413 422 429 500 503",
+    "getInvestigation": "401 403 404 500 503",
+    "streamInvestigationEvents": "401 403 404 409 422 429 500 503",
+    "clarifyInvestigation": "401 403 404 409 413 422 500 503",
+    "cancelInvestigation": "401 403 404 422 500 503",
 }
 
 PARAMETER_NOTES = {
@@ -126,7 +154,8 @@ PARAMETER_NOTES = {
     "from_date": "Inclusive, by entry session in Asia/Kolkata.",
     "to_date": "Inclusive, by entry session in Asia/Kolkata.",
     "cursor": "Opaque next_cursor from the previous page, bound to the same filters.",
-    "Idempotency-Key": "One opaque key per user intent. Reuse it after an uncertain response.",
+    "Idempotency-Key": "One opaque key per user intent. Reuse it after an uncertain response. "
+    "A missing or invalid key is a 422.",
     "Last-Event-ID": "Last sequence received. Only later events are replayed.",
 }
 
@@ -146,20 +175,24 @@ EXAMPLE_USES: dict[str, tuple[str, int | None]] = {
     "q-001-completed": ("getInvestigation", 200),
     "q-001-missing-stop": ("getInvestigation", 200),
     "q-001-denied-404": ("getInvestigation", 404),
+    "q-001-partial": ("getInvestigation", 200),
+    "q-001-needs-clarification": ("getInvestigation", 200),
+    "q-001-failed": ("getInvestigation", 200),
+    "q-001-cancelled": ("getInvestigation", 200),
+    "f03-completed": ("getInvestigation", 200),
+    "f04-completed": ("getInvestigation", 200),
+    "f05-violation": ("getInvestigation", 200),
     "validation-422": ("createInvestigation", 422),
+    "error-409": ("createPaperOrder", 409),
+    "error-429": ("createInvestigation", 429),
 }
 
-# Pinned so that a new integer or unbounded array needs a deliberate decision here.
+# Pinned so that an amount cannot quietly become an integer.
 INTEGERS = set(
     """revision expected_revision account_revision version expected_version rule_version id
     quantity open_qty open_quantity volume count entries max_entries excluded numerator
     denominator expires_in elapsed_ms QuantityReply.value CountCheck.actual CountCheck.threshold
-    RiskCount.actual RiskCount.threshold""".split()
-)
-# Known gap: the response models set no maximum here. Request arrays get no exemption.
-UNBOUNDED_RESPONSE_ARRAYS = set(
-    """evidence timeline failed_work findings sources limitations sample_limitations frequency
-    checks fills items positions missing_marks auto_closed_trade_ids unresolved_trade_ids""".split()
+    RiskCount.actual RiskCount.threshold FrequencyCheck.observed FrequencyCheck.threshold""".split()
 )
 
 
@@ -177,9 +210,6 @@ def parameters(model: type[BaseModel] | None, location: str) -> list[Json]:
         if name in {"Authorization", "X-API-Key", "Accept"}:
             continue
         required = name in schema.get("required", [])
-        if "anyOf" in field:
-            # None means the parameter is absent. A URL or header cannot carry JSON null.
-            (field,) = [option for option in field["anyOf"] if option != {"type": "null"}]
         item = {"name": name, "in": location, "required": required, "schema": field}
         if name in PARAMETER_NOTES:
             item["description"] = PARAMETER_NOTES[name]
@@ -313,13 +343,33 @@ def walk(node: Any) -> Iterator[Json]:
             yield from walk(value)
 
 
-def reachable(node: Any, schemas: Json, seen: set[str]) -> set[str]:
-    for item in walk(node):
-        name = str(item.get("$ref", "")).removeprefix(REF)
-        if name in schemas and name not in seen:
-            seen.add(name)
-            reachable(schemas[name], schemas, seen)
-    return seen
+def contract_problems(operations: dict[tuple[str, str], Json], schemes: Json) -> list[str]:
+    """Security and error statuses, compared with explicit expectations."""
+    found = []
+    if schemes != {
+        "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"},
+        "apiKeyAuth": {"type": "apiKey", "in": "header", "name": "X-API-Key"},
+    }:
+        found.append("unexpected security schemes")
+    for route in ROUTES:
+        item = operations.get((route.method, PREFIX + route.path), {})
+        name = item.get("operationId", operation_key(route))
+        # Two list entries mean either credential. One entry with both keys would require both.
+        either = [{"bearerAuth": [route.scope]}, {"apiKeyAuth": [route.scope]}]
+        if item.get("security") != (either if route.scope else []):
+            found.append(f"unexpected security for {name}")
+        responses = item.get("responses", {})
+        expected = f"{route.status} {EXPECTED_ERRORS.get(name, '')}"
+        if " ".join(responses) != expected:
+            found.append(f"unexpected statuses for {name}: {' '.join(responses)}")
+        for status, response in responses.items():
+            sent = set(response["headers"])
+            if "X-Request-ID" not in sent or ("Retry-After" in sent) != (status == "429"):
+                found.append(f"unexpected headers for {name} {status}")
+            schema = response["content"].get("application/json", {}).get("schema")
+            if int(status) >= 400 and schema != {"$ref": REF + "Error"}:
+                found.append(f"no error envelope for {name} {status}")
+    return found
 
 
 def problems(document: Json) -> list[str]:
@@ -343,6 +393,8 @@ def problems(document: Json) -> list[str]:
     if set(ERRORS) != set(c.ERROR_STATUSES):
         found.append("ERRORS does not match ERROR_STATUSES")
 
+    found += contract_problems(operations, document["components"]["securitySchemes"])
+
     for node in walk(document):
         targets = [node["$ref"]] if "$ref" in node else []
         if isinstance(node.get("discriminator"), dict):
@@ -353,16 +405,19 @@ def problems(document: Json) -> list[str]:
         if node.get("type") == "number":
             found.append(f"JSON number, expected a decimal string: {node}")
 
-    bodies = [item.get("requestBody") for item in operations.values()]
-    request_schemas = reachable(bodies, schemas, set())
     for name, schema in schemas.items():
         for field, definition in schema.get("properties", {}).items():
+            optional = field not in schema.get("required", [])
+            if optional and {"type": "null"} in definition.get("anyOf", []):
+                found.append(f"optional field offers null {name}.{field}")
             for node in walk(definition):
-                if node.get("type") == "integer" and not {field, f"{name}.{field}"} & INTEGERS:
-                    found.append(f"unexpected integer {name}.{field}")
+                if node.get("type") == "integer":
+                    if not {field, f"{name}.{field}"} & INTEGERS:
+                        found.append(f"unexpected integer {name}.{field}")
+                    if node.get("maximum", math.inf) > c.MAX_SAFE_INTEGER:
+                        found.append(f"unsafe integer range {name}.{field}")
                 if node.get("type") == "array" and "maxItems" not in node:
-                    if name in request_schemas or field not in UNBOUNDED_RESPONSE_ARRAYS:
-                        found.append(f"unbounded array {name}.{field}")
+                    found.append(f"unbounded array {name}.{field}")
 
     if {path.stem for path in EXAMPLES.glob("*.json")} != set(EXAMPLE_USES):
         found.append("contracts/examples does not match EXAMPLE_USES")

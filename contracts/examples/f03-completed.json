@@ -1,0 +1,219 @@
+{
+  "investigation_id": "inv_009",
+  "thread_id": "th_009",
+  "trace_id": "tr_009",
+  "revision": 3,
+  "status": "completed",
+  "mode": "offline_replay",
+  "as_of": "2026-12-15T12:00:00+05:30",
+  "workflows": [
+    "F03"
+  ],
+  "findings": [
+    {
+      "kind": "next_entry_after_loss",
+      "observed": "80% higher median entry value after losses than after wins.",
+      "evidence": [
+        "T1"
+      ]
+    },
+    {
+      "kind": "daily_entry_limit",
+      "verdict": "violation",
+      "observed": "6 entries on 2026-12-10 against a limit of 5.",
+      "evidence": [
+        "D1",
+        "R1"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "D1",
+      "ref": "fixture-v1/F03/session-2026-12-10",
+      "at": "2026-12-10T15:30:00+05:30",
+      "available_at": "2026-12-10T15:30:00+05:30"
+    },
+    {
+      "id": "P1",
+      "ref": "fixture-v1/F03/P1",
+      "at": "2026-12-11T09:20:00+05:30",
+      "available_at": "2026-12-11T09:20:00+05:30",
+      "details": {
+        "fill_id": "p1",
+        "order_id": "o7",
+        "side": "buy",
+        "quantity": 20,
+        "price": "200.00",
+        "executed_at": "2026-12-11T09:20:00+05:30"
+      }
+    },
+    {
+      "id": "P2",
+      "ref": "fixture-v1/F03/P2",
+      "at": "2026-12-11T09:20:05+05:30",
+      "available_at": "2026-12-11T09:20:05+05:30",
+      "details": {
+        "fill_id": "p2",
+        "order_id": "o7",
+        "side": "buy",
+        "quantity": 30,
+        "price": "200.00",
+        "executed_at": "2026-12-11T09:20:05+05:30"
+      }
+    },
+    {
+      "id": "P3",
+      "ref": "fixture-v1/F03/P3",
+      "at": "2026-12-11T09:20:09+05:30",
+      "available_at": "2026-12-11T09:20:09+05:30",
+      "details": {
+        "fill_id": "p3",
+        "order_id": "o7",
+        "side": "buy",
+        "quantity": 50,
+        "price": "200.00",
+        "executed_at": "2026-12-11T09:20:09+05:30"
+      }
+    },
+    {
+      "id": "D3",
+      "ref": "fixture-v1/F03/session-2026-12-14",
+      "at": "2026-12-14T15:30:00+05:30",
+      "available_at": "2026-12-14T15:30:00+05:30"
+    },
+    {
+      "id": "D4",
+      "ref": "fixture-v1/F03/session-2026-12-15",
+      "at": "2026-12-15T11:30:00+05:30",
+      "available_at": "2026-12-15T11:30:00+05:30"
+    },
+    {
+      "id": "T1",
+      "ref": "fixture-v1/F03/closed-trades",
+      "at": "2026-12-15T11:30:00+05:30",
+      "available_at": "2026-12-15T11:30:00+05:30"
+    },
+    {
+      "id": "R1",
+      "ref": "fixture-v1/F03/rule-v1",
+      "at": "2026-12-10T09:15:00+05:30",
+      "available_at": "2026-12-10T09:15:00+05:30"
+    }
+  ],
+  "limitations": [
+    "These are observed patterns. They do not establish motive.",
+    "No entry limit version was found for 2026-12-15."
+  ],
+  "workflow_results": {
+    "F03": {
+      "from_date": "2026-12-10",
+      "to_date": "2026-12-15",
+      "excluded": 1,
+      "comparisons": [
+        {
+          "metric": "holding_seconds",
+          "after_win": {
+            "count": 8,
+            "median": "60"
+          },
+          "after_loss": {
+            "count": 5,
+            "median": "120"
+          },
+          "sample": "sufficient",
+          "difference_pct": "100.00",
+          "evidence": [
+            "T1"
+          ]
+        },
+        {
+          "metric": "next_entry_inr",
+          "after_win": {
+            "count": 5,
+            "median": "20000.00"
+          },
+          "after_loss": {
+            "count": 5,
+            "median": "36000.00"
+          },
+          "sample": "sufficient",
+          "difference_pct": "80.00",
+          "evidence": [
+            "T1"
+          ]
+        }
+      ],
+      "frequency": [
+        {
+          "session": "2026-12-10",
+          "entries": 6,
+          "evidence": [
+            "D1"
+          ],
+          "check": {
+            "state": "violation",
+            "observed": 6,
+            "threshold": 5,
+            "rule_version": 1,
+            "evidence": [
+              "R1"
+            ]
+          }
+        },
+        {
+          "session": "2026-12-11",
+          "entries": 1,
+          "evidence": [
+            "P1",
+            "P2",
+            "P3"
+          ],
+          "check": {
+            "state": "pass",
+            "observed": 1,
+            "threshold": 5,
+            "rule_version": 1,
+            "evidence": [
+              "R1"
+            ]
+          }
+        },
+        {
+          "session": "2026-12-14",
+          "entries": 5,
+          "evidence": [
+            "D3"
+          ],
+          "check": {
+            "state": "pass",
+            "observed": 5,
+            "threshold": 5,
+            "rule_version": 1,
+            "evidence": [
+              "R1"
+            ]
+          }
+        },
+        {
+          "session": "2026-12-15",
+          "entries": 2,
+          "evidence": [
+            "D4"
+          ],
+          "check": {
+            "state": "unknown",
+            "observed": 2,
+            "threshold": null,
+            "rule_version": null,
+            "evidence": [],
+            "reason": "No entry limit version was found for this session."
+          }
+        }
+      ],
+      "sample_limitations": [
+        "One break-even trade is excluded from the holding time groups."
+      ]
+    }
+  }
+}

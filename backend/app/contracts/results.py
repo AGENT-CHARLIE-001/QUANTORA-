@@ -5,10 +5,38 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
-from .common import Array, Count, Day, Id, Instant, Money, Positive, Price, Text, Wire
-from .paper import ENTRY_RULES, AmountCheck, CountCheck, PositionBlock, validate_stop_dependencies
+from .common import (
+    MAX_LINES,
+    MAX_RECORDS,
+    Array,
+    ByWorkflow,
+    Count,
+    DateRange,
+    Day,
+    Id,
+    Instant,
+    Money,
+    NonNegativeMoney,
+    Omit,
+    Positive,
+    Price,
+    Text,
+    Unique,
+    Wire,
+)
+from .paper import (
+    ENTRY_RULES,
+    MAX_CHECKS,
+    AmountCheck,
+    CountCheck,
+    PositionBlock,
+    validate_stop_dependencies,
+)
 
-References = Annotated[Array[Id], Field(min_length=1)]
+# Citations resolve to distinct sources in the same report.
+Citations = Annotated[Array[Id], Field(max_length=MAX_RECORDS), Unique()]
+References = Annotated[Array[Id], Field(min_length=1, max_length=MAX_RECORDS), Unique()]
+Lines = Annotated[Array[Text], Field(max_length=MAX_LINES)]
 
 
 class Unavailable(Wire):
@@ -24,7 +52,7 @@ class FailedSection(Wire):
 class Result(Wire):
     # Required work that failed within an otherwise useful section. An unknown
     # verdict after successful checking does not belong in this list.
-    failed_work: Array[Text] = ()
+    failed_work: Lines = ()
 
 
 class NotRequested(Wire):
@@ -52,7 +80,7 @@ class Autopsy(Result):
     planned_risk: Money | Unavailable
     loss_beyond_plan: Money | Unavailable
     hypothetical_sale: Hypothetical | Unavailable | NotRequested
-    benchmark: Benchmark | Unavailable | None = None
+    benchmark: Omit[Benchmark | Unavailable] = None
 
     @model_validator(mode="after")
     def plan_dependencies(self) -> Self:
@@ -80,14 +108,14 @@ class Rule(Wire):
     state: Literal["pass", "violation", "unknown"]
     rule_version: Positive
     evidence: References
-    reason: Text | None = None
+    reason: Omit[Text] = None
 
 
 class RiskRule(Rule):
     rule: Literal["planned_risk"]
     observed: Money | None
     threshold: Price
-    limit_excess: Money | Unavailable
+    limit_excess: NonNegativeMoney | Unavailable
 
     @model_validator(mode="after")
     def known_excess(self) -> Self:
@@ -150,7 +178,9 @@ class TradeAssessment(Wire):
         return self
 
 
-class Strategy(Result):
+class Strategy(Result, DateRange):
+    """The applied entry-session range, when F02 had one. Trades outside it are not eligible."""
+
     assessments: Annotated[Array[TradeAssessment], Field(max_length=100)]
     compliance: Fraction | Unavailable
     coverage: Fraction | Unavailable
@@ -188,7 +218,7 @@ class Comparison(Wire):
     after_loss: Group
     sample: Literal["sufficient", "insufficient"]
     difference_pct: Money | Unavailable
-    evidence: Array[Id]
+    evidence: Citations
 
     @model_validator(mode="after")
     def samples(self) -> Self:
@@ -207,10 +237,45 @@ class Comparison(Wire):
         return self
 
 
+class FrequencyCheck(Wire):
+    """The daily entry limit in force for one session. The limit is inclusive."""
+
+    state: Literal["pass", "violation", "unknown"]
+    observed: Count | None
+    threshold: Positive | None
+    rule_version: Positive | None
+    evidence: Citations
+    reason: Omit[Text] = None
+
+    @model_validator(mode="after")
+    def verdict(self) -> Self:
+        if (self.threshold is None) != (self.rule_version is None):
+            raise ValueError("a limit and its version are known together")
+        if self.observed is None or self.threshold is None:
+            if self.state != "unknown" or not self.reason:
+                raise ValueError("explain an unknown entry limit check")
+            return self
+        if self.state != ("violation" if self.observed > self.threshold else "pass"):
+            raise ValueError("frequency state contradicts the inclusive limit")
+        if not self.evidence:
+            raise ValueError("frequency decision requires the cited rule")
+        return self
+
+
 class Frequency(Wire):
+    """Entry orders in one session. Several fills of one order count once."""
+
     session: Day
     entries: Count
     evidence: References
+    # Omitted when no entry limit applied.
+    check: Omit[FrequencyCheck] = None
+
+    @model_validator(mode="after")
+    def same_count(self) -> Self:
+        if self.check and self.check.observed not in (None, self.entries):
+            raise ValueError("the check must use the reported entry count")
+        return self
 
 
 class Behaviour(Result):
@@ -218,8 +283,8 @@ class Behaviour(Result):
     to_date: Day
     excluded: Count
     comparisons: Annotated[Array[Comparison], Field(max_length=2)]
-    frequency: Array[Frequency]
-    sample_limitations: Array[Text]
+    frequency: Annotated[Array[Frequency], Field(max_length=MAX_LINES)]
+    sample_limitations: Lines
 
     @model_validator(mode="after")
     def window(self) -> Self:
@@ -240,8 +305,8 @@ class Claim(Wire):
     verdict: Literal[
         "supported", "contradicted", "insufficient evidence", "conflicting evidence", "unverifiable"
     ]
-    evidence: Array[Id]
-    absence_reason: Text | None = None
+    evidence: Citations
+    absence_reason: Omit[Text] = None
 
     @model_validator(mode="after")
     def support(self) -> Self:
@@ -261,11 +326,11 @@ class Claims(Result):
 
 
 class RiskAmount(AmountCheck):
-    evidence: Array[Id]
+    evidence: Citations
 
 
 class RiskCount(CountCheck):
-    evidence: Array[Id]
+    evidence: Citations
 
 
 class RiskPosition(PositionBlock):
@@ -278,9 +343,9 @@ RiskCheck = Annotated[RiskAmount | RiskCount | RiskPosition, Field(discriminator
 class Guard(Result):
     status: Literal["compliant", "violation", "incomplete"]
     rule_version: Positive | None
-    checks: Annotated[Array[RiskCheck], Field(min_length=1)]
+    checks: Annotated[Array[RiskCheck], Field(min_length=1, max_length=MAX_CHECKS)]
     # F05 excess belongs to this proposal, independent of F02 historical excess.
-    limit_excess: Money | Unavailable | None = Field(default=None, exclude_if=lambda v: v is None)
+    limit_excess: Omit[NonNegativeMoney | Unavailable] = None
 
     @model_validator(mode="after")
     def risk_checks(self) -> Self:
@@ -326,17 +391,9 @@ class Guard(Result):
         return self
 
 
-class WorkflowResults(Wire):
-    F01: Autopsy | OpenTrade | FailedSection | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
-    F02: Strategy | FailedSection | None = Field(default=None, exclude_if=lambda v: v is None)
-    F03: Behaviour | FailedSection | None = Field(default=None, exclude_if=lambda v: v is None)
-    F04: Claims | FailedSection | None = Field(default=None, exclude_if=lambda v: v is None)
-    F05: Guard | FailedSection | None = Field(default=None, exclude_if=lambda v: v is None)
-
-    @model_validator(mode="after")
-    def not_null(self) -> Self:
-        if any(getattr(self, k) is None for k in self.model_fields_set):
-            raise ValueError("a workflow result cannot be null")
-        return self
+class WorkflowResults(ByWorkflow):
+    F01: Omit[Autopsy | OpenTrade | FailedSection] = None
+    F02: Omit[Strategy | FailedSection] = None
+    F03: Omit[Behaviour | FailedSection] = None
+    F04: Omit[Claims | FailedSection] = None
+    F05: Omit[Guard | FailedSection] = None

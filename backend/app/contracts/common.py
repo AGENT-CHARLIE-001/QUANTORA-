@@ -1,8 +1,9 @@
 """Shared v1 wire types. Authentication and ownership checks belong to access."""
 
+import re
+from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
-from typing import Annotated, Literal, Self, TypeVar
+from typing import Annotated, Any, Literal, Self, TypeVar
 
 from pydantic import (
     AfterValidator,
@@ -10,11 +11,25 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    GetCoreSchemaHandler,
+    GetJsonSchemaHandler,
     SecretStr,
     model_validator,
 )
+from pydantic.json_schema import JsonSchemaValue, SkipJsonSchema
+from pydantic_core import CoreSchema, core_schema
 
 MAX_JSON_BYTES = 64 * 1024
+# The largest integer a JavaScript client can read exactly.
+MAX_SAFE_INTEGER = 2**53 - 1
+# Response bounds. They protect clients and must never truncate a result. A producer that
+# would exceed one reports failed work instead of dropping rows.
+# Records are cited sources, fills or positions. An investigation makes at most 8 logical
+# calls of at most 1,000 rows (TOOL_PERMISSIONS section 3), so it cannot cite more than 8,000.
+MAX_RECORDS = 10_000
+# Lines are findings, limitations, failed work or sessions. The largest F02 report has 100
+# trades with three rules and a lookup each. F03 adds at most one line per session with entries.
+MAX_LINES = 2_000
 ERROR_STATUSES = (401, 403, 404, 409, 413, 422, 429, 500, 503)
 
 
@@ -34,14 +49,83 @@ def _true(value: object) -> Literal[True]:
 ExplicitTrue = Annotated[Literal[True], BeforeValidator(_true)]
 
 
+@dataclass(frozen=True, slots=True)
+class Matches:
+    """One pattern for both the validator and the schema.
+
+    Pydantic's default regex engine has no lookahead, and JSON Schema clients do.
+    """
+
+    pattern: str
+
+    def __get_pydantic_core_schema__(
+        self, source: type[Any], handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        return core_schema.no_info_after_validator_function(self._check, handler(source))
+
+    def _check(self, value: str) -> str:
+        if not re.fullmatch(self.pattern, value):
+            raise ValueError("unsupported amount")
+        return value
+
+    def __get_pydantic_json_schema__(
+        self, schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        return {**handler(schema), "pattern": self.pattern}
+
+
+class Unique:
+    """Reject repeated items and publish uniqueItems."""
+
+    def __get_pydantic_core_schema__(
+        self, source: type[Any], handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        return core_schema.no_info_after_validator_function(self._check, handler(source))
+
+    @staticmethod
+    def _check(value: tuple[str, ...]) -> tuple[str, ...]:
+        if len(set(value)) != len(value):
+            raise ValueError("duplicate item")
+        return value
+
+    def __get_pydantic_json_schema__(
+        self, schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        return {**handler(schema), "uniqueItems": True}
+
+
+def _not_null(value: object) -> object:
+    if value is None:
+        raise ValueError("omit an optional field instead of sending null")
+    return value
+
+
+def _is_none(value: object) -> bool:
+    return value is None
+
+
+def _drop_default(schema: dict[str, Any]) -> None:
+    schema.pop("default", None)
+
+
+# Null and absent are different on the wire. A required nullable field is known but its value
+# is unavailable. An optional field uses Omit with a default of None: the wire omits it, never
+# carries null, and the schema does not offer null.
+Omit = Annotated[
+    T | SkipJsonSchema[None],
+    BeforeValidator(_not_null),
+    Field(exclude_if=_is_none, json_schema_extra=_drop_default),
+]
+
+
 # JSON arrays decode to lists. Coerce only the outer collection so item types
 # stay strict and Pydantic applies length constraints to the array schema.
 Array = Annotated[tuple[T, ...], Field(strict=False)]
 Text = Annotated[str, Field(pattern=r"\S")]
 Question = Annotated[Text, Field(max_length=4000)]
 Id = Annotated[str, Field(pattern=r"^[^\s\x00-\x1f\x7f]+$")]
-Positive = Annotated[int, Field(gt=0, le=2**63 - 1)]
-Count = Annotated[int, Field(ge=0)]
+Positive = Annotated[int, Field(gt=0, le=MAX_SAFE_INTEGER)]
+Count = Annotated[int, Field(ge=0, le=MAX_SAFE_INTEGER)]
 Segment = Literal["intraday", "delivery"]
 Workflow = Literal["F01", "F02", "F03", "F04", "F05"]
 Scope = Literal[
@@ -57,15 +141,15 @@ Scope = Literal[
 
 # Preserve the original representation. Decimal conversion is local to validation.
 Money = Annotated[str, Field(pattern=r"^-?[0-9]{1,14}(\.[0-9]{1,6})?$")]
-
-
-def _positive(value: str) -> str:
-    if Decimal(value) <= 0:
-        raise ValueError("positive amount required")
-    return value
-
-
-Price = Annotated[Money, AfterValidator(_positive)]
+NonNegativeMoney = Annotated[str, Field(pattern=r"^[0-9]{1,14}(\.[0-9]{1,6})?$")]
+Price = Annotated[str, Matches(r"^(?=.*[1-9])[0-9]{1,14}(\.[0-9]{1,6})?$")]
+# Above 0 and at most 100, with the same digits as Price.
+Percentage = Annotated[
+    str,
+    Matches(
+        r"^(?=.*[1-9])(0{0,11}100(\.0{1,6})?|0{0,12}[0-9]{1,2}(\.[0-9]{1,6})?)$",
+    ),
+]
 
 
 def _day(value: str) -> str:
@@ -96,13 +180,25 @@ Instant = Annotated[
 
 
 class DateRange(Wire):
-    from_date: Day | None = None
-    to_date: Day | None = None
+    from_date: Omit[Day] = None
+    to_date: Omit[Day] = None
 
     @model_validator(mode="after")
     def ordered(self) -> Self:
         if self.from_date and self.to_date and self.from_date > self.to_date:
             raise ValueError("reversed date range")
+        return self
+
+
+class ByWorkflow(Wire):
+    """Optional entries keyed by workflow ID, with at least one present."""
+
+    model_config = ConfigDict(json_schema_extra={"minProperties": 1})
+
+    @model_validator(mode="after")
+    def not_empty(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("at least one workflow entry required")
         return self
 
 
@@ -124,8 +220,8 @@ class Token(Wire):
 class AuthHeaders(Wire):
     """Only the projected credential headers. The transport rejects duplicates."""
 
-    authorization: SecretStr | None = Field(default=None, alias="Authorization", repr=False)
-    api_key: SecretStr | None = Field(default=None, alias="X-API-Key", repr=False)
+    authorization: Omit[SecretStr] = Field(default=None, alias="Authorization", repr=False)
+    api_key: Omit[SecretStr] = Field(default=None, alias="X-API-Key", repr=False)
 
     @model_validator(mode="after")
     def one_credential(self) -> Self:
@@ -150,7 +246,7 @@ class WriteHeaders(AuthHeaders):
 
 class StreamHeaders(AuthHeaders):
     accept: Literal["text/event-stream"] = Field(alias="Accept")
-    last_event_id: Annotated[str, Field(pattern=r"^[0-9]+$")] | None = Field(
+    last_event_id: Omit[Annotated[str, Field(pattern=r"^[0-9]{1,16}$")]] = Field(
         default=None, alias="Last-Event-ID"
     )
 
@@ -168,7 +264,8 @@ class ThrottleHeaders(ResponseHeaders):
 
 
 # Only fixed request schema paths may cross the validation-error boundary.
-# Unknown keys are reported against the enclosing field, never echoed.
+# Unknown keys are reported against the enclosing field, never echoed. Header names are fixed too.
+# Credential headers stay out because a bad credential is a 401 without details.
 _REQUEST_FIELDS = frozenset(
     """
 body login password as_of symbol segment from_date to_date cursor limit
@@ -182,6 +279,7 @@ inputs.F03 inputs.F03.from_date inputs.F03.to_date inputs.F03.segment
 inputs.F04 inputs.F04.claim inputs.F04.claims inputs.F04.symbol
 inputs.F05 inputs.F05.instrument_id inputs.F05.entry inputs.F05.quantity
 inputs.F05.segment inputs.F05.stop
+Idempotency-Key Last-Event-ID
 """.split()
 )
 
@@ -215,14 +313,10 @@ class Error(Wire):
     message: Text
     retryable: bool
     trace_id: Id
-    fields: Annotated[Array[FieldIssue], Field(min_length=1, max_length=32)] | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
+    fields: Omit[Annotated[Array[FieldIssue], Field(min_length=1, max_length=32)]] = None
 
     @model_validator(mode="after")
     def validation_details_only(self) -> Self:
-        if "fields" in self.model_fields_set and (
-            self.fields is None or self.code != "VALIDATION_ERROR"
-        ):
+        if self.fields is not None and self.code != "VALIDATION_ERROR":
             raise ValueError("field details are reserved for validation errors")
         return self
