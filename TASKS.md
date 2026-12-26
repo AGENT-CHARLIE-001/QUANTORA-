@@ -58,7 +58,7 @@ All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordinat
 | P1-05 | CA-01 | feature/p1-05-ca01 | verified | 93b875d06708225ae1195713d1809fdfc6f5a7d3 | CB-R-05 verified, no Critical or High, conditions recorded below | Read-only until integration |
 | P1-06 | CA-02 | feature/p1-06-ca02 | verified | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
 | P1-08 | CB-02 | feature/p1-08-cb02 | verified | f137e6124b8148bca51d51f0c1043cf3233af1bd | CA-R-08 verified, no Critical or High, follow-ups recorded below | Read-only until integration |
-| P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | review | f24e64396c17fdf177fcf7a593f2b609e7d68e2a | Fresh CB-R requested | Author stopped editing, held for corrections |
+| P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | verified | f24e64396c17fdf177fcf7a593f2b609e7d68e2a | CB-R-02-C03 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
 | P1-01-C02 | CA-01 | feature/p1-01-c02-ca01 | verified | 800ccc7d6ce323fe251a75bef14a4628c139a489 | CB-R-01-C02 verified, no findings | Author released. Read-only until integration |
 
 Baseline on each Session A worktree before writing, from backend with uv run --locked: pytest 104 passed, ruff check, ruff format --check and mypy app tests exited 0.
@@ -79,7 +79,7 @@ Charlie approved both child tasks and rulings W02-P1 to W02-P6. Neither task aut
   depends_on: ["P1-06"]
   acceptance_ids: ["Q-001","G1","W02-O1","W02-O2","P102-C02-F1","P102-C02-F2","P106-F2","P106-F4","P106-F6"]
   integration_order: 4
-  state: "review"
+  state: "verified"
 - task: "P1-01-C02"
   owner: "CA-01"
   reviewer: "fresh CB-R"
@@ -121,6 +121,26 @@ Proposals without a reservation: mypy on tests in CI, the app password and a thr
 - Limits without a documented basis: 10,000 for fills, timeline and positions, and 2,000 for frequency, findings and text lists. Review before freeze. Producers must report failed work, never truncate.
 - RATE_LIMITED is a placeholder 429 code with no documented source.
 - docs/API_CONTRACTS.md now lags. It needs a reservation before freeze. The export reads two example blocks from it, so editing those requires a new export.
+
+#### P1-02-C03 verdict and follow-ups · CB-R-02-C03 · 26 December 2026
+
+Verified at f24e64396c17fdf177fcf7a593f2b609e7d68e2a, reported by CB-00. [CI run 51925019522](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51925019522) succeeded. No freeze, client generation, handler parity or merge. Closed: P106-F2, P106-F4, P106-F6, W02-O1 for the contract, W02-O2, and P102-C02-F1 except the line tracked in F3. P102-C02-F2 is partly closed. P102-C02-F3 and F4 stay open with their earlier owners and dates. Owners below satisfy the review condition and grant no write access.
+
+| ID | Severity | Finding | Owner | Due |
+|---|---|---|---|---|
+| P102-C03-O1 | Medium | An eligible F02 trade can be omitted without the report saying so. Replaces the earlier proposed owner | CA-02 for the contract, CB-02 for a P3-04 producer test | Contract before P1-07 starts, at latest P2-05 |
+| P102-C03-F1 | Medium | Core INR findings are unchecked without a full F01 result. An F02-only report with limit_excess 999999 against 1000 is accepted. Present at the base | CA-02 | Before P1-07 starts, at latest P2-05 |
+| P102-C03-F2 | Medium | Frequency rows are not tied to their session. One day split 3 + 3 hides six entries against a limit of five | CA-02 | Before P1-07 starts, at latest P3-04 |
+| P102-C03-F3 | Low | Seven correct rules have no failing test. Cover the missing-stop rules first | CA-02 | Before freeze |
+| P102-C03-F4 | Low | Export does not define an omitted Frequency.check or mention impossible times | CA-02 | Next export |
+
+**Rulings proposed by CA-00, pending approval with P1-02-C04.**
+
+- W02-P12. F02 names every eligible trade it did not assess, with a reason that separates no applicable rules from a failed lookup. A failed lookup makes the report partial.
+- W02-P13. A core INR finding requires its typed section and must equal the typed amount.
+- W02-P14. An omitted Frequency.check means no frequency limit applied. The rule version effective at session open judges that session.
+- W02-P15. RATE_LIMITED is the 429 code.
+- W02-P16. 10,000 and 2,000 are accepted as safety limits. Producers report failed work instead of truncating.
 
 #### P1-05 verdict and follow-ups · CB-R-05 · 26 December 2026
 
