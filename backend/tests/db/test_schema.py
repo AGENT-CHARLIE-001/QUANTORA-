@@ -1,0 +1,193 @@
+"""Revision graph, model drift, role privileges and the disposable migration cycle."""
+
+import os
+
+import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import Connection, Engine, text
+from sqlalchemy.exc import DBAPIError
+
+from alembic import command
+from app.db.models import Base
+from tests.db.world import TABLES, add, rows
+
+APP, MIGRATOR = "quantora_app", "quantora_migrator"
+
+READ_ONLY = {
+    "principals",
+    "api_keys",
+    "datasets",
+    "accounts",
+    "sessions",
+    "instruments",
+    "observations",
+}
+# Columns a service transaction may change. Everything absent here is immutable to the app.
+MUTABLE = {
+    "accounts": {"cash", "replay_at", "revision"},
+    "positions": {"state", "open_qty", "closed_at"},
+    "previews": {"consumed_at"},
+    "command_receipts": {"order_id", "status_code", "response", "committed_at"},
+    "threads": {"updated_at"},
+    "investigations": set(TABLES["investigations"].columns.keys())
+    - {
+        "investigation_id",
+        "account_id",
+        "thread_id",
+        "trace_id",
+        "mode",
+        "dataset_id",
+        "created_at",
+    },
+}
+
+CATALOG = text("""
+SELECT c.relname, 'column' AS kind, a.attname AS name,
+    format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull || ' '
+    || coalesce(pg_get_expr(d.adbin, d.adrelid), '') AS definition
+FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+WHERE c.relkind = 'r' AND c.relnamespace = CAST(CAST(:schema AS text) AS regnamespace)
+UNION ALL
+SELECT c.relname, 'constraint', k.conname, pg_get_constraintdef(k.oid)
+FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid
+WHERE k.contype <> 't' AND c.relnamespace = CAST(CAST(:schema AS text) AS regnamespace)
+UNION ALL
+SELECT tablename, 'index', indexname, indexdef FROM pg_indexes WHERE schemaname = CAST(:schema AS text)
+""")
+
+
+def catalog(conn: Connection, schema: str) -> set[tuple[str, str, str, str]]:
+    return {
+        (table, kind, name, definition.replace(f"{schema}.", "").replace("pg_temp.", ""))
+        for table, kind, name, definition in conn.execute(CATALOG, {"schema": schema})
+        # Alembic and the LangGraph checkpointer own these.
+        if table != "alembic_version" and not table.startswith("checkpoint")
+    }
+
+
+def test_single_head(config: Config) -> None:
+    assert len(ScriptDirectory.from_config(config).get_heads()) == 1
+
+
+def test_models_match_migrated_schema(conn: Connection) -> None:
+    """Build the models as temporary tables and compare PostgreSQL's own definitions."""
+    Base.metadata.create_all(
+        conn.execution_options(schema_translate_map={None: "pg_temp"}), checkfirst=False
+    )
+    temporary = conn.scalar(text("SELECT pg_my_temp_schema()::regnamespace::text"))
+    assert isinstance(temporary, str)
+    expected = catalog(conn, temporary)
+    assert {row[0] for row in expected} == set(TABLES)
+    assert catalog(conn, "public") == expected
+
+
+def test_documented_indexes(conn: Connection) -> None:
+    found = {row.name: row.definition for row in conn.execute(CATALOG, {"schema": "public"})}
+    for name, fragment in {
+        "uq_positions_active": "(account_id, instrument_id, segment) WHERE",
+        "ix_rules_as_of": "(account_id, effective_at DESC)",
+        "ix_positions_page": "(account_id, opened_at DESC, trade_id DESC)",
+        "ix_observations_as_of": "observed_at DESC, available_at DESC)",
+        "ix_fills_order": "(order_id, executed_at, fill_id)",
+        "ix_ledger_account": "(account_id, posted_at, entry_id)",
+        "ix_investigations_queued": "(status, created_at) WHERE",
+        "ix_investigations_lease": "(lease_until) WHERE",
+    }.items():
+        assert fragment in found[name]
+
+
+@pytest.mark.parametrize("table", [*TABLES, "alembic_version"])
+def test_app_privileges_are_exact(conn: Connection, table: str) -> None:
+    granted = {
+        privilege
+        for privilege in (
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "TRUNCATE",
+            "REFERENCES",
+            "TRIGGER",
+        )
+        if conn.scalar(
+            text("SELECT has_table_privilege(:role, :table, :privilege)"),
+            {"role": APP, "table": table, "privilege": privilege},
+        )
+    }
+    if table == "alembic_version":
+        assert granted == set()
+        return
+    assert granted == ({"SELECT"} if table in READ_ONLY else {"SELECT", "INSERT"})
+    updatable = {
+        column
+        for column in TABLES[table].columns.keys()
+        if conn.scalar(
+            text("SELECT has_column_privilege(:role, :table, :column, 'UPDATE')"),
+            {"role": APP, "table": table, "column": column},
+        )
+    }
+    assert updatable == MUTABLE.get(table, set())
+
+
+def test_role_boundaries(conn: Connection) -> None:
+    def scalar(sql: str) -> object:
+        return conn.scalar(text(sql), {"app": APP, "migrator": MIGRATOR})
+
+    assert scalar("SELECT has_schema_privilege(:app, 'public', 'USAGE')")
+    assert not scalar("SELECT has_schema_privilege(:app, 'public', 'CREATE')")
+    assert not scalar("SELECT has_database_privilege(:app, current_database(), 'CREATE')")
+    assert not scalar("SELECT pg_has_role(:app, :migrator, 'MEMBER')")
+    assert not scalar("SELECT pg_has_role(:migrator, :app, 'MEMBER')")
+    assert not scalar(
+        "SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication"
+        " FROM pg_roles WHERE rolname = :app"
+    )
+    # Tables, indexes, sequences and functions belong to the migrator. PUBLIC gets nothing.
+    assert conn.execute(
+        text("""
+        SELECT DISTINCT pg_get_userbyid(relowner)::text FROM pg_class
+        WHERE relnamespace = 'public'::regnamespace
+        UNION SELECT pg_get_userbyid(proowner)::text FROM pg_proc
+        WHERE pronamespace = 'public'::regnamespace""")
+    ).scalars().all() == [MIGRATOR]
+    assert not scalar("""
+        SELECT count(*) FROM pg_class c, aclexplode(c.relacl) acl
+        WHERE c.relnamespace = 'public'::regnamespace AND acl.grantee = 0""")
+    assert not scalar("""
+        SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+            AND has_function_privilege(:app, oid, 'EXECUTE')""")
+    assert not scalar("""
+        SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace
+            AND relkind = 'S'""")
+
+
+def test_migration_cycle_in_disposable_database(engine: Engine, config: Config) -> None:
+    with engine.connect() as connection:
+        database = connection.scalar(text("SELECT current_database()"))
+        if os.environ.get("QUANTORA_DISPOSABLE_DB") != database:
+            pytest.skip("drops the schema. Set QUANTORA_DISPOSABLE_DB to a throwaway database name")
+        before = catalog(connection, "public")
+
+    command.upgrade(config, "head")  # already at head
+    with engine.begin() as connection:
+        add(connection, "instruments", rows("cycle")["instruments"])
+    try:
+        with pytest.raises(DBAPIError, match="refusing to drop a populated schema"):
+            command.downgrade(config, "base")
+        with engine.connect() as connection:
+            assert catalog(connection, "public") == before
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM instruments WHERE instrument_id = 'ins_cycle'"))
+
+    command.downgrade(config, "base")
+    with engine.connect() as connection:
+        assert catalog(connection, "public") == set()
+        assert not connection.scalar(
+            text("SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace")
+        )
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert catalog(connection, "public") == before

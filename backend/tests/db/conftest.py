@@ -1,0 +1,63 @@
+"""Run as quantora_migrator against a migrated database.
+
+Tests roll back, or delete only rows carrying their own random tag. Nothing is dropped unless
+QUANTORA_DISPOSABLE_DB names the connected database. An unreachable server is an error, not a skip.
+"""
+
+import os
+from collections import Counter
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import Connection, Engine, create_engine
+from sqlalchemy.pool import NullPool
+
+from app.db.engine import URL
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """Show why database tests were skipped, even without -rs."""
+    reasons = Counter(str(r.longrepr[2]) for r in terminalreporter.stats.get("skipped", []))
+    for reason, count in reasons.items():
+        terminalreporter.write_line(f"tests/db {count} skipped. {reason}")
+
+
+@pytest.fixture(scope="session")
+def config() -> Config:
+    return Config(Path(__file__).resolve().parents[2] / "alembic.ini")
+
+
+@pytest.fixture(scope="session")
+def engine(config: Config) -> Iterator[Engine]:
+    engine = create_engine(URL, poolclass=NullPool, connect_args={"connect_timeout": 10})
+    with engine.connect() as connection:
+        current = MigrationContext.configure(connection).get_current_revision()
+    # get_current_head raises when the revisions have more than one head.
+    assert current == ScriptDirectory.from_config(config).get_current_head(), (
+        "run alembic upgrade head before tests/db"
+    )
+    yield engine
+
+
+@pytest.fixture
+def conn(engine: Engine) -> Iterator[Connection]:
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        yield connection
+        transaction.rollback()
+
+
+@pytest.fixture(scope="session")
+def app_engine(engine: Engine) -> Engine:
+    password = os.environ.get("QUANTORA_APP_PASSWORD")
+    if not password:
+        pytest.skip("live denied writes need QUANTORA_APP_PASSWORD. Catalog checks still ran")
+    return create_engine(
+        URL,
+        poolclass=NullPool,
+        connect_args={"user": "quantora_app", "password": password, "connect_timeout": 10},
+    )
