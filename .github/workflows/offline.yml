@@ -18,6 +18,7 @@ jobs:
         run: |
           docker build -t quantora-ci-backend -t quantora-ci-migrate backend
           docker build -t quantora-node frontend
+          docker build -t quantora-client-types tools/client-types
 
       - name: Check Python without external network
         run: |
@@ -101,18 +102,32 @@ jobs:
               uv run --no-sync pytest -o cache_dir=/tmp/pytest "tests/$suite"
           done
 
+      - name: Check generated client types without external network
+        run: |
+          contract=(--mount "type=bind,src=$PWD/contracts/openapi.json,dst=/work/contracts/openapi.json,readonly")
+          docker run --rm --network none --read-only --tmpfs /tmp "${contract[@]}" quantora-client-types npm test
+          if [ -d frontend/src/api ]; then
+            docker run --rm --network none --read-only "${contract[@]}" \
+              --mount "type=bind,src=$PWD/frontend/src/api,dst=/work/frontend/src/api,readonly" \
+              quantora-client-types npm run check
+          else
+            echo "::warning::Pending generated client types (frontend/src/api absent)"
+          fi
+
       - name: Check TypeScript and components without external network
         run: |
           if [ ! -d frontend/tests/api ]; then
             echo "::warning::Pending frontend contract compatibility tests (frontend/tests/api absent)"
           fi
-          mounts=()
+          mounts=(--mount "type=bind,src=$PWD/contracts/openapi.json,dst=/work/contracts/openapi.json,readonly")
           if [ -d contracts/examples ]; then
             mounts+=(--mount "type=bind,src=$PWD/contracts/examples,dst=/work/contracts/examples,readonly")
           else
             echo "::warning::Pending canonical examples (contracts/examples absent)"
           fi
           docker run --rm --network none -v "$PWD/frontend:/source:ro" "${mounts[@]}" quantora-node sh -ec '
+            test -r ../contracts/openapi.json
+            test ! -w ../contracts/openapi.json
             if [ -d ../contracts/examples ]; then
               test -r ../contracts/examples/q-001-completed.json
               test ! -w ../contracts/examples/q-001-completed.json
