@@ -33,6 +33,8 @@ jobs:
             else
               echo "::warning::Pending mypy (backend/app absent)"
             fi
+            uv run --no-sync mypy scripts
+            uv run --no-sync python scripts/export_openapi.py --check
             if [ ! -d tests/contracts ]; then
               echo "::warning::Pending contract tests (backend/tests/contracts absent)"
             fi
