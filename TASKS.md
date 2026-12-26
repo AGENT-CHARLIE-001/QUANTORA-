@@ -56,7 +56,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
 | P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 started, base merge confirmed by CB-00 | Author released, held for corrections |
-| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | active, final revision 3 | 249bcf2081230ebaa5358f30fdcd67d8ef1b274d | CB-R-02-C04R2 verified 249bcf2. The new delta needs a fresh review | Reserved again for revision 3 |
+| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | review, revision 3 | 0492d3182f771235c17d25f6609ff2f6ea341f22 | CB-R-02-C04R2 verified the earlier 249bcf2. Fresh CB-R requested for the delta | Author released, held for corrections |
 | P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified at the listed SHA, revision 2 requested by CA-00 | 5c54fff53366e0d4aad29f045efb90b9dc7f9275 | CA-R-08-C01 verified, no Critical or High. The new delta needs a fresh CA-R | Reserved again for revision 2 |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
 
@@ -85,7 +85,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-02-C03"]
   acceptance_ids: ["P102-C03-O1","P102-C03-F1","P102-C03-F2","P102-C03-F3","P102-C03-F4","P105-F1 documentation","Q-001","G1"]
   integration_order: 2
-  state: "active"
+  state: "review"
 - task: "P1-08-C01"
   owner: "CB-02"
   reviewer: "fresh CA-R, not CA-R-08's context"
@@ -136,6 +136,10 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 | P102-C04R2-F2 | Low | Naming another trade's plan can still fail a report whose own plan source has no details | A valid report needs the plan details added | CA-02, new task | Before P2-05 |
 | P102-C04R2-F3 | Low | loss_beyond_plan, limit_excess, the hypothetical sale and open trades may cite another trade's named plan | Wrong evidence link with a correct amount | CA-02, new task | Before P2-05 |
 | P102-C04R2-F4 | Low | Two wording gaps and one surviving mutation | Producers misread the rule | CA-02 | Revision 3 |
+
+**Revision 3 evidence, CA-00 reproduction, not a review verdict.** 0492d3182f771235c17d25f6609ff2f6ea341f22 adds one commit to 249bcf2 in three reserved files. A report with two plans naming the same trade is rejected. The export is unchanged at SHA-256 4099d0655d099f31c5e9a8ab8fd321670b92689b84fcb766d132f6dc98472e9c with two hash seeds, and 302 contract tests passed. A scratch tree with a3a82c0 and 5c54fff passed both edited CI steps, 553 in the no-network Python step and 311 database tests with none skipped. This is early evidence, not the combined review.
+
+- Open wording gap, reported by CA-02: the exported Plan description says a plan no other F02 trade cites belongs to the F01 trade, but omits the exception when another plan is named for F01. API_CONTRACTS is correct. Owner CA-02, due with the next export change and before freeze.
 
 - **W02-P12 clarification, CA-00.** A recorded plan always carries a risk ceiling, so no_applicable_rule is invalid for any trade whose plan is named in the report, not only the F01 trade. The contract enforces this for the F01 trade only. Enforce the rest with R2-F2 and F3 before P2-05.
 - Producers in P2-05 and P3-01 must test a plan named for the wrong trade, near-identical trade IDs and an unnamed second plan. The contract cannot detect them.
