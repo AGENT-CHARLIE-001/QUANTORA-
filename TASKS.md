@@ -61,7 +61,7 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 |---|---|---|---|---|---|---|
 | P1-05-C02 | CA-01 | feature/p1-05-c02-ca01 | active | — | CB-R-05-C02, not started | Reserved |
 | P1-02-C05 | CA-02 | feature/p1-02-c05-ca02 | review | eb900a4ca2fd363f144f4a2849e54320d817c72b | CB-R-02-C05 requested | Author released, held for corrections |
-| P1-07-T01 | CA-03 | feature/p1-07-t01-ca03 | review | 72b6cb19a485ffff1a80103f2ae9103672466709 | CB-R-07-T01 requested | Author released, held for corrections |
+| P1-07-T01 | CA-03 | feature/p1-07-t01-ca03 | verified | 72b6cb19a485ffff1a80103f2ae9103672466709 | CB-R-07-T01 verified, no Critical, High or Medium | Released |
 | P1-08-C02 | CB-02 | feature/p1-08-c02-cb02 | active | — | CA-R-08-C02, not started | Reserved |
 | P1-07 | CB-01 | feature/p1-07-cb01 | active | — | CA-R-07, not started | Reserved |
 | P1-W03-COMB | CA-00 | feature/p1-w03-combined, not created | blocked on all five | — | Fresh Session B reviewer with no W03 authorship or review | Not started |
@@ -102,7 +102,7 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
   depends_on: ["P1-06"]
   acceptance_ids: ["C01-D4","P106-F3 CI mount","G1"]
   integration_order: 3
-  state: "review"
+  state: "verified"
 - task: "P1-08-C02"
   owner: "CB-02"
   reviewer: "CA-R-08-C02, fresh non-author"
@@ -146,6 +146,14 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 **Session B acknowledgement.** CB-00 confirmed the base and the dispatch at 53089998506b0da06d7b77a160566fabedc2fb98 and accepted W03-D1 to D8. CB-01 and CB-02 are active.
 
 **P1-07-T01 evidence, CA-00 reproduction, not a review verdict.** 72b6cb19a485ffff1a80103f2ae9103672466709 adds five files under tools/client-types and edits offline.yml. The lockfile holds 33 registry packages with integrity hashes and no install scripts. On the base contract, schema.ts is SHA-256 7b47fec05051eda57fbd920eeee6f16ba1371ecff164430a9b520479d62e6496 and schemas.json b5689d45c0abac35e3f0ad1aaab840ea6fa4bba22e5a8619d70666bf69a3b0f3, equal to the author's. With networking disabled, the CI types step exited 0 with matching files and in the pending state, and 1 for either file changed, both missing or a changed contract. The frontend step still built with 36 tests.
+
+**P1-07-T01 verdict.** CB-R-07-T01 verified 72b6cb1 and found no difference between types and contract in 382 checks. [CI run 51976428664](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51976428664) succeeded.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P107-T01-F1 | Low | No test runs the command-line entry. Without its exit code line, all tests pass and drift is never reported as a failure | A later edit could silence the drift check | CA-03. The combined W03 review must show the real step failing on altered files | Before freeze |
+| P107-T01-F2 | Low | An extra file in generated/ is not reported | A stale file could stay in use | CA-03 | Before freeze |
+| P107-T01-F3 | Low | Once P1-07 is integrated, deleting frontend/src/api turns the check back into a warning | A removed client would not fail CI | CA-03 | After P1-07 integration, before freeze |
 
 **P1-02-C05 evidence, CA-00 reproduction, not a review verdict.** eb900a4ca2fd363f144f4a2849e54320d817c72b is three commits on the base in ten reserved files. Export 1.0.0-draft.5, 13 operations, unfrozen, SHA-256 7c6695c6fb897c58b3539948f874381fad5f93bc54d3a53a857ffa76fc793514 with two hash seeds. At 35420e0 the no-network Python step exited 0 with 633 tests. The last commit changes API_CONTRACTS only. The generator produces the same TypeScript types as before apart from comments. W03-G1 is fixed.
 
