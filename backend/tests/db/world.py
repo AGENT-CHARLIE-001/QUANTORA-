@@ -13,6 +13,15 @@ Row = dict[str, Any]
 T = datetime(2026, 12, 15, 4, 30, tzinfo=UTC)
 LATER = T + timedelta(hours=1)
 TABLES = Base.metadata.tables
+FAILED: Row = {
+    "status": "failed",
+    "finished_at": T,
+    "error": {
+        "code": "SOURCE_UNAVAILABLE",
+        "message": "The trade records could not be read. Start a new investigation later.",
+        "retryable": True,
+    },
+}
 ORDERED = [table.name for table in Base.metadata.sorted_tables]
 
 

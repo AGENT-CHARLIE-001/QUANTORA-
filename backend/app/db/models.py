@@ -34,6 +34,8 @@ Mode = Literal["offline_replay", "connected_evaluation"]
 Status = Literal[
     "queued", "running", "needs_clarification", "completed", "partial", "failed", "cancelled"
 ]
+# What the contract's \s matches beyond ASCII. PostgreSQL's own \s depends on the locale.
+UNICODE_SPACE = r"\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000"
 TERMINAL = "('completed', 'partial', 'failed', 'cancelled')"
 
 
@@ -531,6 +533,8 @@ class Investigation(Base):
     lease_until: Mapped[Time | None]
     last_seq: Mapped[Qty]
     finished_at: Mapped[Time | None]
+    # Written with status and finished_at in one UPDATE. Fixed safe messages only.
+    error: Mapped[Json | None]
     __table_args__ = (
         _owned("threads", "thread_id"),
         _ref("datasets", "dataset_id"),
@@ -557,6 +561,19 @@ class Investigation(Base):
         _check("lease_epoch", "lease_epoch >= 0"),
         _check("last_seq", "last_seq >= 0"),
         _check("finished_at", f"(status IN {TERMINAL}) = (finished_at IS NOT NULL)"),
+        _check(
+            "error",
+            "CASE WHEN status <> 'failed' THEN error IS NULL"
+            " WHEN jsonb_typeof(error) = 'object' THEN coalesce("
+            "error - ARRAY['code', 'message', 'retryable'] = '{}'::jsonb"
+            " AND jsonb_typeof(error -> 'code') = 'string'"
+            " AND jsonb_typeof(error -> 'message') = 'string'"
+            " AND jsonb_typeof(error -> 'retryable') = 'boolean'"
+            rf" AND (error ->> 'code') ~ '^[^\u0001-\u0020\u007f{UNICODE_SPACE}]{{1,64}}$'"
+            rf" AND (error ->> 'message') ~ '[^\u0009-\u000d\u0020{UNICODE_SPACE}]'"
+            " AND char_length(error ->> 'message') <= 500, false)"
+            " ELSE false END",
+        ),
         Index(
             "ix_investigations_queued",
             "status",

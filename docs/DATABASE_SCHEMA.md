@@ -1,7 +1,7 @@
 # QUANTORA · Database schema
 
 **ARGUS v1 · PostgreSQL · 23 December 2026**  
-Implementation contract for the local paper-trading release. Tables, keys and indexes below are design requirements, not applied migrations.
+Implementation contract for the local paper-trading release. Alembic revisions 0001 and 0002 apply the tables, keys and indexes below. The LangGraph checkpoint tables are not applied yet. Rules marked as service work are requirements, not schema.
 
 [API contracts](API_CONTRACTS.md) · [Low-level design](LLD.md) · [High-level design](HLD.md) · [Feature cases](QUANTORA-Feature-Specifications.md)
 
@@ -102,7 +102,7 @@ ON rule_versions (account_id, effective_at DESC);
 | Table | Columns after primary key | Constraints and access paths |
 |---|---|---|
 | threads · thread_id | account_id id, updated_at time | Owner-bound. Index account_id, updated_at |
-| investigations · investigation_id | account_id id, thread_id id, trace_id id, mode TEXT, dataset_id id, as_of time, status TEXT, revision rev, request json, workflows TEXT[], versions json, remaining_models INT, remaining_tools INT, clarifications INT, pending_field TEXT?, deadline_at time?, lease_owner TEXT?, lease_epoch BIGINT, lease_until time?, last_seq BIGINT, finished_at time? | Unique trace_id. Remaining counters never negative. Check 0–2 clarifications. Index status and created_at for queued jobs, lease_until for running jobs, account and created_at for history |
+| investigations · investigation_id | account_id id, thread_id id, trace_id id, mode TEXT, dataset_id id, as_of time, status TEXT, revision rev, request json, workflows TEXT[], versions json, remaining_models INT, remaining_tools INT, clarifications INT, pending_field TEXT?, deadline_at time?, lease_owner TEXT?, lease_epoch BIGINT, lease_until time?, last_seq BIGINT, finished_at time?, error json? | Unique trace_id. error is present exactly when status is failed. Remaining counters never negative. Check 0–2 clarifications. Index status and created_at for queued jobs, lease_until for running jobs, account and created_at for history |
 | investigation_events · investigation_id + seq BIGINT | account_id id, kind TEXT, payload json | Positive monotonic seq per job. Increment last_seq and append under the same row lock |
 | reports · investigation_id | account_id id, schema_version TEXT, body json, mode TEXT | One immutable final report for completed or partial investigations. Body contains findings, per-workflow outcomes and limitations |
 | evidence · investigation_id + evidence_id TEXT | account_id id, observation_id id?, ref TEXT, source_at time, available_at time, purpose TEXT, snapshot json? | Unique IDs per report. Purpose decision or outcome. Snapshot only where permitted. Ref may identify a fill or plan |
@@ -110,6 +110,19 @@ ON rule_versions (account_id, effective_at DESC);
 | LangGraph checkpoint tables | Managed by the PostgreSQL checkpointer | Separate namespace and setup step. Map authorised job to internal checkpoint key. Never use client checkpoint IDs |
 
 Use the status and event enumerations in [API contracts](API_CONTRACTS.md). No direct updates to terminal jobs. Every source ID in a final report must belong to that investigation. Check references and source eligibility before committing report and terminal event together. Job state wins over a stale checkpoint.
+
+**Failed jobs.** `error` is an object with exactly these keys. The API adds trace_id from its own column.
+
+| Key | Rule |
+|---|---|
+| code | String of 1 to 64 characters, no whitespace or control characters, as in the contract Id |
+| message | String of at most 500 characters with at least one that is not whitespace |
+| retryable | JSON boolean |
+
+- Characters are Unicode code points. JSON null, other types and missing or extra keys are rejected. Every other status keeps SQL NULL.
+- Set status, finished_at and error in one UPDATE. Status alone and error alone both violate the check, and a finished row rejects every later update, including a changed error.
+- The database cannot tell whether a message is safe. The service must choose from fixed messages and never store exception text, stack traces, provider responses, credentials or model reasoning. P2-05 and P3-02 must test this.
+- Migration 0002 stops without changes if a failed job already exists, because it cannot know the reason. Its downgrade stops if any error is stored.
 
 ## 4. Transactions and recovery
 
@@ -128,8 +141,10 @@ Keys, foreign keys, checks and triggers hold for every role. The paper and job r
 
 | Owner | Responsibility outside the schema |
 |---|---|
+| Every service, P2-01, P2-04 and P2-05 | Account ownership. There is no row-level security, so the application role can read and update every account's rows. Take the account from the authenticated context, never from the request, and put an owner check on every business read and write. Test across accounts |
+| Paper service P2-04, job service P2-05 | A cited quote or observation belongs to the authorised account's dataset. The foreign keys only prove that it exists. Test across datasets |
 | Paper service, P2-04 | One fill per simulated user order, tested first. Every order has its fill. Cash equals opening cash plus ledger. No order on a consumed preview. The preview price equals its quote. No backdated rule. open_qty never increases |
-| Job service, P2-05 and P3-02 | Events in sequence and none after a terminal event. No evidence or report added to a finished job. Call counters never rise. The lease epoch never falls |
+| Job service, P2-05 and P3-02 | A failure is one UPDATE with a fixed safe message. Events in sequence and none after a terminal event. No evidence or report added to a finished job. Call counters never rise. The lease epoch never falls |
 | Setup role, P2-01 | Creates the reviewer, passwords and API keys. The application role cannot |
 | Market adapter, P2-02 | Defines how connected observations are stored. The application role cannot insert them |
 

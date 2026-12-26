@@ -1,11 +1,12 @@
 """Every named CHECK, unique key, ownership key and final-row trigger rejects a bad write."""
 
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from psycopg import errors
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import (
     CheckConstraint,
     Connection,
@@ -16,8 +17,20 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import DBAPIError, IntegrityError, StatementError
 
+from app.contracts.common import Error, Id, Text
 from app.db.models import Money
-from tests.db.world import LATER, ORDERED, TABLES, UNRECONCILED, Row, T, add, build, rows
+from tests.db.world import (
+    FAILED,
+    LATER,
+    ORDERED,
+    TABLES,
+    UNRECONCILED,
+    Row,
+    T,
+    add,
+    build,
+    rows,
+)
 
 EARLIER = T - timedelta(minutes=1)
 PAUSED = {
@@ -32,6 +45,39 @@ BAR = {"kind": "bar", "interval_code": "1d"}
 def bar(**changes: Any) -> Row:
     prices = {"open": "10", "high": "12", "low": "9", "close": "11", "volume": 0}
     return BAR | {"data": prices | changes}
+
+
+ERROR: Row = FAILED["error"]
+JSON_NULL = text("'null'::jsonb")
+
+
+def with_each(key: str, values: list[Any]) -> list[Row]:
+    return [ERROR | {key: value} for value in values]
+
+
+BAD_ERRORS: list[Any] = [
+    None,
+    JSON_NULL,
+    [],
+    [ERROR],
+    "SOURCE_UNAVAILABLE",
+    1,
+    True,
+    {},
+    *({key: ERROR[key] for key in ERROR if key != missing} for missing in ERROR),
+    *(ERROR | {extra: "x"} for extra in ("trace_id", "stack", "provider", "fields")),
+    *with_each("code", [None, 1, [], "", "A B", "A\n", "A\u00a0B", "A" * 65]),
+    *with_each("message", [None, 1, {}, "", " \t\n", "\u00a0\u2003", "a" * 501]),
+    *with_each("retryable", [None, "true", 1, 0, []]),
+]
+GOOD_ERRORS: list[Row] = [
+    ERROR,
+    ERROR | {"retryable": False},
+    ERROR | {"code": "A", "message": "."},
+    # Limits count code points, not bytes or UTF-16 units.
+    ERROR | {"code": "\U0001f600" * 64, "message": "\U0001f600" * 500},
+    ERROR | {"message": " two\nlines "},
+]
 
 
 def violated(error: pytest.ExceptionInfo[Any]) -> str | None:
@@ -146,6 +192,13 @@ CHECKS: list[tuple[str, str, Row]] = [
     ("investigations", "last_seq", {"last_seq": -1}),
     ("investigations", "finished_at", {"finished_at": T}),
     ("investigations", "finished_at", {"status": "completed"}),
+    *(("investigations", "error", FAILED | {"error": error}) for error in BAD_ERRORS),
+    ("investigations", "error", {"error": ERROR}),
+    ("investigations", "error", {"error": JSON_NULL}),
+    *(
+        ("investigations", "error", FAILED | {"status": status})
+        for status in ("completed", "partial", "cancelled")
+    ),
     ("investigation_events", "seq", {"seq": 0}),
     ("investigation_events", "kind", {"kind": "heartbeat"}),
     ("investigation_events", "payload", {"payload": []}),
@@ -164,6 +217,84 @@ def test_check_rejects(conn: Connection, table: str, check: str, change: Row) ->
     with pytest.raises(IntegrityError) as error:
         add(conn, table, rows("ta")[table] | change)
     assert violated(error) == f"ck_{table}_{check}"
+
+
+@pytest.mark.parametrize("error", GOOD_ERRORS)
+def test_valid_error_is_stored_unchanged_and_fits_the_contract(
+    conn: Connection, error: Row
+) -> None:
+    data = build(conn, "ta", ["principals", "datasets", "accounts", "threads"])
+    add(conn, "investigations", data["investigations"] | FAILED | {"error": error})
+    stored = conn.scalar(text("SELECT error FROM investigations WHERE account_id = 'acct_ta'"))
+    assert stored == error
+    Error.model_validate(stored | {"trace_id": "tr_ta"})
+
+
+def test_error_patterns_agree_with_the_contract_on_each_character(conn: Connection) -> None:
+    """The live constraint against Id and Text. No Unicode space lies above U+3000."""
+    rule = conn.scalar(
+        text("""SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint
+            WHERE conname = 'ck_investigations_error'""")
+    )
+    found = conn.execute(
+        text(f"""
+        WITH c AS MATERIALIZED (
+            SELECT chr(n) AS c FROM generate_series(1, 65535) n WHERE n <= 12543 OR n >= 65024)
+        SELECT c,
+            (SELECT {rule} FROM (SELECT 'failed' AS status, jsonb_build_object(
+                'code', 'a' || c || 'b', 'message', 'm', 'retryable', true) AS error) code),
+            (SELECT {rule} FROM (SELECT 'failed' AS status, jsonb_build_object(
+                'code', 'a', 'message', c, 'retryable', true) AS error) message)
+        FROM c""")
+    ).all()
+
+    def accepts(contract: TypeAdapter[str], value: str) -> bool:
+        try:
+            contract.validate_python(value)
+        except ValidationError:
+            return False
+        return True
+
+    code, message = TypeAdapter(Id), TypeAdapter(Text)
+    assert len(found) == 12543 + 512
+    assert [
+        hex(ord(c))
+        for c, in_code, in_message in found
+        if (in_code, in_message) != (accepts(code, f"a{c}b"), accepts(message, c))
+    ] == []
+
+
+@pytest.mark.parametrize("first", [{"status": "failed", "finished_at": T}, {"error": ERROR}])
+def test_failure_needs_status_and_error_in_one_update(conn: Connection, first: Row) -> None:
+    build(conn, "ta", ["principals", "datasets", "accounts", "threads", "investigations"])
+    job = update(TABLES["investigations"]).where(
+        TABLES["investigations"].c.investigation_id == "inv_ta"
+    )
+    with pytest.raises(IntegrityError) as error, conn.begin_nested():
+        conn.execute(job.values(first))
+    assert violated(error) == "ck_investigations_error"
+    conn.execute(job.values(FAILED))
+    for change in ({"error": ERROR | {"code": "OTHER"}}, {"error": None}, {"error": ERROR}):
+        with pytest.raises(IntegrityError) as error, conn.begin_nested():
+            conn.execute(job.values(change))
+        assert violated(error) == "trg_investigations_final"
+
+
+@pytest.mark.parametrize(("day", "accepted"), [(15, True), (14, False)])
+def test_session_date_is_the_india_date_not_the_utc_date(
+    conn: Connection, day: int, accepted: bool
+) -> None:
+    """00:30 to 01:30 in India on 15 December is still 14 December in UTC."""
+    build(conn, "ta", ["datasets"])
+    opens = datetime(2026, 12, 14, 19, 0, tzinfo=UTC)
+    session = {"dataset_id": "ds_ta", "opens_at": opens, "closes_at": opens + timedelta(hours=1)}
+    row = session | {"session_date": date(2026, 12, day)}
+    if accepted:
+        add(conn, "sessions", row)
+        return
+    with pytest.raises(IntegrityError) as error:
+        add(conn, "sessions", row)
+    assert violated(error) == "ck_sessions_session_date"
 
 
 def test_every_check_has_a_rejected_example() -> None:
@@ -366,8 +497,9 @@ FINAL: list[tuple[str, Row, Row]] = [
     ("command_receipts", {"response": {"order_id": "ord_ta"}}, {"response": {}}),
     *(
         ("investigations", {"status": status, "finished_at": T}, {"revision": 2})
-        for status in ("completed", "partial", "failed", "cancelled")
+        for status in ("completed", "partial", "cancelled")
     ),
+    ("investigations", FAILED, {"revision": 2}),
 ]
 
 
