@@ -2,11 +2,12 @@ import asyncio
 import json
 import logging
 import threading
+import time
 import warnings
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
-from contextvars import copy_context
+from contextvars import Context, copy_context
 from datetime import datetime, timedelta
 from math import inf, nan
 from typing import Any
@@ -35,6 +36,7 @@ from mcp.types import (
     ToolListChangedNotification,
 )
 
+from scripts.probes import mcp_probe
 from scripts.probes.gate import Diagnostic
 from scripts.probes.mcp_probe import APPROVED, _quiet, fingerprint, probe_mcp
 from scripts.probes.rest import probe_market
@@ -682,7 +684,7 @@ def test_a_second_probe_is_refused_at_once_and_makes_no_contact(source: str) -> 
     first, second = leaky(0.4), Fake()
     before = process_state()
     with open_probe(first) as (loop, task):
-        during, started = process_state(), loop.time()
+        during, started, clock = process_state(), loop.time(), time.monotonic()
         for _ in range(2):  # Being refused must not free the slot.
             if source == "task":
                 work = probe_mcp(
@@ -698,10 +700,53 @@ def test_a_second_probe_is_refused_at_once_and_makes_no_contact(source: str) -> 
             assert refused.model_dump()["evidence"] == "synthetic_offline"
         assert second.opened == second.lists == 0
         assert loop.time() == started
+        # Blocking the thread would not move the virtual clock.
+        assert time.monotonic() - clock < 1
         assert process_state() == during
         assert loop.run_until_complete(task).code == "SYNTHETIC_OK"
     assert process_state() == before
     assert probe(second).code == "SYNTHETIC_OK"
+
+
+def test_state_is_restored_before_the_slot_is_free(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Otherwise the next probe could save this one's hooks as the originals."""
+    before = process_state()
+    at_release: list[object] = []
+
+    class Slot:
+        def acquire(self, blocking: bool) -> bool:
+            return True
+
+        def release(self) -> None:
+            at_release.append(process_state())
+
+    monkeypatch.setattr(mcp_probe, "_slot", Slot())
+    assert probe(Fake()).code == "SYNTHETIC_OK"
+    assert at_release == [before]
+
+
+def test_a_finished_caller_is_heard_during_the_next_probe(
+    warned: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+
+    async def scenario() -> None:
+        await probe_mcp(connected("nse_mcp"), Fake().server, "read_bars", ARGUMENTS, as_of=AS_OF)
+        # A new task would copy this context, so the next probe runs in an empty one.
+        work = probe_mcp(
+            connected("nse_mcp"), Fake(reply=stuck).server, "read_bars", ARGUMENTS, as_of=AS_OF
+        )
+        other = asyncio.create_task(work, context=Context())
+        await asyncio.sleep(5.2)  # Between its attempts, when the SDK captures nothing.
+        logging.info("finished caller")
+        warnings.warn("finished caller", stacklevel=1)
+        other.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await other
+
+    run(scenario())
+    assert "finished caller" in caplog.text
+    assert warned == ["finished caller"]
 
 
 def test_a_probe_inside_a_probe_is_refused_without_deadlock() -> None:
