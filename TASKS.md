@@ -59,7 +59,7 @@ All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordinat
 | P1-06 | CA-02 | feature/p1-06-ca02 | verified | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
 | P1-08 | CB-02 | feature/p1-08-cb02 | review | f137e6124b8148bca51d51f0c1043cf3233af1bd | CA-R-08 started | Author stopped editing, held for corrections |
 | P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | active | — | — | No |
-| P1-01-C02 | CA-01 | feature/p1-01-c02-ca01 | active | — | — | No |
+| P1-01-C02 | CA-01 | feature/p1-01-c02-ca01 | review | 800ccc7d6ce323fe251a75bef14a4628c139a489 | Fresh CB-R requested | Author stopped editing, held for corrections |
 
 Baseline on each Session A worktree before writing, from backend with uv run --locked: pytest 104 passed, ruff check, ruff format --check and mypy app tests exited 0.
 
@@ -91,7 +91,7 @@ Charlie approved both child tasks and rulings W02-P1 to W02-P6. Neither task aut
   depends_on: ["P1-05 submitted","P1-06"]
   acceptance_ids: ["G1"]
   integration_order: 5
-  state: "active"
+  state: "review"
 ```
 
 **W02-O1 · open, no reserved writer** (raised by CB-00). W01 set P1-06 as the deadline for F03 frequency metadata, further examples and null-or-absent semantics. The P1-06 reservation excludes models and examples, so P1-06 cannot close them. P102-C02-F1 and F2 also lack a current writer. CA-00 proposes a scoped contract child task before P1-07. Resolved by the approval below.
@@ -100,7 +100,13 @@ Charlie approved both child tasks and rulings W02-P1 to W02-P6. Neither task aut
 
 **P1-06 candidate evidence, CA-00 reproduction, not a review verdict.** Two exports with different hash seeds gave SHA-256 d0f5012f5b4dcccf66146bbdbb0d4f3e2259839c6eed3b71e42391863f4b14e7. Operations match all 13 routes. From backend, export --check, pytest tests/contracts (104 passed), ruff check, ruff format --check, mypy app tests and mypy scripts exited 0. Only the two reserved files changed. Handler parity pending. Not frozen. [CI run 51920977355](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51920977355) succeeded on the exact SHA. The official OpenAPI meta-schema was unavailable to CA-02. CB-R-06 reports openapi-spec-validator accepted the file.
 
-**P1-05 candidate evidence, CA-00 reproduction, not a review verdict.** 93b875d06708225ae1195713d1809fdfc6f5a7d3 changes 13 files, all reserved. In isolated Compose project quantora-w02-ca00, alembic upgrade head from empty and a repeat exited 0. pytest tests/db in the CI-equivalent migrator environment gave 246 passed and 33 skipped with reasons. With the real quantora_app login and a disposable database flag, 279 passed and none skipped. Two seed runs left identical counts and account and ledger digests. Both accounts reconcile, Q-001 at 995500 and the fresh simulator at 100000. One Alembic head. pytest tests/contracts (104), ruff check, ruff format --check and mypy app tests exited 0. Services stopped. CI alone does not run the 33 live-role and downgrade tests.
+**P1-05 candidate evidence, CA-00 reproduction, not a review verdict.** 93b875d06708225ae1195713d1809fdfc6f5a7d3 changes 13 files, all reserved. In isolated Compose project quantora-w02-ca00, alembic upgrade head from empty and a repeat exited 0. pytest tests/db in the CI-equivalent migrator environment gave 246 passed and 33 skipped with reasons. With the real quantora_app login and a disposable database flag, 279 passed and none skipped. Two seed runs left identical counts and account and ledger digests. Both accounts reconcile, Q-001 at 995500 and the fresh simulator at 100000. One Alembic head. pytest tests/contracts (104), ruff check, ruff format --check and mypy app tests exited 0. Services stopped. CI alone does not run the 33 live-role and downgrade tests. [CI run 51923643875](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51923643875) succeeded on the exact SHA.
+
+CA-01 disclosures for later owners. P2-04: reconciliation, linked-row matching, preview checks and lock order are service rules. P2-01: assign credentials, since seeded logins are locked, and never return raw database errors, which can expose row values. P3-02: checkpoint tables need their own grants, with lease fencing, transitions and event sequence in the service. No candles are seeded. The app role retains PostgreSQL's default TEMP right.
+
+**P1-01-C02 candidate evidence, CA-00 reproduction, not a review verdict.** 800ccc7d6ce323fe251a75bef14a4628c139a489 changes offline.yml and compose.yaml only. The edited Python step, run with networking disabled and a read-only clean export, exited 0 with 104 tests. A changed info.version exited 1 at export --check. CA-01 also reports the P1-08 overlay passes (290 tests) and further negatives fail as expected. The step requires backend/scripts, so it passes only on trees containing P1-06. No code reads VITE_API_BASE_URL yet.
+
+Proposals without a reservation: mypy on tests in CI, the app password and a throwaway migration cycle for the database suite, and revoking PUBLIC TEMP in Compose.
 
 **Integration dependency.** P1-08 imports Wire, Array, Count, Instant and Price from backend/app/contracts/common.py. Rerun tests/probes on a tree combining P1-02-C03 with P1-08.
 
