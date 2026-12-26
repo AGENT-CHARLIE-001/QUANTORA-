@@ -388,6 +388,7 @@ def test_all_array_schemas() -> None:
         if isinstance(node, dict):
             if node.get("type") == "array":
                 assert "minLength" not in node and "maxLength" not in node
+                assert "maxItems" in node
             for value in node.values():
                 inspect(value)
         elif isinstance(node, list):
@@ -404,8 +405,8 @@ def test_all_array_schemas() -> None:
         (jobs.InvestigationCommand, "trade_ids", 1, 100),
         (jobs.ClaimInput, "claims", 1, 5),
         (jobs.State, "workflows", None, 5),
-        (jobs.MonetaryFinding, "evidence", 1, None),
-        (a.Trade, "fills", 1, None),
+        (jobs.MonetaryFinding, "evidence", 1, 10_000),
+        (a.Trade, "fills", 1, 10_000),
     ):
         node = cls.model_json_schema()["properties"][key]
         array = node["anyOf"][0] if "anyOf" in node else node
@@ -604,8 +605,8 @@ def test_claims_and_unknown_sse() -> None:
         observed="10%",
         source_at=NOW,
         evidence=["M"],
-        absence_reason=None,
     )
+    del claim["absence_reason"]
     factual = single_result("F04", dict(claims=[claim]))
     assert jobs.Report.model_validate(factual)
     claim["source_at"] = "2027-01-01T00:00:00Z"
@@ -965,6 +966,9 @@ def test_partial_and_mixed_limits() -> None:
     f02 = data["workflow_results"]["F02"]
     f02.update(assessments=[], coverage=missing, compliance=missing, failed_work=["rule lookup"])
     data["status"] = "partial"
+    reject(jobs.Report, data)
+    f02["unassessed"] = [dict(trade_id="Q-001", outcome="lookup_failed", reason="Timed out.")]
+    f02["coverage"] = dict(numerator=0, denominator=1)
     assert jobs.Report.model_validate(data)
     data = example("missing-stop")
     data["workflows"].append("F05")

@@ -1,27 +1,32 @@
 """Owned account queries and immutable rule versions."""
 
 from datetime import datetime
-from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
 from .common import (
+    MAX_RECORDS,
     Array,
     DateRange,
     ExplicitTrue,
     Id,
     Instant,
     Money,
+    NonNegativeMoney,
+    Omit,
+    Percentage,
     Positive,
     Price,
     Segment,
     Wire,
 )
 
+MAX_PAGE = 100
+
 
 class PortfolioQuery(Wire):
-    as_of: Instant | None = None
+    as_of: Omit[Instant] = None
 
 
 class Position(Wire):
@@ -53,17 +58,15 @@ class Portfolio(Wire):
     as_of: Instant
     replay_at: Instant
     simulated: ExplicitTrue
-    cash: Money
+    cash: NonNegativeMoney
     realised_gross_pnl: Money
     unrealised_gross_pnl: Money | None
     equity: Money | None
-    positions: Array[Position]
-    missing_marks: Array[Id]
+    positions: Annotated[Array[Position], Field(max_length=MAX_RECORDS)]
+    missing_marks: Annotated[Array[Id], Field(max_length=MAX_RECORDS)]
 
     @model_validator(mode="after")
     def valuation(self) -> Self:
-        if Decimal(self.cash) < 0:
-            raise ValueError("invalid simulated account")
         cutoff = datetime.fromisoformat(self.as_of)
         if cutoff > datetime.fromisoformat(self.replay_at) or any(
             p.mark_at and datetime.fromisoformat(p.mark_at) > cutoff for p in self.positions
@@ -78,10 +81,10 @@ class Portfolio(Wire):
 
 
 class TradesQuery(DateRange):
-    symbol: Id | None = None
-    segment: Segment | None = None
-    cursor: Id | None = None
-    limit: Annotated[int, Field(ge=1, le=100)] = 25
+    symbol: Omit[Id] = None
+    segment: Omit[Segment] = None
+    cursor: Omit[Id] = None
+    limit: Annotated[int, Field(ge=1, le=MAX_PAGE)] = 25
 
     @field_validator("limit", mode="before")
     @classmethod
@@ -110,7 +113,7 @@ class Trade(Wire):
     opened_at: Instant
     closed_at: Instant | None
     gross_pnl: Money | None
-    fills: Annotated[Array[Fill], Field(min_length=1)]
+    fills: Annotated[Array[Fill], Field(min_length=1, max_length=MAX_RECORDS)]
 
     @model_validator(mode="after")
     def closed_values(self) -> Self:
@@ -125,7 +128,7 @@ class Trade(Wire):
 
 
 class TradePage(Wire):
-    items: Array[Trade]
+    items: Annotated[Array[Trade], Field(max_length=MAX_PAGE)]
     next_cursor: Id | None
 
 
@@ -133,15 +136,9 @@ class RuleConfig(Wire):
     max_risk: Price
     max_projected_daily_loss: Price
     max_entries: Positive
-    max_exposure_pct: Price
+    max_exposure_pct: Percentage
     earliest_entry_ist: Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
     require_above_sma20: bool
-
-    @model_validator(mode="after")
-    def exposure_bound(self) -> Self:
-        if Decimal(self.max_exposure_pct) > 100:
-            raise ValueError("exposure percentage above 100")
-        return self
 
 
 class RuleCommand(Wire):

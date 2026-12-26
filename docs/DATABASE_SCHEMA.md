@@ -81,7 +81,7 @@ For each bar, filter by dataset, source, basis and interval, then require both o
 | previews · preview_id | account_id id, principal_id id, instrument_id id, trade_id id?, side TEXT, segment TEXT, quantity qty, stop money6?, rule_id id, quote_id id, price money6, replay_at time, account_revision rev, expires_at time, consumed_at time? | Only executable previews. FK quote_id to immutable simulated observations. Sell requires trade_id. Index account and expiry |
 | paper_orders · order_id | account_id id, trade_id id, preview_id id?, side TEXT, quantity qty, origin TEXT, executed_at time, auto_close_key TEXT? | Side buy or sell. Unique non-null preview_id and auto_close_key. User origin requires preview. Seed and session_close cannot carry one |
 | fills · fill_id | account_id id, order_id id, provider TEXT, execution_id TEXT, quantity qty, price money6, executed_at time | Unique (account_id, provider, execution_id). Index order_id, executed_at, fill_id. Require consistent duplicate content |
-| ledger · entry_id | account_id id, fill_id id, cash_delta money6, posted_at time | Unique fill_id, append only. Index account_id, posted_at, entry_id. Buy negative, sell positive |
+| ledger · entry_id | account_id id, fill_id id, cash_delta money6, posted_at time | Unique fill_id, append only. Index account_id, posted_at, entry_id. cash_delta equals the fill's quantity × price exactly, negative for a buy and positive for a sell. A database trigger rejects any other amount for every role. V1 has no fees or slippage. Charges would need their own reviewed schema change |
 | command_receipts · principal_id + operation TEXT + idempotency_key TEXT | account_id id, request_hash TEXT, order_id id?, status_code SMALLINT?, response json?, committed_at time? | Unique non-null order_id. Null result fields allowed only in an uncommitted reservation. Reject incomplete receipts at transaction end |
 
 All execution quantities and prices are positive. Require 0 ≤ open_qty ≤ original_qty. Closed implies zero remaining and a closing time. Live v1 commands open or close a whole position. Seed imports may contain multiple fills. A trade ID identifies one position lifecycle, distinct from an order or fill. The public IDs for Q-001 map directly to seeded records. Seed Q-001 at a replay instant after its exit. Keep the fresh preview scenario in a separate account. For each replay advance, select the latest visible simulated quote deterministically and update the account revision. Bind each preview to this immutable quote ID.
@@ -116,11 +116,24 @@ Use the status and event enumerations in [API contracts](API_CONTRACTS.md). No d
 ### Paper confirmation
 
 1. Validate principal, scope, consent and canonical payload. Within one transaction reserve the unique receipt key using INSERT ON CONFLICT DO NOTHING. A competing request waits for the outcome. Return the original response for the same hash before checking expiry. A different hash returns 409.
-2. Lock account, preview and position in that order using row locks. All replay, rule and position writers acquire the account lock first. Check server expiry, consumption, revisions and the quote bound to the replay instant. No model, Redis or network call belongs inside the transaction.
+2. Reserve the receipt first, then lock account, preview and position in that order with SELECT … FOR NO KEY UPDATE. Do not use FOR UPDATE on the account: inserting the receipt already holds a KEY SHARE lock on it through the foreign key, so two confirmations that both ask for FOR UPDATE deadlock. FOR NO KEY UPDATE still serialises writers. All replay, rule and position writers lock the account first among these mutable rows. Rule versions, plans and observations are immutable and need no lock. Use READ COMMITTED and read the account and preview again after the lock is granted, because a waiting transaction must see what the winner committed. Then check server expiry, consumption, revisions and the quote bound to the replay instant. A losing confirmation rolls back its receipt reservation and returns 409, PREVIEW_CONSUMED for a consumed preview and PREVIEW_STALE for an expired or changed one. No model, Redis or network call belongs inside the transaction.
 3. Recompute eligibility from the locked inputs. Insert position and plan as needed, order, fill and ledger. Update cash, position, preview consumption and revision. Finalise receipt before commit. Roll back the entire reservation on rejection.
 4. A lost response is reconciled with the original key. Automatic close uses a stable account, trade and session key. Advance the clock and process boundary events atomically. An absent eligible close changes intraday state to unresolved and blocks dependent entries. No synthetic price substitution.
 
 **Reconciliation.** Opening cash plus all ledger deltas equals current cash. Fill totals equal order quantity. Entry quantity less exits equals open quantity. For historical portfolio queries use execution time, not the time a seed was imported. Mark an incomplete valuation explicitly.
+
+### Service and database boundary
+
+Keys, foreign keys, checks and triggers hold for every role. The paper and job rules below stay in a service transaction. The schema alone accepts a violation of each one, so the owning task must test each against PostgreSQL.
+
+| Owner | Responsibility outside the schema |
+|---|---|
+| Paper service, P2-04 | One fill per simulated user order, tested first. Every order has its fill. Cash equals opening cash plus ledger. No order on a consumed preview. The preview price equals its quote. No backdated rule. open_qty never increases |
+| Job service, P2-05 and P3-02 | Events in sequence and none after a terminal event. No evidence or report added to a finished job. Call counters never rise. The lease epoch never falls |
+| Setup role, P2-01 | Creates the reviewer, passwords and API keys. The application role cannot |
+| Market adapter, P2-02 | Defines how connected observations are stored. The application role cannot insert them |
+
+The application role may read password_hash and key digests, because login and key lookup need them. Never return or log either value.
 
 ### Investigation scheduling
 

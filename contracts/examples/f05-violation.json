@@ -1,0 +1,117 @@
+{
+  "investigation_id": "inv_011",
+  "thread_id": "th_011",
+  "trace_id": "tr_011",
+  "revision": 3,
+  "status": "completed",
+  "mode": "offline_replay",
+  "as_of": "2026-12-15T12:00:00+05:30",
+  "workflows": [
+    "F05"
+  ],
+  "findings": [
+    {
+      "kind": "proposal_check",
+      "verdict": "violation",
+      "observed": "3 of 6 checks failed.",
+      "evidence": [
+        "A1",
+        "Q1",
+        "R1"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "Q1",
+      "ref": "fixture-v1/F05/quote",
+      "at": "2026-12-15T12:00:00+05:30",
+      "available_at": "2026-12-15T12:00:00+05:30"
+    },
+    {
+      "id": "A1",
+      "ref": "fixture-v1/F05/account-snapshot",
+      "at": "2026-12-15T12:00:00+05:30",
+      "available_at": "2026-12-15T12:00:00+05:30"
+    },
+    {
+      "id": "R1",
+      "ref": "fixture-v1/F05/rule-v1",
+      "at": "2026-12-15T09:15:00+05:30",
+      "available_at": "2026-12-15T09:15:00+05:30"
+    }
+  ],
+  "limitations": [
+    "This check is read-only. It creates no preview or order."
+  ],
+  "workflow_results": {
+    "F05": {
+      "status": "violation",
+      "rule_version": 1,
+      "checks": [
+        {
+          "rule": "stop_below_entry",
+          "actual": "1485.00",
+          "threshold": "1500.00",
+          "state": "pass",
+          "evidence": [
+            "Q1"
+          ]
+        },
+        {
+          "rule": "planned_risk",
+          "actual": "3000.00",
+          "threshold": "1000.00",
+          "state": "violation",
+          "evidence": [
+            "Q1",
+            "R1"
+          ]
+        },
+        {
+          "rule": "projected_daily_loss",
+          "actual": "3000.00",
+          "threshold": "3000.00",
+          "state": "pass",
+          "evidence": [
+            "A1",
+            "Q1",
+            "R1"
+          ]
+        },
+        {
+          "rule": "daily_entries",
+          "actual": 1,
+          "threshold": 5,
+          "state": "pass",
+          "evidence": [
+            "A1",
+            "R1"
+          ]
+        },
+        {
+          "rule": "exposure_pct",
+          "actual": "300.00",
+          "threshold": "25.00",
+          "state": "violation",
+          "evidence": [
+            "A1",
+            "Q1",
+            "R1"
+          ]
+        },
+        {
+          "rule": "cash_required",
+          "actual": "300000.00",
+          "threshold": "100000.00",
+          "state": "violation",
+          "evidence": [
+            "A1",
+            "Q1"
+          ]
+        }
+      ],
+      "limit_excess": "2000.00"
+    }
+  }
+}

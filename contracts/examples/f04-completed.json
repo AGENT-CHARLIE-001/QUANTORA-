@@ -1,0 +1,120 @@
+{
+  "investigation_id": "inv_010",
+  "thread_id": "th_010",
+  "trace_id": "tr_010",
+  "revision": 3,
+  "status": "completed",
+  "mode": "offline_replay",
+  "as_of": "2026-12-15T12:00:00+05:30",
+  "workflows": [
+    "F04"
+  ],
+  "findings": [
+    {
+      "kind": "claim",
+      "verdict": "supported",
+      "observed": "10.00%",
+      "evidence": [
+        "B1",
+        "B2"
+      ]
+    },
+    {
+      "kind": "claim",
+      "verdict": "contradicted",
+      "observed": "2.1x",
+      "evidence": [
+        "B2",
+        "V1"
+      ]
+    },
+    {
+      "kind": "claim",
+      "verdict": "unverifiable",
+      "observed": null,
+      "evidence": []
+    }
+  ],
+  "sources": [
+    {
+      "id": "B1",
+      "ref": "fixture-v1/F04/bar-2026-12-11",
+      "at": "2026-12-11T15:30:00+05:30",
+      "available_at": "2026-12-11T15:30:00+05:30",
+      "details": {
+        "exchange": "NSE",
+        "instrument_id": "sim_abc",
+        "interval": "1d",
+        "adjustment_basis": "unadjusted",
+        "open": "99.00",
+        "high": "101.00",
+        "low": "98.00",
+        "close": "100.00",
+        "volume": 100
+      }
+    },
+    {
+      "id": "B2",
+      "ref": "fixture-v1/F04/bar-2026-12-14",
+      "at": "2026-12-14T15:30:00+05:30",
+      "available_at": "2026-12-14T15:30:00+05:30",
+      "details": {
+        "exchange": "NSE",
+        "instrument_id": "sim_abc",
+        "interval": "1d",
+        "adjustment_basis": "unadjusted",
+        "open": "101.00",
+        "high": "111.00",
+        "low": "100.00",
+        "close": "110.00",
+        "volume": 210
+      }
+    },
+    {
+      "id": "V1",
+      "ref": "fixture-v1/F04/prior-20-volumes",
+      "at": "2026-12-11T15:30:00+05:30",
+      "available_at": "2026-12-11T15:30:00+05:30"
+    }
+  ],
+  "limitations": [
+    "Prices are unadjusted. A future price cannot be verified."
+  ],
+  "workflow_results": {
+    "F04": {
+      "claims": [
+        {
+          "original": "ABC rose 10%",
+          "interpretation": "Close to close change from 11 to 14 December 2026 on NSE.",
+          "observed": "10.00%",
+          "source_at": "2026-12-14T15:30:00+05:30",
+          "verdict": "supported",
+          "evidence": [
+            "B1",
+            "B2"
+          ]
+        },
+        {
+          "original": "on at least 5x its usual volume",
+          "interpretation": "Volume on 14 December 2026 against the mean of the 20 prior completed sessions.",
+          "observed": "2.1x",
+          "source_at": "2026-12-14T15:30:00+05:30",
+          "verdict": "contradicted",
+          "evidence": [
+            "B2",
+            "V1"
+          ]
+        },
+        {
+          "original": "it will rise again tomorrow",
+          "interpretation": "A future price movement.",
+          "observed": null,
+          "source_at": null,
+          "verdict": "unverifiable",
+          "evidence": [],
+          "absence_reason": "A future outcome has no observation."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "code": "PREVIEW_STALE",
+  "message": "The replay price changed. Review a new preview before confirming.",
+  "retryable": false,
+  "trace_id": "tr_012"
+}
