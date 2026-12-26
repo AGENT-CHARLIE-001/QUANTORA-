@@ -64,7 +64,7 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 | P1-07-T01 | CA-03 | feature/p1-07-t01-ca03 | verified | 72b6cb19a485ffff1a80103f2ae9103672466709 | CB-R-07-T01 verified, no Critical, High or Medium | Released |
 | P1-08-C02 | CB-02 | feature/p1-08-c02-cb02 | verified | 46d65eda4bd84b3875c25b8ac639f44fe8736e2e | CA-R-08-C02 verified, no Critical, High or Medium | Released |
 | P1-07 | CB-01 | feature/p1-07-cb01 | verified | c913e5393a59fee6927103e6f0dabe6a666f0f63 | CA-R-07 verified, no Critical or High, one Medium deferred | Released |
-| P1-W03-COMB | CA-00 | feature/p1-w03-combined | review | 11a630daf425059f0e0e05c556aec6dbdf6bfd47 | CB-R-W03-COMB in progress, no W03 history | Held unchanged for review |
+| P1-W03-COMB | CA-00 | feature/p1-w03-combined | verified | 11a630daf425059f0e0e05c556aec6dbdf6bfd47 | CB-R-W03-COMB verified, no new Critical, High or Medium | Held unchanged for external review |
 
 ```yaml
 - task: "P1-05-C02"
@@ -167,6 +167,31 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 | P105-C02-F4 | Low | The failed-login test allows 60 seconds per case, which one slow CPU exceeds. Raise it to 180 seconds with the same assertions, no skip or retry. From P1-05-C01 | False failures only, never a false pass | CA-01 | Next change to backend/tests/db |
 
 **P1-W03-COMB assembled.** 11a630daf425059f0e0e05c556aec6dbdf6bfd47, tree c8be083f5b0da212d5308ae833c4e12cd497f288, base main 7b2cb68d83008ce3fe7e484d84f293a6429190a4. Five unedited merges in order: P1-05-C02, P1-02-C05, P1-07-T01, P1-08-C02, P1-07. No conflict and no other edit. Session B predicted the same tree. [CI run 51993440723](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51993440723) succeeded with 650 non-database, 381 database, 7 generator and 287 frontend tests. It is not authorised for main.
+
+**P1-W03-COMB verdict.** CB-R-W03-COMB, with no W03 authorship or earlier review, verified 11a630daf425059f0e0e05c556aec6dbdf6bfd47. This authorises no merge. P107-F1 stays the only open Medium from W03, and nothing outside frontend/src/api imports the client. P107-T01-F3 now applies, because the client is in the tree. CA-03 fixes it in the next CI change, before freeze.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| W03-COMB-F1 | Low | The client accepts a lone surrogate in a JSON body or response | The user gets a server 422 instead of an immediate refusal. Nothing is stored | CB-01, with P107-F3 | P2-06 |
+| W03-COMB-F2 | Low | The register had no G1 entry naming the unverified probes | A reader could assume provider feasibility | CA-00 | Resolved by the G1 record below |
+
+**G1 record, 27 December 2026. Pending, not declared passed.**
+
+| Item | State | Evidence |
+|---|---|---|
+| Exact contract revision | Met | 1.0.0-draft.5, SHA-256 7c6695c6fb897c58b3539948f874381fad5f93bc54d3a53a857ffa76fc793514, 13 operations, not frozen |
+| Seed | Met | Repeatable in two fresh databases, Q-001 exact |
+| Client parses positive and error examples | Met | All example responses, four error examples and ten backend-built envelopes |
+| Client refuses incompatible data | Met, with known differences | 21,928 payloads compared with the backend. Differences are server-only rules, P107-F4 and W03-COMB-F1 |
+| Model and provider feasibility | Partly met | Offline probe controls only |
+| Unverified probes | Recorded here | nvidia, upstox and nse_mcp. No connected call has been made to any of them |
+
+Unmet before Phase 1 can be called complete:
+
+1. Charlie's authorisation to merge 11a630daf425059f0e0e05c556aec6dbdf6bfd47, the merge, and the resulting main SHA recorded here.
+2. Charlie's ruling on whether Phase 1, titled "Foundation and contract freeze", may close with the contract still a draft. The G1 text does not require the freeze.
+
+G1 covers contract parsing only. Real HTTP behaviour, sign-in, CORS, streams, a real browser, integration tests, the evaluation runner and provider quality are unverified.
 
 **P1-W03-COMB evidence, CA-00 checks, not a review verdict.** On clean exports of 11a630d:
 
