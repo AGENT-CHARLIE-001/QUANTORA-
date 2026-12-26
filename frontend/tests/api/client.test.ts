@@ -206,6 +206,12 @@ describe('error envelopes', () => {
     expect(await read(() => json(example('error-429'), 429, headers))).toMatchObject({ retryAfterSeconds: seconds })
   })
 
+  test('headers that the browser hides are null and the error survives', async () => {
+    const reply = () =>
+      new Response(JSON.stringify(example('error-429')), { status: 429, headers: { 'Content-Type': 'application/json' } })
+    expect(await read(reply)).toMatchObject({ kind: 'api', code: 'RATE_LIMITED', requestId: null, retryAfterSeconds: null })
+  })
+
   test('an unusable request ID is dropped', async () => {
     const reply = () => json(example('error-429'), 429, { 'X-Request-ID': 'a b' })
     expect(await read(reply)).toMatchObject({ requestId: null })
@@ -344,6 +350,13 @@ describe('commands that change state', () => {
       expect(calls).toHaveLength(0)
     },
   )
+
+  test('an investigation that may have started is reported as unknown and sent once', async () => {
+    const { client, calls } = connect(() => Promise.reject(new TypeError()))
+    const call = client.request('createInvestigation', { body: example('q-001-request') })
+    expect(await failure(call)).toMatchObject({ kind: 'network', outcomeUnknown: true })
+    expect(calls).toHaveLength(1)
+  })
 
   test('a failed login does not claim that state changed', async () => {
     const { client } = connect(server(500))

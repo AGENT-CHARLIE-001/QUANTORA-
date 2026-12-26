@@ -11,7 +11,11 @@ export const validate = createValidator(schemas)
 
 export const DEFAULT_TIMEOUT_MS = 15_000
 export const MAX_TIMEOUT_MS = 120_000
+// Provisional safety limits of this client, not of the contract. A larger answer is refused with
+// reason too_large and never shortened.
+/** Bytes, after the browser has undone any compression. */
 export const MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+/** Characters as JavaScript counts them (UTF-16 units), in the data of one event. */
 export const MAX_FRAME_LENGTH = 1024 * 1024
 
 // Header rules are not part of the component schemas. The tests compare them with the contract.
@@ -260,6 +264,7 @@ function misplacedFields(status: number, { code, fields }: Schemas['Error']): Is
   return fields && (status !== 422 || code !== 'VALIDATION_ERROR') ? { path: 'fields', rule: 'unexpected' } : null
 }
 
+/** Null when absent or unusable. Browsers also hide this header unless the server exposes it. */
 const identifier = (value: string | null) => (value && /^[!-~]{1,256}$/.test(value) ? value : null)
 
 function parseRetryAfter(value: string | null) {

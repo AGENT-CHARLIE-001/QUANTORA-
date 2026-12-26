@@ -101,6 +101,17 @@ describe('values', () => {
     expect(one(schema)(bad)).toEqual({ path: 'body', rule })
   })
 
+  test('the length is checked before the pattern, which may be slow on long text', () => {
+    const check = one({ type: 'string', maxLength: 3, pattern: '^a+$' })
+    expect(check('bbbb')).toMatchObject({ rule: 'maxLength' })
+    expect(check('bbb')).toMatchObject({ rule: 'pattern' })
+  })
+
+  test('a question may hold 4,000 characters outside the basic plane', () => {
+    expect(validate('InvestigationCommand', { question: '😀'.repeat(4000) })).toBeNull()
+    expect(validate('InvestigationCommand', { question: '😀'.repeat(4001) })).toEqual({ path: 'question', rule: 'maxLength' })
+  })
+
   test('lengths count code points', () => {
     const check = one({ type: 'string', minLength: 2, maxLength: 3 })
     expect(check('😀😀😀')).toBeNull()

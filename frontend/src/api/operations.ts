@@ -55,6 +55,8 @@ export const OPERATIONS: { [Id in OperationId]: Spec<Id> } = {
     method: 'POST', path: '/api/v1/paper/advance', success: 200, request: 'Advance', response: 'Advanced',
     idempotencyKey: true,
   },
+  // Has no idempotency key. When outcomeUnknown is true a job may exist that no route can find, so
+  // tell the user and never resend by yourself.
   createInvestigation: {
     method: 'POST', path: '/api/v1/investigations', success: 202, request: 'InvestigationCommand', response: 'Accepted',
   },
