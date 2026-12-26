@@ -56,8 +56,8 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
 | P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | active | — | — | No |
-| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | active | — | — | No |
-| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | ready, awaiting CB-00 acknowledgement | — | — | No |
+| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | review | a7e09a7b2fb855f6972a5f4c2f73c5adb7e30504 | CB-R-02-C04 requested | Author released, held for corrections |
+| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | active, acknowledged by CB-00 at 7b66718 | — | — | No |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
 
 ```yaml
@@ -85,7 +85,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-02-C03"]
   acceptance_ids: ["P102-C03-O1","P102-C03-F1","P102-C03-F2","P102-C03-F3","P102-C03-F4","P105-F1 documentation","Q-001","G1"]
   integration_order: 2
-  state: "active"
+  state: "review"
 - task: "P1-08-C01"
   owner: "CB-02"
   reviewer: "fresh CA-R, not CA-R-08's context"
@@ -97,10 +97,16 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-08"]
   acceptance_ids: ["P108-F1","P108-F2","P108-F3","P108-F4","P108-F5","P108-F6","G1"]
   integration_order: 3
-  state: "ready"
+  state: "active"
 ```
 
 **Integration sequence.** P1-05-C01 carries P1-05, P1-06 and P1-01-C02. P1-02-C04 carries P1-06 and P1-02-C03. P1-08-C01 carries P1-08. Merging the three heads in order from main includes each reviewed commit once. Rerun every check on the result and request a separate fresh Session B reviewer who neither authored nor reviewed a W02 part.
+
+**P1-02-C04 candidate evidence, CA-00 reproduction, not a review verdict.** a7e09a7b2fb855f6972a5f4c2f73c5adb7e30504 changes 14 files, all reserved. Two exports with different hash seeds gave SHA-256 fd9772dfd76909d85bca9ec2cd926355b1030ec52baf44c377059b666025e295. pytest tests/contracts passed 289. A scratch tree with the P1-01-C02, P1-05 and P1-08 files passed the no-network CI Python step with 475 tests, plus mypy app tests. CA-02 reports 109 of 113 mutations caught, three equivalent and one covered by a separate test.
+
+- **W02-P12 application, CA-00.** A no_applicable_rule trade is eligible, so it counts in the coverage denominator, not the numerator, and never in compliance. This follows assessed / eligible in AGENT_WORKFLOWS F02 step 4 and the feature specification. The report shows the reason beside the lower coverage.
+- The contract cannot prove that F02 omitted a trade only it selected, that a rule version cited alone was superseded, or that F01 arithmetic is right. P3-04, the F03 service and the F01 producer each need a test.
+- DATABASE_SCHEMA §3 describes the P1-05-C01 ledger trigger. Integrate only with P1-05-C01 and confirm the wording against its final SHA.
 
 #### Approved rulings and conditions
 
