@@ -1,5 +1,7 @@
 """Read-only workflow outcomes for the report envelope. No execution capabilities."""
 
+from bisect import bisect_right
+from datetime import datetime
 from decimal import Decimal, localcontext
 from typing import Annotated, Literal, Self
 
@@ -23,6 +25,7 @@ from .common import (
     Text,
     Unique,
     Wire,
+    session_date,
 )
 from .paper import (
     ENTRY_RULES,
@@ -53,6 +56,13 @@ class Result(Wire):
     # Required work that failed within an otherwise useful section. An unknown
     # verdict after successful checking does not belong in this list.
     failed_work: Lines = ()
+
+    def incomplete(self) -> bool:
+        return bool(self.failed_work)
+
+    def useful(self) -> bool:
+        """Whether a verified result survives any failed work."""
+        return True
 
 
 class NotRequested(Wire):
@@ -178,18 +188,38 @@ class TradeAssessment(Wire):
         return self
 
 
+class Unassessed(Wire):
+    """An eligible trade without an assessment.
+
+    no_applicable_rule: the lookup succeeded and no rule was active at entry.
+    lookup_failed: the trade, its rules or its plan could not be read, so the section is incomplete.
+    """
+
+    trade_id: Id
+    outcome: Literal["no_applicable_rule", "lookup_failed"]
+    reason: Text
+
+
 class Strategy(Result, DateRange):
-    """The applied entry-session range, when F02 had one. Trades outside it are not eligible."""
+    """One outcome for every eligible trade, in assessments or in unassessed, never both.
+
+    Coverage is assessed / eligible, where assessed means pass or violation and eligible means
+    every trade in both lists. Compliance is passes / assessed. A zero denominator is unavailable.
+    from_date and to_date give the applied entry-session range, when F02 had one. Trades outside
+    it are not eligible and are not listed.
+    """
 
     assessments: Annotated[Array[TradeAssessment], Field(max_length=100)]
+    unassessed: Annotated[Array[Unassessed], Field(max_length=100)] = ()
     compliance: Fraction | Unavailable
     coverage: Fraction | Unavailable
 
     @model_validator(mode="after")
     def counts(self) -> Self:
-        eligible = len(self.assessments)
-        if len({a.trade_id for a in self.assessments}) != eligible:
-            raise ValueError("duplicate trade assessment")
+        trades = [t.trade_id for t in self.assessments] + [t.trade_id for t in self.unassessed]
+        eligible = len(trades)
+        if len(set(trades)) != eligible or eligible > 100:
+            raise ValueError("each of up to 100 eligible trades has exactly one outcome")
         assessed = sum(a.state != "unknown" for a in self.assessments)
         passes = sum(a.state == "pass" for a in self.assessments)
         for metric, n, d in (
@@ -205,6 +235,13 @@ class Strategy(Result, DateRange):
             ):
                 raise ValueError("inconsistent assessment counts")
         return self
+
+    def incomplete(self) -> bool:
+        return super().incomplete() or any(t.outcome == "lookup_failed" for t in self.unassessed)
+
+    def useful(self) -> bool:
+        checked = any(t.outcome == "no_applicable_rule" for t in self.unassessed)
+        return bool(self.assessments) or checked or not self.incomplete()
 
 
 class Group(Wire):
@@ -238,20 +275,34 @@ class Comparison(Wire):
 
 
 class FrequencyCheck(Wire):
-    """The daily entry limit in force for one session. The limit is inclusive."""
+    """The daily entry limit in force for one session. The limit is inclusive.
+
+    The version effective when the session opened judges the whole session, even if another
+    version takes effect during it.
+    """
 
     state: Literal["pass", "violation", "unknown"]
     observed: Count | None
     threshold: Positive | None
     rule_version: Positive | None
+    rule_effective_at: Instant | None
+    session_opens_at: Instant | None
     evidence: Citations
     reason: Omit[Text] = None
 
     @model_validator(mode="after")
     def verdict(self) -> Self:
-        if (self.threshold is None) != (self.rule_version is None):
-            raise ValueError("a limit and its version are known together")
-        if self.observed is None or self.threshold is None:
+        rule = (self.threshold, self.rule_version, self.rule_effective_at)
+        if None in rule and any(value is not None for value in rule):
+            raise ValueError("a limit, its version and its effective time are known together")
+        if (
+            self.rule_effective_at
+            and self.session_opens_at
+            and datetime.fromisoformat(self.rule_effective_at)
+            > datetime.fromisoformat(self.session_opens_at)
+        ):
+            raise ValueError("the rule was not effective when the session opened")
+        if self.observed is None or self.threshold is None or self.session_opens_at is None:
             if self.state != "unknown" or not self.reason:
                 raise ValueError("explain an unknown entry limit check")
             return self
@@ -268,13 +319,19 @@ class Frequency(Wire):
     session: Day
     entries: Count
     evidence: References
-    # Omitted when no entry limit applied.
-    check: Omit[FrequencyCheck] = None
+    check: Omit[FrequencyCheck] = Field(
+        default=None,
+        description="Omitted only when no entry limit applied to the session. A limit that could "
+        "not be read is a check with state unknown.",
+    )
 
     @model_validator(mode="after")
     def same_count(self) -> Self:
         if self.check and self.check.observed not in (None, self.entries):
             raise ValueError("the check must use the reported entry count")
+        opens = self.check and self.check.session_opens_at
+        if opens and session_date(opens) != self.session:
+            raise ValueError("the opening time belongs to another session")
         return self
 
 
@@ -294,6 +351,31 @@ class Behaviour(Result):
             raise ValueError("invalid observation window")
         if not self.comparisons and not self.frequency and not self.sample_limitations:
             raise ValueError("explain an empty sample")
+        if len({f.session for f in self.frequency}) != len(self.frequency):
+            raise ValueError("report each session once")
+        return self
+
+    @model_validator(mode="after")
+    def rule_history(self) -> Self:
+        """The rows together must agree on which version applied to each session."""
+        versions: dict[int, tuple[datetime, int]] = {}
+        for check in (f.check for f in self.frequency):
+            if check and check.rule_version and check.rule_effective_at and check.threshold:
+                terms = (datetime.fromisoformat(check.rule_effective_at), check.threshold)
+                if versions.setdefault(check.rule_version, terms) != terms:
+                    raise ValueError("one rule version has one limit and effective time")
+        effective = sorted(at for at, _ in versions.values())
+        for day in self.frequency:
+            if day.check is None:
+                # A complete rule set always limits entries, so a later session has a limit too.
+                if effective and session_date(effective[0].isoformat()) < day.session:
+                    raise ValueError("a known entry limit applied to this session")
+            elif day.check.rule_effective_at and day.check.session_opens_at:
+                opens = datetime.fromisoformat(day.check.session_opens_at)
+                if effective[bisect_right(effective, opens) - 1] != datetime.fromisoformat(
+                    day.check.rule_effective_at
+                ):
+                    raise ValueError("a later version was effective when the session opened")
         return self
 
 

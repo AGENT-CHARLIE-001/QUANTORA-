@@ -30,7 +30,7 @@ REF = "#/components/schemas/"
 
 INFO = {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.2",
+    "version": "1.0.0-draft.3",
     "description": (
         "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no "
         "handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\n"
@@ -42,9 +42,14 @@ INFO = {
         "X-API-Key. Supplying both is a 401. For these two schemes the names in each security "
         "requirement are the scopes the principal must hold.\n\n"
         "A payload that matches these schemas can still be rejected with 422. The server also "
-        "checks real calendar dates, rejects integers written with a decimal point, and enforces "
-        "rules that relate several fields. JSON Schema cannot express those. Array limits are "
-        "safety bounds, not page sizes. A producer reports failed work and never truncates."
+        "rejects impossible dates such as 2026-02-30 and integers written with a decimal point, and "
+        "enforces rules that relate several fields. JSON Schema cannot express those. Impossible "
+        "times such as 2026-12-15T25:00:00Z, 24:00 and leap seconds fail both the pattern and the "
+        "server check.\n\n"
+        f"Array limits are safety bounds, not page sizes. They are {c.MAX_RECORDS:,} for cited "
+        f"sources, fills and positions, {c.MAX_LINES:,} for findings, sessions and text lists, and "
+        "100 for a trade selection or page. A producer that would exceed one reports failed work. "
+        "It never truncates."
     ),
 }
 
@@ -103,7 +108,7 @@ ERRORS = {
     409: "State conflict.",
     413: "Body larger than 64 KiB.",
     422: "Invalid input. Only code VALIDATION_ERROR may include the optional fields array.",
-    429: "Throttled. Retry-After gives the wait in seconds.",
+    429: "RATE_LIMITED. Retry-After gives the wait in seconds.",
     500: "Unexpected failure. Reconcile uncertain writes before retrying.",
     503: "A required dependency is unavailable. Reconcile uncertain writes before retrying.",
 }
@@ -126,7 +131,7 @@ EXTRA_ERRORS: dict[str, dict[int, str]] = {
     "streamInvestigationEvents": {
         409: "EVENT_WINDOW_EXPIRED, sent before streaming starts. Fetch the current report.",
         422: "Malformed Last-Event-ID.",
-        429: "Too many concurrent streams. Retry-After gives the wait in seconds.",
+        429: "RATE_LIMITED. Too many concurrent streams. Retry-After gives the wait in seconds.",
     },
     "clarifyInvestigation": {409: "expected_revision is obsolete."},
     "cancelInvestigation": {422: "The body is not empty."},
@@ -156,7 +161,8 @@ PARAMETER_NOTES = {
     "cursor": "Opaque next_cursor from the previous page, bound to the same filters.",
     "Idempotency-Key": "One opaque key per user intent. Reuse it after an uncertain response. "
     "A missing or invalid key is a 422.",
-    "Last-Event-ID": "Last sequence received. Only later events are replayed.",
+    "Last-Event-ID": "Last sequence received, 1 to 16 digits. Only later events are "
+    "replayed. A malformed value is a 422.",
 }
 
 SSE = (
@@ -179,6 +185,7 @@ EXAMPLE_USES: dict[str, tuple[str, int | None]] = {
     "q-001-needs-clarification": ("getInvestigation", 200),
     "q-001-failed": ("getInvestigation", 200),
     "q-001-cancelled": ("getInvestigation", 200),
+    "f02-partial": ("getInvestigation", 200),
     "f03-completed": ("getInvestigation", 200),
     "f04-completed": ("getInvestigation", 200),
     "f05-violation": ("getInvestigation", 200),

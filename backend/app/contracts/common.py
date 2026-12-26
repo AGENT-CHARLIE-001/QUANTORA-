@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any, Literal, Self, TypeVar
 
 from pydantic import (
@@ -30,6 +30,8 @@ MAX_RECORDS = 10_000
 # Lines are findings, limitations, failed work or sessions. The largest F02 report has 100
 # trades with three rules and a lookup each. F03 adds at most one line per session with entries.
 MAX_LINES = 2_000
+# Session dates use Asia/Kolkata, which has no daylight saving.
+IST = timezone(timedelta(hours=5, minutes=30))
 ERROR_STATUSES = (401, 403, 404, 409, 413, 422, 429, 500, 503)
 
 
@@ -172,11 +174,19 @@ def _instant(value: str) -> str:
 Instant = Annotated[
     str,
     Field(
-        pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+        pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
         json_schema_extra={"format": "date-time"},
     ),
     AfterValidator(_instant),
 ]
+
+
+def session_date(instant: str) -> str:
+    """The India calendar date of an instant, in the same form as Day."""
+    try:
+        return datetime.fromisoformat(instant).astimezone(IST).date().isoformat()
+    except OverflowError:
+        raise ValueError("instant outside the calendar") from None
 
 
 class DateRange(Wire):

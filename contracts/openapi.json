@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.2",
-    "description": "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\nPaths include /api/v1. Set the client base URL to the origin only and join it to a path or to stream_url without adding the prefix again.\n\nMoney is a decimal string in INR, never a JSON number. A required field that is null is known but unavailable, never zero. An optional field is omitted and never null. JSON bodies are limited to 64 KiB. Send exactly one credential, either a bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in each security requirement are the scopes the principal must hold.\n\nA payload that matches these schemas can still be rejected with 422. The server also checks real calendar dates, rejects integers written with a decimal point, and enforces rules that relate several fields. JSON Schema cannot express those. Array limits are safety bounds, not page sizes. A producer reports failed work and never truncates."
+    "version": "1.0.0-draft.3",
+    "description": "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\nPaths include /api/v1. Set the client base URL to the origin only and join it to a path or to stream_url without adding the prefix again.\n\nMoney is a decimal string in INR, never a JSON number. A required field that is null is known but unavailable, never zero. An optional field is omitted and never null. JSON bodies are limited to 64 KiB. Send exactly one credential, either a bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in each security requirement are the scopes the principal must hold.\n\nA payload that matches these schemas can still be rejected with 422. The server also rejects impossible dates such as 2026-02-30 and integers written with a decimal point, and enforces rules that relate several fields. JSON Schema cannot express those. Impossible times such as 2026-12-15T25:00:00Z, 24:00 and leap seconds fail both the pattern and the server check.\n\nArray limits are safety bounds, not page sizes. They are 10,000 for cited sources, fills and positions, 2,000 for findings, sessions and text lists, and 100 for a trade selection or page. A producer that would exceed one reports failed work. It never truncates."
   },
   "x-contract-status": {
     "frozen": false,
@@ -184,7 +184,7 @@
             }
           },
           "429": {
-            "description": "Throttled. Retry-After gives the wait in seconds.",
+            "description": "RATE_LIMITED. Retry-After gives the wait in seconds.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -277,7 +277,7 @@
             "required": false,
             "schema": {
               "format": "date-time",
-              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
               "title": "As Of",
               "type": "string"
             },
@@ -1703,7 +1703,7 @@
             }
           },
           "429": {
-            "description": "Throttled. Retry-After gives the wait in seconds.",
+            "description": "RATE_LIMITED. Retry-After gives the wait in seconds.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -2286,6 +2286,116 @@
                       ]
                     }
                   },
+                  "f02-partial": {
+                    "value": {
+                      "investigation_id": "inv_014",
+                      "thread_id": "th_014",
+                      "trace_id": "tr_014",
+                      "revision": 3,
+                      "status": "partial",
+                      "mode": "offline_replay",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "workflows": [
+                        "F02"
+                      ],
+                      "findings": [
+                        {
+                          "kind": "planned_risk",
+                          "inr": "2000.00",
+                          "evidence": [
+                            "E1",
+                            "E3"
+                          ]
+                        },
+                        {
+                          "kind": "limit_excess",
+                          "inr": "1000.00",
+                          "evidence": [
+                            "E1",
+                            "E3"
+                          ]
+                        }
+                      ],
+                      "sources": [
+                        {
+                          "id": "E1",
+                          "ref": "fixture-v1/Q-001/buy",
+                          "at": "2026-12-15T10:15:00+05:30",
+                          "details": {
+                            "fill_id": "f1",
+                            "order_id": "o1",
+                            "side": "buy",
+                            "quantity": 100,
+                            "price": "1500.00",
+                            "executed_at": "2026-12-15T10:15:00+05:30"
+                          },
+                          "available_at": "2026-12-15T10:15:00+05:30",
+                          "purpose": "decision"
+                        },
+                        {
+                          "id": "E3",
+                          "ref": "fixture-v1/Q-001/plan-v1",
+                          "at": "2026-12-15T10:10:00+05:30",
+                          "details": {
+                            "stop": "1480.00",
+                            "max_risk": "1000.00",
+                            "rule_version": 1
+                          },
+                          "available_at": "2026-12-15T10:10:00+05:30",
+                          "purpose": "decision"
+                        }
+                      ],
+                      "limitations": [
+                        "T-201 had no active rule at entry, so there was nothing to check.",
+                        "The rules for T-202 could not be read. Its compliance is unknown."
+                      ],
+                      "workflow_results": {
+                        "F02": {
+                          "assessments": [
+                            {
+                              "trade_id": "Q-001",
+                              "decision_at": "2026-12-15T10:15:00+05:30",
+                              "state": "violation",
+                              "rules": [
+                                {
+                                  "rule": "planned_risk",
+                                  "state": "violation",
+                                  "rule_version": 1,
+                                  "observed": "2000.00",
+                                  "threshold": "1000.00",
+                                  "limit_excess": "1000.00",
+                                  "evidence": [
+                                    "E1",
+                                    "E3"
+                                  ]
+                                }
+                              ]
+                            }
+                          ],
+                          "unassessed": [
+                            {
+                              "trade_id": "T-201",
+                              "outcome": "no_applicable_rule",
+                              "reason": "No rule version was effective at entry."
+                            },
+                            {
+                              "trade_id": "T-202",
+                              "outcome": "lookup_failed",
+                              "reason": "The rule lookup timed out."
+                            }
+                          ],
+                          "compliance": {
+                            "numerator": 0,
+                            "denominator": 1
+                          },
+                          "coverage": {
+                            "numerator": 1,
+                            "denominator": 3
+                          }
+                        }
+                      }
+                    }
+                  },
                   "f03-completed": {
                     "value": {
                       "investigation_id": "inv_009",
@@ -2445,6 +2555,8 @@
                                 "observed": 6,
                                 "threshold": 5,
                                 "rule_version": 1,
+                                "rule_effective_at": "2026-12-10T09:15:00+05:30",
+                                "session_opens_at": "2026-12-10T09:15:00+05:30",
                                 "evidence": [
                                   "R1"
                                 ]
@@ -2463,6 +2575,8 @@
                                 "observed": 1,
                                 "threshold": 5,
                                 "rule_version": 1,
+                                "rule_effective_at": "2026-12-10T09:15:00+05:30",
+                                "session_opens_at": "2026-12-11T09:15:00+05:30",
                                 "evidence": [
                                   "R1"
                                 ]
@@ -2479,6 +2593,8 @@
                                 "observed": 5,
                                 "threshold": 5,
                                 "rule_version": 1,
+                                "rule_effective_at": "2026-12-10T09:15:00+05:30",
+                                "session_opens_at": "2026-12-14T09:15:00+05:30",
                                 "evidence": [
                                   "R1"
                                 ]
@@ -2495,6 +2611,8 @@
                                 "observed": 2,
                                 "threshold": null,
                                 "rule_version": null,
+                                "rule_effective_at": null,
+                                "session_opens_at": "2026-12-15T09:15:00+05:30",
                                 "evidence": [],
                                 "reason": "No entry limit version was found for this session."
                               }
@@ -2901,7 +3019,7 @@
               "title": "Last-Event-Id",
               "type": "string"
             },
-            "description": "Last sequence received. Only later events are replayed."
+            "description": "Last sequence received, 1 to 16 digits. Only later events are replayed. A malformed value is a 422."
           }
         ],
         "responses": {
@@ -3039,7 +3157,7 @@
             }
           },
           "429": {
-            "description": "Too many concurrent streams. Retry-After gives the wait in seconds.",
+            "description": "RATE_LIMITED. Too many concurrent streams. Retry-After gives the wait in seconds.",
             "headers": {
               "X-Request-ID": {
                 "required": true,
@@ -3602,7 +3720,7 @@
           },
           "as_of": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "As Of",
             "type": "string"
           },
@@ -3660,7 +3778,7 @@
           },
           "to": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "To",
             "type": "string"
           }
@@ -3677,7 +3795,7 @@
         "properties": {
           "replay_at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Replay At",
             "type": "string"
           },
@@ -4150,7 +4268,7 @@
           },
           "as_of": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "As Of",
             "type": "string"
           },
@@ -4218,7 +4336,7 @@
             "anyOf": [
               {
                 "format": "date-time",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
                 "type": "string"
               },
               {
@@ -4470,7 +4588,7 @@
           },
           "as_of": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "As Of",
             "type": "string"
           },
@@ -4962,7 +5080,7 @@
           },
           "as_of": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "As Of",
             "type": "string"
           },
@@ -5152,7 +5270,7 @@
           },
           "executed_at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Executed At",
             "type": "string"
           }
@@ -5300,6 +5418,7 @@
           },
           "check": {
             "$ref": "#/components/schemas/FrequencyCheck",
+            "description": "Omitted only when no entry limit applied to the session. A limit that could not be read is a check with state unknown.",
             "title": "Check"
           }
         },
@@ -5313,7 +5432,7 @@
       },
       "FrequencyCheck": {
         "additionalProperties": false,
-        "description": "The daily entry limit in force for one session. The limit is inclusive.",
+        "description": "The daily entry limit in force for one session. The limit is inclusive.\n\nThe version effective when the session opened judges the whole session, even if another\nversion takes effect during it.",
         "properties": {
           "state": {
             "enum": [
@@ -5363,6 +5482,32 @@
             ],
             "title": "Rule Version"
           },
+          "rule_effective_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Effective At"
+          },
+          "session_opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Opens At"
+          },
           "evidence": {
             "items": {
               "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
@@ -5384,6 +5529,8 @@
           "observed",
           "threshold",
           "rule_version",
+          "rule_effective_at",
+          "session_opens_at",
           "evidence"
         ],
         "title": "FrequencyCheck",
@@ -5649,7 +5796,7 @@
           },
           "value": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Value",
             "type": "string"
           }
@@ -5737,7 +5884,7 @@
           },
           "as_of": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "As Of",
             "type": "string"
           },
@@ -6107,7 +6254,7 @@
           },
           "as_of": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "As Of",
             "type": "string"
           },
@@ -6206,13 +6353,13 @@
           },
           "as_of": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "As Of",
             "type": "string"
           },
           "replay_at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Replay At",
             "type": "string"
           },
@@ -6351,7 +6498,7 @@
             "anyOf": [
               {
                 "format": "date-time",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
                 "type": "string"
               },
               {
@@ -6466,7 +6613,7 @@
             "anyOf": [
               {
                 "format": "date-time",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
                 "type": "string"
               },
               {
@@ -6477,7 +6624,7 @@
           },
           "replay_at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Replay At",
             "type": "string"
           },
@@ -6704,7 +6851,7 @@
           },
           "at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "At",
             "type": "string"
           }
@@ -6851,7 +6998,7 @@
           },
           "as_of": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "As Of",
             "type": "string"
           },
@@ -7209,7 +7356,7 @@
           },
           "effective_at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Effective At",
             "type": "string"
           },
@@ -7286,7 +7433,7 @@
           },
           "effective_at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Effective At",
             "type": "string"
           },
@@ -7349,13 +7496,13 @@
           },
           "at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "At",
             "type": "string"
           },
           "available_at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Available At",
             "type": "string"
           },
@@ -7439,7 +7586,7 @@
       },
       "Strategy": {
         "additionalProperties": false,
-        "description": "The applied entry-session range, when F02 had one. Trades outside it are not eligible.",
+        "description": "One outcome for every eligible trade, in assessments or in unassessed, never both.\n\nCoverage is assessed / eligible, where assessed means pass or violation and eligible means\nevery trade in both lists. Compliance is passes / assessed. A zero denominator is unavailable.\nfrom_date and to_date give the applied entry-session range, when F02 had one. Trades outside\nit are not eligible and are not listed.",
         "properties": {
           "from_date": {
             "format": "date",
@@ -7469,6 +7616,15 @@
             },
             "maxItems": 100,
             "title": "Assessments",
+            "type": "array"
+          },
+          "unassessed": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Unassessed"
+            },
+            "maxItems": 100,
+            "title": "Unassessed",
             "type": "array"
           },
           "compliance": {
@@ -7789,7 +7945,7 @@
           },
           "opened_at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Opened At",
             "type": "string"
           },
@@ -7797,7 +7953,7 @@
             "anyOf": [
               {
                 "format": "date-time",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
                 "type": "string"
               },
               {
@@ -7852,7 +8008,7 @@
           },
           "decision_at": {
             "format": "date-time",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
             "title": "Decision At",
             "type": "string"
           },
@@ -7931,6 +8087,37 @@
           "next_cursor"
         ],
         "title": "TradePage",
+        "type": "object"
+      },
+      "Unassessed": {
+        "additionalProperties": false,
+        "description": "An eligible trade without an assessment.\n\nno_applicable_rule: the lookup succeeded and no rule was active at entry.\nlookup_failed: the trade, its rules or its plan could not be read, so the section is incomplete.",
+        "properties": {
+          "trade_id": {
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Trade Id",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "no_applicable_rule",
+              "lookup_failed"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "pattern": "\\S",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trade_id",
+          "outcome",
+          "reason"
+        ],
+        "title": "Unassessed",
         "type": "object"
       },
       "Unavailable": {

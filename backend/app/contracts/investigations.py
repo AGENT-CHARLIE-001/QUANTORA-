@@ -1,6 +1,6 @@
 """Investigation commands, lifecycle envelopes and report-local references."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
@@ -27,6 +27,7 @@ from .common import (
     Unique,
     Wire,
     Workflow,
+    session_date,
 )
 from .portfolio import Fill
 from .results import (
@@ -42,14 +43,13 @@ from .results import (
     Lines,
     OpenTrade,
     References,
+    RiskAmount,
     RiskRule,
     Strategy,
     Unavailable,
     WorkflowResults,
 )
 
-# Session dates use Asia/Kolkata, which has no daylight saving.
-IST = timezone(timedelta(hours=5, minutes=30))
 TerminalStatus = Literal["completed", "partial", "failed", "cancelled"]
 Selection = Annotated[Array[Id], Field(min_length=1, max_length=100)]
 
@@ -456,8 +456,8 @@ class Report(_ReportEnvelope):
             if isinstance(section, FailedSection):
                 failed = True
             elif section is not None:
-                surviving = True
-                failed = failed or bool(section.failed_work)
+                surviving = surviving or section.useful()
+                failed = failed or section.incomplete()
         if (self.status == "partial") != failed or not surviving:
             raise ValueError("partial requires failed work and surviving results")
 
@@ -473,21 +473,20 @@ class Report(_ReportEnvelope):
         }
         if len(facts) != sum(f.kind in MONEY_KINDS for f in self.findings):
             raise ValueError("duplicate core monetary finding")
+        for fact in facts.values():
+            if not any(
+                Decimal(fact.inr) == Decimal(amount) and (cited is None or cited & {*fact.evidence})
+                for amount, cited in _typed_amounts(results, fact.kind)
+            ):
+                raise ValueError("core amount without an equal typed result")
         if isinstance(autopsy, Autopsy):
             _validate_timeline(autopsy.timeline, sources)
             gross = facts.get("gross_pnl")
             if not gross or set(gross.evidence) != set(autopsy.timeline):
                 raise ValueError("gross requires the fill timeline")
-            for name, value in (
-                ("gross_pnl", autopsy.gross_pnl),
-                ("planned_risk", autopsy.planned_risk),
-                ("loss_beyond_plan", autopsy.loss_beyond_plan),
-            ):
-                fact = facts.get(name)
-                if (isinstance(value, Unavailable) and fact) or (
-                    isinstance(value, str) and (not fact or Decimal(fact.inr) != Decimal(value))
-                ):
-                    raise ValueError("inconsistent autopsy amount")
+            for name in ("planned_risk", "loss_beyond_plan"):
+                if isinstance(getattr(autopsy, name), str) and name not in facts:
+                    raise ValueError("autopsy amount without its finding")
             if isinstance(autopsy.hypothetical_sale, Hypothetical):
                 _resolve(autopsy.hypothetical_sale.evidence, sources)
             if isinstance(autopsy.benchmark, Benchmark):
@@ -497,10 +496,6 @@ class Report(_ReportEnvelope):
         elif isinstance(autopsy, OpenTrade):
             _resolve(autopsy.evidence, sources)
         if isinstance(results.F02, Strategy):
-            # Risk findings without an F02 trade of their own belong to the F01 trade.
-            other_autopsy = isinstance(autopsy, Autopsy) and all(
-                trade.trade_id != autopsy.trade_id for trade in results.F02.assessments
-            )
             for trade in results.F02.assessments:
                 if not _in_range(results.F02, trade.decision_at):
                     raise ValueError("assessed trade is outside the stated range")
@@ -509,13 +504,6 @@ class Report(_ReportEnvelope):
                 for rule in trade.rules:
                     _resolve(rule.evidence, sources, trade.decision_at)
                     if isinstance(rule, RiskRule):
-                        if (
-                            rule.state == "unknown"
-                            and len(results.F02.assessments) == 1
-                            and not other_autopsy
-                            and facts.keys() & {"planned_risk", "limit_excess", "loss_beyond_plan"}
-                        ):
-                            raise ValueError("unknown risk cannot produce monetary findings")
                         for ref in rule.evidence:
                             plan = sources[ref].details
                             if isinstance(plan, Plan) and (
@@ -526,31 +514,12 @@ class Report(_ReportEnvelope):
                                 raise ValueError("risk assessment contradicts its plan")
                         if isinstance(autopsy, Autopsy) and trade.trade_id == autopsy.trade_id:
                             if isinstance(autopsy.planned_risk, Unavailable):
-                                if rule.state != "unknown" or "limit_excess" in facts:
+                                if rule.state != "unknown":
                                     raise ValueError("unavailable risk must stay unknown")
                             elif rule.observed is None or Decimal(rule.observed) != Decimal(
                                 autopsy.planned_risk
                             ):
                                 raise ValueError("risk differs across workflows")
-                            excess = facts.get("limit_excess")
-                            if excess and (
-                                isinstance(rule.limit_excess, Unavailable)
-                                or Decimal(excess.inr) != Decimal(rule.limit_excess)
-                            ):
-                                raise ValueError("inconsistent excess")
-            excess = facts.get("limit_excess")
-            if (
-                excess
-                and other_autopsy
-                and not any(
-                    isinstance(rule, RiskRule)
-                    and isinstance(rule.limit_excess, str)
-                    and Decimal(rule.limit_excess) == Decimal(excess.inr)
-                    for trade in results.F02.assessments
-                    for rule in trade.rules
-                )
-            ):
-                raise ValueError("limit excess requires an assessed trade")
         if isinstance(results.F03, Behaviour):
             for comparison in results.F03.comparisons:
                 _resolve(comparison.evidence, sources)
@@ -559,6 +528,14 @@ class Report(_ReportEnvelope):
                 _count_orders(day, sources)
                 if day.check:
                     _resolve(day.check.evidence, sources)
+                    opens = day.check.session_opens_at
+                    if (
+                        day.check.rule_version
+                        and opens
+                        and day.check.evidence
+                        and not any(_visible(sources[ref], opens) for ref in day.check.evidence)
+                    ):
+                        raise ValueError("cited rule was not available when the session opened")
         if isinstance(results.F04, Claims):
             for claim in results.F04.claims:
                 _resolve(claim.evidence, sources)
@@ -574,8 +551,42 @@ class Report(_ReportEnvelope):
                 _resolve(check.evidence, sources)
 
 
+def _typed_amounts(results: WorkflowResults, kind: str) -> list[tuple[str, set[str] | None]]:
+    """Typed values a core finding may repeat, with the citations it must share, if any.
+
+    A finding names no trade. An F02 or F05 amount is tied to its rule by a common citation.
+    F01 citations are checked against its timeline and plan instead.
+    """
+    autopsy, strategy, proposal = results.F01, results.F02, results.F05
+    if isinstance(autopsy, Autopsy) and kind != "limit_excess":
+        amount = getattr(autopsy, kind)
+        return [(amount, None)] if isinstance(amount, str) else []
+    if kind not in {"planned_risk", "limit_excess"}:
+        return []
+    # Each row holds planned risk, excess and citations.
+    rows: list[tuple[str | None, str | Unavailable | None, tuple[str, ...]]] = []
+    if isinstance(strategy, Strategy):
+        risks = [(t.trade_id, x) for t in strategy.assessments for x in t.rules]
+        # Beside F01 the finding describes the F01 trade when F02 checked its risk too.
+        own = autopsy.trade_id if isinstance(autopsy, Autopsy) else None
+        if any(trade == own and isinstance(x, RiskRule) for trade, x in risks):
+            risks = [(trade, x) for trade, x in risks if trade == own]
+        rows = [
+            (x.observed, x.limit_excess, x.evidence) for _, x in risks if isinstance(x, RiskRule)
+        ]
+    elif isinstance(proposal, Guard) and autopsy is None and strategy is None:
+        # Beside F01 or F02 these kinds describe recorded trades, never the proposal.
+        rows = [
+            (x.actual, proposal.limit_excess, x.evidence)
+            for x in proposal.checks
+            if isinstance(x, RiskAmount) and x.rule == "planned_risk"
+        ]
+    values = [(risk if kind == "planned_risk" else excess, cited) for risk, excess, cited in rows]
+    return [(amount, set(cited)) for amount, cited in values if isinstance(amount, str)]
+
+
 def _in_range(strategy: Strategy, instant: str) -> bool:
-    session = datetime.fromisoformat(instant).astimezone(IST).date().isoformat()
+    session = session_date(instant)
     return (strategy.from_date or session) <= session <= (strategy.to_date or session)
 
 
@@ -605,22 +616,29 @@ def _plan_obligations(
         raise ValueError("planned risk must cite its plan")
     if risk and any(plans[key].stop is None for key in own):
         raise ValueError("cannot use a missing stop")
-    if not isinstance(strategy, Strategy) or not own:
+    if not isinstance(strategy, Strategy):
         return
     assessed = next((t for t in assessments if t.trade_id == autopsy.trade_id), None)
-    if assessed is None:
-        entry = sources[autopsy.timeline[0]].at
-        if _in_range(strategy, entry) and not strategy.failed_work:
-            raise ValueError("an eligible trade requires an assessment or failed work")
-    elif not any(isinstance(r, RiskRule) and own & set(r.evidence) for r in assessed.rules):
+    named = next((t for t in strategy.unassessed if t.trade_id == autopsy.trade_id), None)
+    if _in_range(strategy, sources[autopsy.timeline[0]].at) != bool(assessed or named):
+        raise ValueError("F02 must account for the F01 trade exactly when it is eligible")
+    if not own:
+        return
+    if named and named.outcome == "no_applicable_rule":
+        raise ValueError("a recorded plan always has an applicable risk limit")
+    if assessed and not any(
+        isinstance(r, RiskRule) and own & set(r.evidence) for r in assessed.rules
+    ):
         raise ValueError("active risk rule must be assessed against its plan")
 
 
 def _count_orders(day: Frequency, sources: dict[str, Source]) -> None:
     """Itemised entry fills support the count by order, so partial fills count once."""
     fills = [sources[ref].details for ref in day.evidence]
+    if any(isinstance(f, Fill) and session_date(f.executed_at) != day.session for f in fills):
+        raise ValueError("cited fill belongs to another session")
     orders = {fill.order_id for fill in fills if isinstance(fill, Fill) and fill.side == "buy"}
-    itemised = all(isinstance(fill, Fill) and fill.side == "buy" for fill in fills)
+    itemised = all(isinstance(fill, Fill) for fill in fills)
     if len(orders) > day.entries or (itemised and len(orders) != day.entries):
         raise ValueError("daily entries must count orders, not fills")
 
@@ -671,13 +689,14 @@ def _resolve(
     if len(set(refs)) != len(refs) or not set(refs) <= sources.keys():
         raise ValueError("duplicate or unknown report citation")
     if decision_at:
-        cutoff = datetime.fromisoformat(decision_at)
         for key in refs:
-            source = sources[key]
-            if source.purpose == "outcome" or any(
-                datetime.fromisoformat(t) > cutoff for t in (source.at, source.available_at) if t
-            ):
+            if sources[key].purpose == "outcome" or not _visible(sources[key], decision_at):
                 raise ValueError("ineligible decision evidence")
+
+
+def _visible(source: Source, instant: str) -> bool:
+    cutoff = datetime.fromisoformat(instant)
+    return all(datetime.fromisoformat(t) <= cutoff for t in (source.at, source.available_at) if t)
 
 
 class Investigation(

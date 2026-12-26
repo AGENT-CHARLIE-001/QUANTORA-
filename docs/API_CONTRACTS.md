@@ -7,12 +7,15 @@ Design specification for the 14-day build. Examples use fictional accounts and i
 
 ## 1. Conventions
 
-All paths are relative to `/api/v1`. Use JSON UTF-8 except the SSE response. Pydantic v2 models define request and response schemas. Publish the generated OpenAPI document when implemented and check examples against it in CI. Treat field removal, incompatible type changes and new required inputs as breaking changes.
+All paths are relative to `/api/v1`. The exported paths and `stream_url` already include that prefix, so a client base URL such as `VITE_API_BASE_URL` holds the origin only, for example `http://127.0.0.1:8001`. Never add the prefix twice. Use JSON UTF-8 except the SSE response. Pydantic v2 models define request and response schemas. Publish the generated OpenAPI document when implemented and check examples against it in CI. Treat field removal, incompatible type changes and new required inputs as breaking changes.
 
 - Authenticate with one header, either `Authorization: Bearer <jwt>` or `X-API-Key: <key>`. Reject both together. No secrets in URLs, event payloads or logs. Leave health and local login unauthenticated. Provision scoped keys outside the public API during local setup.
 - Derive account and scopes from the verified principal. Reject unknown command fields, including owner, role, provider URL, price override on execution and arbitrary tool names. A reviewer gets only the review identity and explicitly authorised diagnostics.
 - IDs are opaque strings. Dates use YYYY-MM-DD. Instants include a timezone offset. Use UTC for transport or an explicit exchange offset. Session dates use Asia/Kolkata. Money is a decimal string in INR with at most six fractional digits. Display at two decimals. Whole quantities are positive JSON integers. A missing mark is null, never zero.
-- Limit JSON bodies to 64 KiB including streamed input. Limit each question to 4,000 characters. Enforce 10 new investigations per principal per minute. Proposed defaults for local development are two simultaneous SSE connections per principal and five login attempts per source per minute. Return Retry-After in seconds on throttling.
+- Null and absent differ. A required field that is null is known but unavailable. An optional field is omitted when it has no value, and an explicit null is rejected with 422. The generated schema marks which fields are required.
+- Whole numbers stay between their documented minimum and 9007199254740991 (2^53 − 1), the largest integer a JavaScript client reads exactly. Impossible dates and times such as 2026-02-30 or T25:00:00Z are invalid.
+- Every array has a limit. 10,000 applies to cited sources, evidence references, fills and positions. 2,000 applies to findings, F03 sessions, limitations and failed_work. A trade selection or a page holds at most 100. The generated schema gives the smaller limits. These are safety limits, not page sizes. A producer that would exceed one reports failed work and never truncates.
+- Limit JSON bodies to 64 KiB including streamed input. Limit each question to 4,000 characters. Enforce 10 new investigations per principal per minute. Proposed defaults for local development are two simultaneous SSE connections per principal and five login attempts per source per minute. Return 429 RATE_LIMITED with Retry-After in seconds on throttling.
 - Return X-Request-ID on every response. A trace_id correlates an investigation or failed command with local logs. Never include private reasoning. Use Cache-Control: no-store for account data, credentials and streams.
 - The server controls mode. `offline_replay` uses seeded inputs and labelled recorded steps. `connected_evaluation` uses approved model calls on eligible synthetic data. Degradation preserves mode and adds limitations. No local model or real trading route exists.
 
@@ -110,7 +113,7 @@ Require positive limits, exposure ≤ 100 and valid HH:mm. Return rule_id, versi
 
 The following example starts with a separate fresh simulation account and fictional ABC quoted at ₹200. Q-001 is a seeded historical example. Use a wall-clock expiry independent of the replay instant.
 
-**POST /paper/previews** — Supply instrument_id, segment, side and quantity. A buy requires a positive stop below the current simulated price. A sell requires the matching trade_id and full remaining quantity, with no stop. Invalid field types return 422. Domain violations return 200 with all confirmed failures. A missing required snapshot yields incomplete unless another rule is already violated. Both outcomes have null preview_id and expires_at.
+**POST /paper/previews** — Supply instrument_id, segment, side and quantity. A buy requires a positive stop below the current simulated price. A sell requires the matching trade_id and full remaining quantity, with no stop. Invalid field types return 422. A missing or foreign trade_id or an unknown instrument_id returns the generic 404. Domain violations return 200 with all confirmed failures. A missing required snapshot yields incomplete unless another rule is already violated. Both outcomes have null preview_id and expires_at.
 
 ```json
 {"instrument_id":"sim_abc","segment":"intraday","side":"buy","quantity":100,"stop":"190.00"}
@@ -154,9 +157,9 @@ Checks use pass, violation or unknown. A conforming exit checks ownership, quant
 }
 ```
 
-**POST /paper/advance** — Proposed simulator-only command. Require Idempotency-Key and `{"expected_revision":8,"to":"2026-12-15T15:30:00+05:30"}`. Advance strictly forward within the seeded calendar. Process crossed sessions in order. Return replay_at, account_revision, auto_closed_trade_ids and unresolved_trade_ids. Do not generate a price for missing data. A repeated advance with the same key returns the stored outcome. No broker action is possible.
+**POST /paper/advance** — Proposed simulator-only command. Require Idempotency-Key and `{"expected_revision":8,"to":"2026-12-15T15:30:00+05:30"}`. Advance strictly forward within the seeded calendar. An instant equal to or earlier than the current replay time returns 422. A stale expected_revision returns 409. Process crossed sessions in order. Return replay_at, account_revision, auto_closed_trade_ids and unresolved_trade_ids. Do not generate a price for missing data. A repeated advance with the same key returns the stored outcome. No broker action is possible.
 
-**Idempotency** — Use an opaque 16–128 character key per user intent. Bind it to principal, operation and canonical request. Reuse it after an uncertain response. A matching committed receipt wins even after expiration. Changed payload with that key → 409 IDEMPOTENCY_CONFLICT. Different key on a consumed preview → 409 PREVIEW_CONSUMED. Changed quote, clock, rules, account or expiry → 409 PREVIEW_STALE. Obtain a fresh preview and explicit consent. Never silently retry writes.
+**Idempotency** — Use an opaque 16–128 character key per user intent. A missing or invalid key returns 422. Bind it to principal, operation and canonical request. Reuse it after an uncertain response. A matching committed receipt wins even after expiration. Changed payload with that key → 409 IDEMPOTENCY_CONFLICT. Different key on a consumed preview → 409 PREVIEW_CONSUMED. Changed quote, clock, rules, account or expiry → 409 PREVIEW_STALE. Obtain a fresh preview and explicit consent. Never silently retry writes.
 
 ## 5. Investigations and follow-ups
 
@@ -170,7 +173,7 @@ Checks use pass, violation or unknown. A conforming exit checks ownership, quant
 | F04 | Claim text in question or inputs, optional symbol, ≤5 atomic claims | Original and interpreted claims, observed values, verdict and source time |
 | F05 | Instrument, entry, quantity, segment and stop | Read-only risk checks. No executable ID |
 
-For multiple explicit workflows, key inputs by workflow ID. Shared trade_ids and as_of apply to all relevant workflows. Apply the F02 date range as an additional filter within the authorised selection. A completed F02 may exclude the F01 trade when its entry session falls outside that range. Count only eligible trades in F02 coverage. An in-scope lookup failure must be reported in failed_work or a failed section. Preserve surviving verified results as partial. Never fetch an unrelated trade through thread history.
+For multiple explicit workflows, key inputs by workflow ID. Shared trade_ids and as_of apply to all relevant workflows. Apply the F02 date range as an additional filter within the authorised selection. A completed F02 may exclude the F01 trade when its entry session falls outside that range. Count only eligible trades in F02 coverage. Name an in-scope trade whose lookup failed in F02.unassessed, or fail the whole section. Free text in failed_work does not account for a trade. Preserve surviving verified results as partial. Never fetch an unrelated trade through thread history.
 
 When F05 is selected, the outer instrument_id belongs to F05. A nested F05 ID must agree. F04 may independently resolve a different symbol. Reject contradictory explicit references and incomplete explicit proposals with 422. Clarify ambiguous free text.
 
@@ -198,7 +201,35 @@ Omitting inputs.F01.hypothetical defaults to enabled, as in F01-A. Explicit fals
 
 **GET /investigations/{id}** — Always return investigation_id, thread_id, trace_id, revision, status, mode, as_of and workflows. Queued or running responses can include current_stage. A paused response adds clarification with field and question. Failed responses carry a safe error. A terminal report includes findings, sources and limitations. Partial reports preserve verified findings and missing sections. The client renders hypothetical scenarios separately.
 
-**Live response examples** — Use the canonical [completed Q-001 report](../contracts/examples/q-001-completed.json) and [missing-stop report](../contracts/examples/q-001-missing-stop.json). Every completed or partial report requires workflow_results keyed by selected workflow, with one outcome per selection. A successful inconclusive check can complete. Partial requires failed work and surviving verified results.
+**Live response examples** — Use the canonical [completed Q-001 report](../contracts/examples/q-001-completed.json) and [missing-stop report](../contracts/examples/q-001-missing-stop.json). Every completed or partial report requires workflow_results keyed by selected workflow, with one outcome per selection. A successful inconclusive check can complete. Partial requires failed work and surviving verified results. A job with no surviving result is failed.
+
+Further examples cover [partial](../contracts/examples/q-001-partial.json), [paused](../contracts/examples/q-001-needs-clarification.json), [failed](../contracts/examples/q-001-failed.json) and [cancelled](../contracts/examples/q-001-cancelled.json) jobs, [F02 with unassessed trades](../contracts/examples/f02-partial.json), [F03](../contracts/examples/f03-completed.json), [F04](../contracts/examples/f04-completed.json) and [F05](../contracts/examples/f05-violation.json).
+
+**Core amounts** — A finding of kind gross_pnl, planned_risk, limit_excess or loss_beyond_plan repeats a typed amount from its section and must equal it. Without that section the finding is rejected.
+
+| Finding kind | Typed source |
+|---|---|
+| gross_pnl, loss_beyond_plan | F01 closed trade |
+| planned_risk | F01 closed trade. Without one, an F02 planned_risk rule |
+| limit_excess | F02 planned_risk rule, for the F01 trade when F02 assessed its risk |
+| planned_risk, limit_excess in a report without F01 and F02 | F05 planned_risk check and F05.limit_excess |
+
+A finding taken from F02 or F05 shares at least one citation with the rule or check it repeats.
+
+**F02 accounting** — Every eligible trade has exactly one outcome. from_date and to_date on the result repeat the applied range by entry session, when there was one. Trades outside it are not eligible and are not listed. The selection limit of 100 covers both lists.
+
+| Outcome | Where | Coverage numerator | Coverage denominator | Compliance denominator | Effect on status |
+|---|---|---|---|---|---|
+| pass or violation | assessments | Yes | Yes | Yes | None |
+| unknown | assessments | No | Yes | No | None |
+| no_applicable_rule | unassessed | No | Yes | No | None |
+| lookup_failed | unassessed | No | Yes | No | Partial, or failed when nothing survives |
+
+Coverage is assessed / eligible and compliance is passes / assessed. A zero denominator is unavailable. Use no_applicable_rule only when the lookup succeeded and no rule was active at entry. A recorded plan always carries a risk ceiling, so its trade has an applicable rule.
+
+A report proves that the outcomes are distinct, that the counts match them and that an F01 closed trade inside the range is included. It does not carry the resolved selection, so it cannot show that a trade known only to F02 was left out. The F02 service must test that against its selection.
+
+**F03 daily entries** — Report each session once and cite only fills executed in that session by Asia/Kolkata date. A fill at 2026-12-10T19:00:00Z belongs to 11 December. Frequency.check compares the count with an inclusive limit and carries threshold, rule_version, rule_effective_at and session_opens_at. The version effective when the session opened judges the whole session, so a change during the session applies from the next one. Omit check only when no entry limit applied. If the limit, count or opening time could not be determined, send check with state unknown and a reason. The contract detects a superseded version only when another row of the same report cites the later one, so the F03 service must test its version selection.
 
 F01 includes the cited timeline and comparisons. F02 records versioned assessments, compliance and coverage. Missing stop alone retains gross −4500.00, an unknown risk rule, structured unavailable limit_excess and coverage 0/1. F03 groups depend on the metric. For holding_seconds, after_win and after_loss mean winning and losing trades. For next_entry_inr they describe the preceding trade. F04 cites market evidence. Price bars give exchange, instrument_id, interval, adjustment_basis, OHLC decimal strings and volume. Source at marks close and available_at controls eligibility. F05 proposal excess belongs in workflow_results.F05.limit_excess and remains separate from historical rule assessments.
 
@@ -233,7 +264,7 @@ For Q-001, E3 supplies the ₹1,480 stop and ₹1,000 ceiling. Include accessibl
 
 **POST /investigations/{id}/clarify** — Accept only the requested field, for example `{"expected_revision":4,"field":"trade_id","value":"Q-001"}`. Verify ownership and field schema, resume the same job and return the 202 envelope with a newer revision. Reject obsolete replies with 409. Maximum two clarification cycles. A follow-up after completion creates a new job via POST /investigations with the authorised thread_id.
 
-**POST /investigations/{id}/cancel** — Empty body. Return the investigation ID, revision and resulting status. Repeating a cancel on any terminal state preserves that state. The worker stops pending calls and ignores late results. No paper transaction is reversed.
+**POST /investigations/{id}/cancel** — Empty body. A nonempty body returns 422. Return the investigation ID, revision and resulting status. Repeating a cancel on any terminal state preserves that state. The worker stops pending calls and ignores late results. No paper transaction is reversed.
 
 ## 6. Progress events
 
@@ -266,11 +297,11 @@ data: {"status":"completed","investigation_id":"inv_001"}
 
 ```
 
-For a pause, emit needs_clarification with field, question and revision, then close. Terminal statuses are completed, partial, failed and cancelled. Close after one terminal event. Send comment heartbeats during inactivity. Resume with Last-Event-ID and replay only later events. Deduplicate by investigation and sequence. If history is unavailable return 409 EVENT_WINDOW_EXPIRED before streaming. Fetch current report instead. A disconnected client does not cancel the investigation.
+For a pause, emit needs_clarification with field, question and revision, then close. Terminal statuses are completed, partial, failed and cancelled. Close after one terminal event. Send comment heartbeats during inactivity. Resume with Last-Event-ID, 1 to 16 digits, and replay only later events. A malformed value returns 422. Deduplicate by investigation and sequence. If history is unavailable return 409 EVENT_WINDOW_EXPIRED before streaming. Fetch current report instead. A disconnected client does not cancel the investigation.
 
 ## 7. Errors, CLI and test gates
 
-Only 422 VALIDATION_ERROR may include optional fields. See the [canonical validation error](../contracts/examples/validation-422.json). Supply 1–32 entries with an allowlisted schema path and machine code. Omit fields when absent. Map unknown keys to a safe enclosing path. Never echo rejected values, arbitrary keys or raw exceptions. Missing and foreign resources retain the same generic 404.
+Only 422 VALIDATION_ERROR may include optional fields. See the [canonical validation error](../contracts/examples/validation-422.json). Supply 1–32 entries with an allowlisted schema path and machine code. Omit fields when absent. Map unknown keys to a safe enclosing path. Never echo rejected values, arbitrary keys or raw exceptions. Header problems use the paths Idempotency-Key and Last-Event-ID. Missing and foreign resources retain the same generic 404. A malformed ID in the path returns that 404 too, never a 422.
 
 ```json
 {"code":"PREVIEW_STALE","message":"The replay price changed. Review a new preview before confirming.","retryable":false,"trace_id":"tr_001"}
@@ -282,7 +313,7 @@ Only 422 VALIDATION_ERROR may include optional fields. See the [canonical valida
 | 404 | Missing or foreign object. Do not expose owner information |
 | 409 | State conflict. Refresh relevant data or reconcile the original key |
 | 413 / 422 | Too large or invalid. Return safe field paths, never echoed secrets |
-| 429 | Respect Retry-After. Bound total waiting by the investigation deadline |
+| 429 | Code RATE_LIMITED, as in the [example](../contracts/examples/error-429.json). Respect Retry-After. Bound total waiting by the investigation deadline |
 | 500 / 503 | Unexpected failure or required dependency unavailable. Show trace ID. Reconcile uncertain writes before retry |
 
 A contradiction or insufficient evidence is a valid finding. After 202, provider failures belong in job status and events. One investigation has at most 60 active seconds per execution window, three model rounds and eight logical tools across branches. Keep remaining call budgets on clarification. Retry only transient reads, at most twice.
@@ -290,13 +321,14 @@ A contradiction or insufficient evidence is a valid finding. After 202, provider
 ### Example calls for the planned client
 
 ```bash
-BASE=http://localhost:8000/api/v1
+# The origin only. 8001 is the default API_PORT in .env.example. Port 8000 is internal to Compose.
+ORIGIN=http://127.0.0.1:8001
 curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"workflows":["F01","F02"],"trade_ids":["Q-001"],"as_of":"2026-12-15T12:00:00+05:30"}' \
-  "$BASE/investigations"
+  "$ORIGIN/api/v1/investigations"
 # Set ID to the returned investigation_id.
-curl -N -H "Authorization: Bearer $TOKEN" "$BASE/investigations/$ID/events"
-curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/investigations/$ID"
+curl -N -H "Authorization: Bearer $TOKEN" "$ORIGIN/api/v1/investigations/$ID/events"
+curl -sS -H "Authorization: Bearer $TOKEN" "$ORIGIN/api/v1/investigations/$ID"
 quantora investigate --trade Q-001 --workflow F01,F02 --as-of 2026-12-15T12:00:00+05:30 --json
 ```
 

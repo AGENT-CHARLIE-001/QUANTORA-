@@ -156,6 +156,8 @@
             "observed": 6,
             "threshold": 5,
             "rule_version": 1,
+            "rule_effective_at": "2026-12-10T09:15:00+05:30",
+            "session_opens_at": "2026-12-10T09:15:00+05:30",
             "evidence": [
               "R1"
             ]
@@ -174,6 +176,8 @@
             "observed": 1,
             "threshold": 5,
             "rule_version": 1,
+            "rule_effective_at": "2026-12-10T09:15:00+05:30",
+            "session_opens_at": "2026-12-11T09:15:00+05:30",
             "evidence": [
               "R1"
             ]
@@ -190,6 +194,8 @@
             "observed": 5,
             "threshold": 5,
             "rule_version": 1,
+            "rule_effective_at": "2026-12-10T09:15:00+05:30",
+            "session_opens_at": "2026-12-14T09:15:00+05:30",
             "evidence": [
               "R1"
             ]
@@ -206,6 +212,8 @@
             "observed": 2,
             "threshold": null,
             "rule_version": null,
+            "rule_effective_at": null,
+            "session_opens_at": "2026-12-15T09:15:00+05:30",
             "evidence": [],
             "reason": "No entry limit version was found for this session."
           }

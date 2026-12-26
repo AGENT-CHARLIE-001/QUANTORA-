@@ -235,7 +235,16 @@ def test_header_names_are_safe_field_paths() -> None:
 
 
 def frequency(entries: int, state: str, **changes: Any) -> dict[str, Any]:
-    check = dict(state=state, observed=entries, threshold=5, rule_version=1, evidence=["M"])
+    opened = "2026-12-15T09:15:00+05:30"
+    check = dict(
+        state=state,
+        observed=entries,
+        threshold=5,
+        rule_version=1,
+        rule_effective_at=opened,
+        session_opens_at=opened,
+        evidence=["M"],
+    )
     return dict(session="2026-12-15", entries=entries, evidence=["M"], check={**check, **changes})
 
 
@@ -251,7 +260,11 @@ def test_frequency_limit_is_inclusive(entries: int, state: str, wrong: str) -> N
 
 def test_unknown_frequency_keeps_the_count() -> None:
     no_limit: dict[str, Any] = dict(
-        threshold=None, rule_version=None, evidence=[], reason="No version found."
+        threshold=None,
+        rule_version=None,
+        rule_effective_at=None,
+        evidence=[],
+        reason="No version found.",
     )
     accept(r.Frequency, frequency(3, "unknown", **no_limit))
     accept(r.Frequency, frequency(3, "unknown", observed=None, reason="Ambiguous entry time."))
@@ -559,7 +572,9 @@ def test_eligible_trade_cannot_be_dropped_silently(stop: str | None) -> None:
     scopes: list[dict[str, Any]] = [{}, {"from_date": "2026-12-14"}, {"to_date": "2026-12-15"}]
     for scope in scopes:
         reject(jobs.Report, mixed("T-2", stop=stop, **scope))
-        failed = mixed("T-2", stop=stop, failed_work=["Q-001 rule lookup"], **scope)
+        lost = dict(trade_id="Q-001", outcome="lookup_failed", reason="Rule lookup timed out.")
+        failed = mixed("T-2", stop=stop, unassessed=[lost], **scope)
+        failed["workflow_results"]["F02"]["coverage"]["denominator"] = 2
         reject(jobs.Report, failed)
         failed["status"] = "partial"
         accept(jobs.Report, failed)
@@ -640,6 +655,8 @@ def test_excluded_trade_cannot_report_an_excess() -> None:
     rule.update(state="violation", observed="2000", limit_excess="1000")
     data["workflow_results"]["F02"]["assessments"][0]["state"] = "violation"
     data["workflow_results"]["F02"]["compliance"]["numerator"] = 0
+    reject(jobs.Report, data)
+    data["findings"][-1]["evidence"] = ["B2", "P2"]
     accept(jobs.Report, data)
 
 

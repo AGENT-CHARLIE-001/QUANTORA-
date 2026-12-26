@@ -90,10 +90,14 @@ Only simulated market fills are supported. A long entry opens one position. A se
 **Confirmation protocol**
 
 1. Verify identity, confirmation scope and explicit consent. Hash the canonical validated payload. Begin a short transaction, serialising identical keys with a unique receipt reservation. On an existing committed key, reject a different hash with 409 or return the original receipt before expiry checks.
-2. Lock the account row using SELECT FOR UPDATE. Lock the scoped preview, position and relevant snapshot rows in a fixed order. All writers, including rule updates, replay advances and session close, participate in the same account revision protocol.
-3. Reject an expired, consumed or changed preview with 409. Recompute quantity, balance and rules from the locked snapshot. No network or model calls inside a transaction. Roll back reservations on rejection.
+2. Lock the account row using SELECT … FOR NO KEY UPDATE, then the scoped preview and position the same way, in that order. Immutable rule, plan and observation rows are read without a lock. All writers, including rule updates, replay advances and session close, take the account lock before changing its state and participate in the same account revision protocol. After acquiring the locks, re-read and revalidate the account revision and the preview. A confirmation that waited and finds the preview consumed rolls back its receipt reservation and returns 409 PREVIEW_CONSUMED.
+3. Reject an expired or changed preview with 409 PREVIEW_STALE. Recompute quantity, balance and rules from the locked snapshot. No network or model calls inside a transaction. Roll back reservations on rejection.
 4. Insert the order, fill and cash movement. Update position and balance, increment revision, consume the preview and finalise the receipt. Commit all or none. Respond only after commit.
 5. If a response is lost, reconcile with the same key and payload. Never generate a fresh key for an uncertain outcome. Automatic transport retries are disabled for order writes.
+
+**Why not FOR UPDATE** — Inserting the receipt in step 1 already holds a KEY SHARE lock on the account through its foreign key. Two confirmations that then ask for FOR UPDATE wait for each other and PostgreSQL aborts one with a deadlock, so the client gets a server error instead of 409. FOR NO KEY UPDATE is compatible with KEY SHARE and still allows one writer at a time. It is sufficient because confirmation never changes a key column of the account.
+
+**Service and database boundary** — [DATABASE_SCHEMA §4](DATABASE_SCHEMA.md#4-transactions-and-recovery) lists which rules the database enforces and which the services own and must test against PostgreSQL.
 
 **Race cases** — Two keys using one preview produce one fill and one conflict. Two identical simultaneous requests return the same receipt. Two competing previews cannot spend the same cash. If an automatic close wins the lock, a stale user exit fails safely.
 

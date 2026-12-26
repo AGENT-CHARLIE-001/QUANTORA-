@@ -120,3 +120,26 @@ RULES = json.loads(BLOCKS[2])
 def test_schema_rejects_values_the_server_always_rejects(name: str, good: Any, bad: Any) -> None:
     assert valid(name, good)
     assert not valid(name, bad)
+
+
+def test_export_documents_session_limits_and_times() -> None:
+    schemas = DOCUMENT["components"]["schemas"]
+    frequency = schemas["Frequency"]
+    assert "check" not in frequency["required"]
+    assert "no entry limit applied" in frequency["properties"]["check"]["description"]
+    assert {"rule_effective_at", "session_opens_at"} <= set(schemas["FrequencyCheck"]["required"])
+    about = DOCUMENT["info"]["description"]
+    for text in ("T25:00:00Z", "10,000", "2,000", "never truncates"):
+        assert text in about
+    limits = [
+        response["description"]
+        for path in DOCUMENT["paths"].values()
+        for item in path.values()
+        for status, response in item["responses"].items()
+        if status == "429"
+    ]
+    assert len(limits) == 3 and all("RATE_LIMITED" in text for text in limits)
+    reply = dict(expected_revision=1, field="as_of", value="2026-12-15T23:59:59Z")
+    assert valid("InstantReply", reply)
+    for bad in ("T25:00:00Z", "T10:60:00Z", "T10:00:60Z"):
+        assert not valid("InstantReply", dict(reply, value=f"2026-12-15{bad}"))
