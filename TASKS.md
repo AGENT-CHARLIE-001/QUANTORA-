@@ -59,10 +59,10 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths |
 |---|---|---|---|---|---|---|
-| P1-05-C02 | CA-01 | feature/p1-05-c02-ca01 | active | — | CB-R-05-C02, not started | Reserved |
-| P1-02-C05 | CA-02 | feature/p1-02-c05-ca02 | review | eb900a4ca2fd363f144f4a2849e54320d817c72b | CB-R-02-C05 requested | Author released, held for corrections |
+| P1-05-C02 | CA-01 | feature/p1-05-c02-ca01 | review | 3d0b3ea09ffe8554f528cd027026d82f36a80830 | CB-R-05-C02 in progress | Author released, held for corrections |
+| P1-02-C05 | CA-02 | feature/p1-02-c05-ca02 | verified | eb900a4ca2fd363f144f4a2849e54320d817c72b | CB-R-02-C05 verified, no Critical, High or Medium | Released |
 | P1-07-T01 | CA-03 | feature/p1-07-t01-ca03 | verified | 72b6cb19a485ffff1a80103f2ae9103672466709 | CB-R-07-T01 verified, no Critical, High or Medium | Released |
-| P1-08-C02 | CB-02 | feature/p1-08-c02-cb02 | active | — | CA-R-08-C02, not started | Reserved |
+| P1-08-C02 | CB-02 | feature/p1-08-c02-cb02 | review | 46d65eda4bd84b3875c25b8ac639f44fe8736e2e | CA-R-08-C02 in progress | Author released, held for corrections |
 | P1-07 | CB-01 | feature/p1-07-cb01 | active | — | CA-R-07, not started | Reserved |
 | P1-W03-COMB | CA-00 | feature/p1-w03-combined, not created | blocked on all five | — | Fresh Session B reviewer with no W03 authorship or review | Not started |
 
@@ -78,7 +78,7 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
   depends_on: ["P1-05","P1-05-C01"]
   acceptance_ids: ["W02-P17","W02-COMB-F2","W02-COMB-F4","W02-COMB-F5 session date","W02-COMB-F6 DATABASE_SCHEMA","F09","G1"]
   integration_order: 1
-  state: "active"
+  state: "review"
 - task: "P1-02-C05"
   owner: "CA-02"
   reviewer: "CB-R-02-C05, fresh non-author"
@@ -90,7 +90,7 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
   depends_on: ["P1-02-C04","P1-06"]
   acceptance_ids: ["W02-COMB-F1","W02-COMB-F3","W02-COMB-F5 frozen flag","W02-COMB-F6 API and LLD","Q-001","G1"]
   integration_order: 2
-  state: "review"
+  state: "verified"
 - task: "P1-07-T01"
   owner: "CA-03"
   reviewer: "CB-R-07-T01, fresh non-author"
@@ -114,7 +114,7 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
   depends_on: ["P1-08-C01"]
   acceptance_ids: ["P108-C01R2-F1","P108-F2","W02-COMB-F7","G1"]
   integration_order: 4
-  state: "active"
+  state: "review"
 - task: "P1-07"
   owner: "CB-01"
   reviewer: "CA-R-07, fresh non-author"
@@ -154,6 +154,21 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 | P107-T01-F1 | Low | No test runs the command-line entry. Without its exit code line, all tests pass and drift is never reported as a failure | A later edit could silence the drift check | CA-03. The combined W03 review must show the real step failing on altered files | Before freeze |
 | P107-T01-F2 | Low | An extra file in generated/ is not reported | A stale file could stay in use | CA-03 | Before freeze |
 | P107-T01-F3 | Low | Once P1-07 is integrated, deleting frontend/src/api turns the check back into a warning | A removed client would not fail CI | CA-03 | After P1-07 integration, before freeze |
+
+**P1-05-C02 evidence, CA-00 reproduction, not a review verdict.** 3d0b3ea09ffe8554f528cd027026d82f36a80830 is one commit on the base in seven reserved files. On a clean export the CI database step passed with 381 tests and none skipped, and the no-network Python step with 580. [CI run 51986979696](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51986979696) succeeded. The author reports 23 of 23 mutations caught and one earlier timeout of an existing failed-login test on a busy machine.
+
+**P1-08-C02 submitted.** 46d65eda4bd84b3875c25b8ac639f44fe8736e2e, four files. [CI run 51986976898](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51986976898) succeeded.
+
+- **W03-D11.** An in-process server can still print, use its own loggers or leave a thread running after a probe. Accepted for now, subject to the review, because probes run by hand on synthetic input. CB-02 settles process isolation before any connected runner, together with P108-C01R2-F2 to F4.
+
+**P1-02-C05 verdict.** CB-R-02-C05 verified eb900a4ca2fd363f144f4a2849e54320d817c72b. The reviewer confirmed the 422 and 500 outcomes in W03-D10 and suggests retryable false on that 500, which P2-04 must consider.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P102-C05-F1 | Low | Offsets beyond 15:59 validate, but PostgreSQL refuses them as text. A bound datetime works | A 500 instead of 422 if a service passes the string | CA-02 for the text. P2-01 and P2-05 test it | Before freeze |
+| P102-C05-F2 | Low | The text of a validation exception shows the refused value for ClarifyCommand, PreviewCommand and Investigation, and unknown keys for any model. The public Error is safe | User text reaches a log if a service logs the exception | CA-02 for the models. CA-01 for logging | P2-01 |
+| P102-C05-F3 | Low | Range and rounding of calculated percentages and average_entry are not stated | Extreme values have no defined outcome | CA-02. P2-05 tests it | Before freeze |
+| P102-C05-F4 | Low | API_CONTRACTS section 1 overstates two rules: database owner checks, and 422 for every NUL | A reader expects the wrong status or control | CA-02 | Before freeze |
 
 **P1-02-C05 evidence, CA-00 reproduction, not a review verdict.** eb900a4ca2fd363f144f4a2849e54320d817c72b is three commits on the base in ten reserved files. Export 1.0.0-draft.5, 13 operations, unfrozen, SHA-256 7c6695c6fb897c58b3539948f874381fad5f93bc54d3a53a857ffa76fc793514 with two hash seeds. At 35420e0 the no-network Python step exited 0 with 633 tests. The last commit changes API_CONTRACTS only. The generator produces the same TypeScript types as before apart from comments. W03-G1 is fixed.
 
