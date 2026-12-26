@@ -111,6 +111,8 @@ def test_transient_faults_get_two_retries(fault: httpx.Response | Exception, cod
         (status(204), "REQUEST_REJECTED"),
         (status(302, Location="https://elsewhere.invalid/"), "REQUEST_REJECTED"),
         (httpx.Response(200, json={}), "INVALID_OUTPUT"),
+        # Covers malformed HTTP as well as an early close, so it is not assumed transient.
+        (httpx.RemoteProtocolError("x"), "PROVIDER_ERROR"),
         (RuntimeError("x"), "PROVIDER_ERROR"),
     ],
 )
@@ -146,10 +148,11 @@ def test_oversized_bodies_stop_early_and_close() -> None:
     sent = 0
     closed = False
 
-    class Endless(httpx.AsyncByteStream):
+    class Oversized(httpx.AsyncByteStream):
         async def __aiter__(self) -> AsyncIterator[bytes]:
             nonlocal sent
-            while True:
+            # Finite, so a missing size check fails instead of filling memory.
+            for _ in range(10):
                 sent += 64 * 1024
                 yield b" " * 64 * 1024
 
@@ -157,7 +160,7 @@ def test_oversized_bodies_stop_early_and_close() -> None:
             nonlocal closed
             closed = True
 
-    assert summary(market(Script(httpx.Response(200, stream=Endless())))) == (
+    assert summary(market(Script(httpx.Response(200, stream=Oversized())))) == (
         "RESPONSE_TOO_LARGE",
         1,
     )
