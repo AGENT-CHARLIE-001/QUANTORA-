@@ -1,9 +1,9 @@
 """Activation gate and the only record a probe may emit."""
 
 from collections.abc import Mapping
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, SerializerFunctionWrapHandler, model_serializer
 
 from app.contracts.common import Count, Wire
 
@@ -47,6 +47,14 @@ class Diagnostic(Wire):
     attempts: Count = 0
     elapsed_ms: Count = 0
     schema_fingerprint: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    # MCP only. None means not observed. The count is the most seen in any attempt.
+    unapproved_tools: Count | None = None
+    handshake_changed: bool | None = None
+
+    @model_serializer(mode="wrap")
+    def _marked(self, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """No dump option may leave the marker out."""
+        return {"evidence": self.evidence, **dump(self)}
 
 
 _ACCESS: dict[Provider, tuple[str, str]] = {

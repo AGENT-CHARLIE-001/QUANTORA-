@@ -21,4 +21,10 @@ Synthetic assumptions awaiting an authorised connected probe:
 Limits of the in-process MCP session: message size is checked only after the SDK has built the
 objects, so it does not bound memory. A tool that changes without a list_changed notification
 between discovery and the call cannot be seen. A real transport must bound raw bytes itself.
+The SDK server also captures every Python warning in the process while it handles a message, and
+until the last probe ends if probes overlap. Unrelated warnings raised in that time can be lost.
+
+An unapproved tool, or a change to the server's instructions, website or any other handshake
+detail, is recorded as a count or a flag without its text and does not block an unchanged
+approved tool. A different server name or version does.
 """

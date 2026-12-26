@@ -2,9 +2,12 @@ import asyncio
 import json
 import logging
 import warnings
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from contextvars import copy_context
 from datetime import datetime, timedelta
+from math import inf, nan
 from typing import Any
 
 import pytest
@@ -18,6 +21,7 @@ from mcp.types import (
     InitializedNotification,
     JSONRPCMessage,
     JSONRPCNotification,
+    JSONRPCResponse,
     ListToolsRequest,
     ListToolsResult,
     ServerNotification,
@@ -30,7 +34,7 @@ from mcp.types import (
 )
 
 from scripts.probes.gate import Diagnostic
-from scripts.probes.mcp_probe import APPROVED, fingerprint, probe_mcp
+from scripts.probes.mcp_probe import APPROVED, _quiet, fingerprint, probe_mcp
 from tests.probes.probe_support import (
     AS_OF,
     BAD_WINDOWS,
@@ -239,6 +243,116 @@ def test_only_a_local_read_only_entry_grants_permission(monkeypatch: pytest.Monk
     assert fake.opened == 0
 
 
+def reversed_keys(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return value
+    return {key: reversed_keys(item) for key, item in reversed(value.items())}
+
+
+def test_key_order_does_not_change_a_definition() -> None:
+    reordered = changed(inputSchema=reversed_keys(SCHEMA))
+    assert list(reordered.inputSchema) != list(HISTORY.inputSchema)
+    assert fingerprint(reordered) == fingerprint(HISTORY)
+    assert probe(Fake([reordered])).code == "SYNTHETIC_OK"
+
+
+def test_values_json_cannot_hold_are_not_mistaken_for_null() -> None:
+    values = (None, nan, inf, -inf, "NaN", 0)
+    assert len({fingerprint(changed(inputSchema={"x": value})) for value in values}) == 6
+
+
+def test_a_non_finite_number_on_the_wire_is_drift() -> None:
+    fake = Fake()
+
+    async def listing(_: ListToolsRequest) -> ServerResult:
+        # Written past the SDK server, which would turn NaN into null.
+        tool = HISTORY.model_dump(by_alias=True, exclude_none=True) | {"vendorField": nan}
+        context = fake.server.request_context
+        raw = JSONRPCResponse(jsonrpc="2.0", id=context.request_id, result={"tools": [tool]})
+        await context.session._write_stream.send(SessionMessage(JSONRPCMessage(raw)))
+        await asyncio.sleep(10_000)
+        raise AssertionError("the listing was not closed")
+
+    fake.server.request_handlers[ListToolsRequest] = listing
+    assert summary(probe(fake)) == ("SCHEMA_DRIFT", 1)
+    assert fake.calls == []
+
+
+def test_unapproved_tools_are_counted_on_every_page_and_never_named() -> None:
+    fake = Fake([ORDER, ORDER], [HISTORY], [ORDER])
+    result = probe(fake)
+    assert summary(result) == ("SYNTHETIC_OK", 1)
+    assert result.unapproved_tools == 3
+    assert result.handshake_changed is False
+    assert [name for name, _ in fake.calls] == ["synthetic_history"]
+    assert "place_order" not in repr(result) and "CANARY" not in repr(result)
+    assert probe(Fake()).unapproved_tools == 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"instructions": CANARY}, {"website_url": "https://x.invalid"}, {"icons": [Icon(src="x:y")]}],
+)
+def test_a_changed_handshake_is_recorded_without_its_text(change: dict[str, Any]) -> None:
+    fake = Fake()
+    vars(fake.server).update(change)
+    result = probe(fake)
+    assert summary(result) == ("SYNTHETIC_OK", 1)
+    assert result.handshake_changed is True
+    assert "CANARY" not in repr(result) and "x.invalid" not in repr(result)
+
+
+def test_an_oversized_handshake_is_refused() -> None:
+    fake = Fake()
+    # Under the limit in characters, over it in bytes.
+    fake.server.instructions = "\u20b9" * 100_000
+    result = probe(fake)
+    assert summary(result) == ("RESPONSE_TOO_LARGE", 1)
+    assert result.handshake_changed is True
+    assert fake.lists == 0 and fake.calls == []
+    # Half the size is only a recorded change.
+    fake.server.instructions = "\u20b9" * 50_000
+    assert probe(fake).code == "SYNTHETIC_OK"
+
+
+def test_server_facts_survive_every_failure() -> None:
+    drifted = changed(description=CANARY)
+    failed = CallToolResult(content=[], isError=True)
+    cases = {
+        "SCHEMA_DRIFT": Fake([ORDER, drifted]),
+        "CAPABILITY_MISSING": Fake([ORDER]),
+        "PROVIDER_ERROR": Fake([ORDER, HISTORY], reply=reply(failed)),
+        "INVALID_OUTPUT": Fake([ORDER, HISTORY], reply=reply(CallToolResult(content=[]))),
+        "TIMEOUT": Fake([ORDER, HISTORY], reply=stuck),
+    }
+    for code, fake in cases.items():
+        fake.server.instructions = CANARY
+        result = probe(fake)
+        assert (result.code, result.unapproved_tools, result.handshake_changed) == (code, 1, True)
+    # Discovery that never finished still reports what it had seen.
+    result = probe(Fake(*[[ORDER]] * 6))
+    assert (result.code, result.unapproved_tools) == ("RESPONSE_TOO_LARGE", 5)
+    # A retry that fails before discovery keeps what an earlier attempt saw.
+    fake = Fake([ORDER, HISTORY], reply=stuck)
+    listing = fake._list
+
+    async def once(request: ListToolsRequest) -> ServerResult:
+        if fake.lists:
+            await asyncio.sleep(10_000)
+        return await listing(request)
+
+    fake.server.request_handlers[ListToolsRequest] = once
+    result = probe(fake)
+    assert (summary(result), result.unapproved_tools) == (("TIMEOUT", 3), 1)
+    # Not observed is not the same as none.
+    fake = Fake()
+    fake.server.name = "other"
+    result = probe(fake)
+    assert (result.unapproved_tools, result.handshake_changed) == (None, True)
+    result = probe(Fake(), "place_order")
+    assert (result.unapproved_tools, result.handshake_changed) == (None, None)
+
+
 async def announce(fake: Fake) -> None:
     session = fake.server.request_context.session
     await session.send_notification(
@@ -440,6 +554,7 @@ def leaky(delay: float, then: str = "reply") -> Fake:
     async def answer() -> CallToolResult:
         await asyncio.sleep(delay)
         await leak(fake)
+        warnings.warn(CANARY, stacklevel=1)
         if then == "raise":
             raise RuntimeError(CANARY)
         if then == "hang":
@@ -461,6 +576,7 @@ def process_state() -> list[object]:
         logging.root.manager.disable,
         logging.getLogRecordFactory(),
         # Where warnings go. The SDK server swaps this for every message it handles.
+        vars(warnings)["_showwarnmsg"],
         vars(warnings)["_showwarnmsg_impl"],
         warnings.showwarning,
         list(warnings.filters),
@@ -475,61 +591,113 @@ def process_state() -> list[object]:
 SDK_LOGGERS = ("root", "client", "mcp.server.lowlevel.server", "app.orders")
 
 
+@pytest.mark.parametrize("capture", [False, True])
 @pytest.mark.parametrize(
-    ("first", "second", "cancel_second"),
+    ("first", "second", "offset", "cancelled"),
     [
-        # The review's timing: the first finishes while the second is still open.
-        ((0.1, "reply"), (0.6, "reply"), False),
+        # The first finishes while the second is still open. These are the two reviews' timings.
+        ((0.1, "reply"), (0.6, "reply"), 0.02, None),
+        ((0.2, "reply"), (0.6, "reply"), 0.1, None),
         # Nested: the second starts later and finishes first.
-        ((0.6, "reply"), (0.1, "reply"), False),
-        ((0.1, "raise"), (0.6, "reply"), False),
-        ((0.6, "reply"), (0.1, "raise"), False),
-        ((0.6, "reply"), (0.1, "hang"), True),
-        ((0.1, "reply"), (0.6, "hang"), True),
+        ((0.6, "reply"), (0.1, "reply"), 0.02, None),
+        ((0.1, "raise"), (0.6, "reply"), 0.02, None),
+        ((0.1, "reply"), (0.6, "raise"), 0.02, None),
+        ((0.6, "reply"), (0.1, "raise"), 0.02, None),
+        # Cancelled at 0.3 s, before the other one warns, and after everything else is done.
+        ((0.1, "hang"), (0.6, "reply"), 0.02, 0),
+        ((0.6, "reply"), (0.1, "hang"), 0.02, 1),
+        ((0.1, "reply"), (0.2, "hang"), 0.02, 1),
     ],
 )
 def test_overlapping_probes_leak_nothing_and_restore_process_state(
     first: tuple[float, str],
     second: tuple[float, str],
-    cancel_second: bool,
+    offset: float,
+    cancelled: int | None,
+    capture: bool,
     caplog: pytest.LogCaptureFixture,
     capfd: pytest.CaptureFixture[str],
+    warned: list[str],
 ) -> None:
     caplog.set_level(logging.DEBUG)
 
-    async def start(fake: Fake) -> None:
+    async def start(fake: Fake, wait: float) -> None:
+        await asyncio.sleep(wait)
         await probe_mcp(connected("nse_mcp"), fake.server, "read_bars", ARGUMENTS, as_of=AS_OF)
         # The caller is heard again at once, even while the other probe is still open.
         logging.info("caller")
 
     async def scenario() -> int:
-        one = asyncio.create_task(start(leaky(*first)))
-        await asyncio.sleep(0.02)
-        two = asyncio.create_task(start(leaky(*second)))
+        tasks = [
+            asyncio.create_task(start(leaky(*first), 0)),
+            asyncio.create_task(start(leaky(*second), offset)),
+        ]
         spoken = 0
-        while not (one.done() and two.done()):
+        while not all(task.done() for task in tasks):
             # An unrelated task using the same loggers must still be heard.
             for name in SDK_LOGGERS:
                 logging.getLogger(None if name == "root" else name).info("unrelated %d", spoken)
                 spoken += 1
             await asyncio.sleep(0.05)
-            if cancel_second and spoken > 4 * 16:
-                two.cancel()
-        assert two.cancelled() == cancel_second
+            if cancelled is not None and asyncio.get_running_loop().time() > 0.3:
+                tasks[cancelled].cancel()
+        assert [task.cancelled() for task in tasks] == [cancelled == 0, cancelled == 1]
         return spoken
 
     for name in SDK_LOGGERS[1:]:
         logging.getLogger(name)
-    before = process_state()
-    spoken = run(scenario())
-    assert process_state() == before
+    logging.captureWarnings(capture)
+    try:
+        before = process_state()
+        spoken = run(scenario())
+        assert process_state() == before
+        warnings.warn("after the probes", stacklevel=1)
+    finally:
+        logging.captureWarnings(False)
+    # captureWarnings sends it to the log instead of the normal warning output.
+    assert ("after the probes" in caplog.text) == capture
+    assert warned == ([] if capture else ["after the probes"])
     unrelated = [r.getMessage() for r in caplog.records if r.getMessage().startswith("unrelated")]
     assert unrelated == [f"unrelated {n}" for n in range(spoken)]
-    assert spoken > 4 * 5
+    assert spoken >= 4 * 6
     callers = [r for r in caplog.records if r.getMessage() == "caller"]
-    assert len(callers) == (1 if cancel_second else 2)
+    assert len(callers) == (2 if cancelled is None else 1)
     output = capfd.readouterr()
     assert "CANARY" not in caplog.text + output.out + output.err
+
+
+@pytest.fixture
+def warned() -> Iterator[list[str]]:
+    """Warnings that reach the normal output, which pytest would otherwise collect itself."""
+    heard: list[str] = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("always")
+        warnings.showwarning = lambda message, *_, **__: heard.append(str(message))
+        yield heard
+
+
+def test_only_warnings_from_inside_a_probe_are_dropped(warned: list[str]) -> None:
+    probe_context = copy_context()
+    quiet = _quiet()
+    probe_context.run(quiet.__enter__)
+    probe_context.run(warnings.warn, CANARY)
+    warnings.warn("unrelated", stacklevel=1)
+    probe_context.run(quiet.__exit__, None, None, None)
+    probe_context.run(warnings.warn, "the caller, afterwards")
+    assert warned == ["unrelated", "the caller, afterwards"]
+
+
+def test_probes_in_separate_threads_leak_nothing(
+    warned: list[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    before = process_state()
+    with ThreadPoolExecutor(6) as pool:
+        results = list(pool.map(lambda n: probe(leaky(n / 10)).code, range(12)))
+    assert results == ["SYNTHETIC_OK"] * 12
+    assert process_state() == before
+    assert warned == []
+    assert "CANARY" not in caplog.text
 
 
 def test_the_canary_paths_do_leak_without_a_probe(caplog: pytest.LogCaptureFixture) -> None:

@@ -4,9 +4,10 @@ import asyncio
 import hashlib
 import json
 import logging
+import threading
 import warnings
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import AbstractContextManager, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from typing import Any, NamedTuple
@@ -37,6 +38,7 @@ MAX_PAGES = 5
 
 class Approved(NamedTuple):
     server: tuple[str, str]
+    handshake: str
     remote: str
     read_only: bool
     arguments: type[Wire]
@@ -48,6 +50,7 @@ class Approved(NamedTuple):
 APPROVED = {
     "read_bars": Approved(
         ("synthetic-history", "1"),
+        "15bd21023aa9606573bdaa921d5d43cfc23b88b1e1a302692205226d3c29fcb7",
         "synthetic_history",
         True,
         ReadBars,
@@ -56,28 +59,51 @@ APPROVED = {
 }
 
 
-def fingerprint(tool: Tool) -> str:
+def fingerprint(item: Tool | InitializeResult) -> str:
     """Hash everything the SDK keeps, unknown fields included, so any change needs a review."""
-    definition = json.dumps(tool.model_dump(mode="json", by_alias=True), sort_keys=True)
+    # Not mode="json", which turns NaN and Infinity into null.
+    definition = json.dumps(item.model_dump(by_alias=True), sort_keys=True)
     return hashlib.sha256(definition.encode()).hexdigest()
 
 
 _probing: ContextVar[bool] = ContextVar("probing", default=False)
+_lock = threading.Lock()
 _open = 0
-_warning_state: Any = None
+_muted: AbstractContextManager[None]
+
+
+@contextmanager
+def _mute_warnings() -> Iterator[None]:
+    """Drop warnings raised inside a probe and put the process state back afterwards.
+
+    The SDK server wraps every message in catch_warnings. Interleaved, those swap the output and
+    the filters back in the wrong order. They never touch _showwarnmsg, the one function that
+    every warning passes through, so the check sits there.
+    """
+    hooks = vars(warnings)
+    show = hooks["_showwarnmsg"]
+
+    def outside(message: warnings.WarningMessage) -> None:
+        if not _probing.get():
+            show(message)
+
+    with warnings.catch_warnings():
+        hooks["_showwarnmsg"] = outside
+        try:
+            yield
+        finally:
+            hooks["_showwarnmsg"] = show
 
 
 @contextmanager
 def _quiet() -> Iterator[None]:
-    """Drop SDK records from this probe only. The SDK logs server messages verbatim.
+    """Keep server text out of logs and warnings. Only this probe's own output is dropped.
 
-    The SDK uses the root logger and its own. Tasks it starts inherit this context, other tasks
-    do not. Each probe adds and removes its own filter, so overlap in any order is safe.
-
-    The SDK server also wraps each message in catch_warnings, which does not survive overlap and
-    can leave warnings captured for good. The last probe to finish restores what the first found.
+    The SDK logs server messages verbatim, on the root logger and its own. Tasks it starts inherit
+    this context, other tasks and threads do not. Each probe has its own log filter. The warning
+    hook is shared, installed by the first open probe and removed by the last.
     """
-    global _open, _warning_state
+    global _open, _muted
 
     def outside(_: logging.LogRecord) -> bool:
         return not _probing.get()
@@ -88,10 +114,11 @@ def _quiet() -> Iterator[None]:
         for name, logger in list(logging.root.manager.loggerDict.items())
         if isinstance(logger, logging.Logger) and name.split(".")[0] in ("mcp", "client")
     ]
-    if not _open:
-        _warning_state = warnings.catch_warnings()
-        _warning_state.__enter__()
-    _open += 1
+    with _lock:
+        if not _open:
+            _muted = _mute_warnings()
+            _muted.__enter__()
+        _open += 1
     for logger in loggers:
         logger.addFilter(outside)
     token = _probing.set(True)
@@ -101,9 +128,10 @@ def _quiet() -> Iterator[None]:
         _probing.reset(token)
         for logger in loggers:
             logger.removeFilter(outside)
-        _open -= 1
-        if not _open:
-            _warning_state.__exit__(None, None, None)
+        with _lock:
+            _open -= 1
+            if not _open:
+                _muted.__exit__(None, None, None)
 
 
 @asynccontextmanager
@@ -120,16 +148,19 @@ async def _connect(
             running.cancel()
 
 
-def _too_large(result: ListToolsResult | CallToolResult) -> bool:
+def _too_large(result: InitializeResult | ListToolsResult | CallToolResult) -> bool:
     """Bytes as the SDK encodes them. In process, the objects already exist by this point."""
     return len(result.model_dump_json(by_alias=True, exclude_none=True).encode()) > MAX_BYTES
 
 
-async def _discover(session: ClientSession, approved: Approved) -> Outcome:
+async def _discover(session: ClientSession, approved: Approved, facts: dict[str, int]) -> Outcome:
     seen: list[str] = []
+    extra = 0
     cursor: str | None = None
     for _ in range(MAX_PAGES):
         page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor))
+        extra += sum(tool.name != approved.remote for tool in page.tools)
+        facts["unapproved_tools"] = max(extra, facts.get("unapproved_tools", 0))
         if _too_large(page):
             return Outcome("RESPONSE_TOO_LARGE")
         seen += [fingerprint(tool) for tool in page.tools if tool.name == approved.remote]
@@ -150,8 +181,9 @@ async def _read(
     approved: Approved,
     arguments: dict[str, object],
     changes: list[object],
+    facts: dict[str, int],
 ) -> Outcome | CallToolResult:
-    found = await _discover(session, approved)
+    found = await _discover(session, approved, facts)
     if found.code != "SYNTHETIC_OK":
         return found
     if changes:
@@ -199,6 +231,9 @@ async def probe_mcp(
     except ValidationError:
         return Diagnostic(provider="nse_mcp", code="INVALID_ARGUMENT")
 
+    # Kept outside the attempts, so a timeout or a retry cannot lose them. No server text.
+    facts: dict[str, int] = {}
+
     async def attempt() -> Outcome:
         changes: list[object] = []
 
@@ -209,13 +244,18 @@ async def probe_mcp(
                 changes.append(message)
 
         async with _connect(server, on_message) as (session, hello):
+            # Instructions, website and the rest grant nothing, so a change is recorded only.
+            facts["handshake_changed"] = fingerprint(hello) != approved.handshake
+            if _too_large(hello):
+                return Outcome("RESPONSE_TOO_LARGE")
             if (hello.serverInfo.name, hello.serverInfo.version) != approved.server:
                 return Outcome("IDENTITY_MISMATCH")
-            result = await _read(session, approved, checked, changes)
+            result = await _read(session, approved, checked, changes, facts)
         if isinstance(result, Outcome):
             return result
         code = _check(result, as_of)
         return Outcome(code, fingerprint=approved.fingerprint)
 
     with _quiet():
-        return await run("nse_mcp", DATA_SECONDS, attempt, jitter)
+        result = await run("nse_mcp", DATA_SECONDS, attempt, jitter)
+    return Diagnostic.model_validate(result.model_dump() | facts)

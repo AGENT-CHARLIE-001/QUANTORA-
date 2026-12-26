@@ -14,7 +14,7 @@ from pydantic import SecretStr, ValidationError
 from scripts.probes.__main__ import main
 from scripts.probes.gate import PROVIDERS, Diagnostic, Provider, gate
 from scripts.probes.rest import probe_market, probe_model
-from tests.probes.probe_support import ACCESS, AS_OF, SECRET, Script, connected, run
+from tests.probes.probe_support import ACCESS, AS_OF, SECRET, Script, connected, run, series
 
 TRACING = (
     "LANGSMITH_TRACING",
@@ -120,6 +120,25 @@ def test_the_record_has_no_field_for_free_text(field: dict[str, str]) -> None:
     assert Diagnostic.model_validate(valid).code == "SYNTHETIC_OK"
     with pytest.raises(ValidationError):
         Diagnostic.model_validate(valid | field)
+
+
+@pytest.mark.parametrize("unset", [True, False])
+@pytest.mark.parametrize("defaults", [True, False])
+def test_no_dump_option_drops_the_marker(unset: bool, defaults: bool) -> None:
+    def probe(response: httpx.Response, env: dict[str, str]) -> Diagnostic:
+        return run(probe_market(env, httpx.MockTransport(Script(response)), as_of=AS_OF))
+
+    env = connected("upstox")
+    for result, code in (
+        (probe(httpx.Response(200, json=series()), env), "SYNTHETIC_OK"),
+        (probe(httpx.Response(401), env), "CREDENTIAL_REJECTED"),
+        (probe(httpx.Response(200), {}), "MODE_OFFLINE"),
+    ):
+        python = result.model_dump(exclude_unset=unset, exclude_defaults=defaults)
+        text = result.model_dump_json(exclude_unset=unset, exclude_defaults=defaults)
+        for record in (python, json.loads(text)):
+            assert (record["evidence"], record["code"]) == ("synthetic_offline", code)
+        assert Diagnostic.model_validate(python) == result
 
 
 @pytest.mark.parametrize("value", ["connected", "", None])

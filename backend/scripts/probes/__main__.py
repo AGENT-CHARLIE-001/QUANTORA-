@@ -17,9 +17,7 @@ def main() -> None:
         grant = gate(provider, os.environ)
         code = "ELIGIBLE_UNVERIFIED" if isinstance(grant, SecretStr) else grant
         records.append(
-            Diagnostic(provider=provider, code=code).model_dump(
-                include={"evidence", "provider", "code"}
-            )
+            Diagnostic(provider=provider, code=code).model_dump(include={"provider", "code"})
         )
     print(
         json.dumps(
