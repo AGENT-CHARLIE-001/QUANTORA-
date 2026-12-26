@@ -58,7 +58,7 @@ All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordinat
 | P1-05 | CA-01 | feature/p1-05-ca01 | review | 93b875d06708225ae1195713d1809fdfc6f5a7d3 | CB-R-05 requested | Author stopped editing, held for corrections |
 | P1-06 | CA-02 | feature/p1-06-ca02 | verified | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
 | P1-08 | CB-02 | feature/p1-08-cb02 | verified | f137e6124b8148bca51d51f0c1043cf3233af1bd | CA-R-08 verified, no Critical or High, follow-ups recorded below | Read-only until integration |
-| P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | active | — | — | No |
+| P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | review | f24e64396c17fdf177fcf7a593f2b609e7d68e2a | Fresh CB-R requested | Author stopped editing, held for corrections |
 | P1-01-C02 | CA-01 | feature/p1-01-c02-ca01 | verified | 800ccc7d6ce323fe251a75bef14a4628c139a489 | CB-R-01-C02 verified, no findings | Author released. Read-only until integration |
 
 Baseline on each Session A worktree before writing, from backend with uv run --locked: pytest 104 passed, ruff check, ruff format --check and mypy app tests exited 0.
@@ -79,7 +79,7 @@ Charlie approved both child tasks and rulings W02-P1 to W02-P6. Neither task aut
   depends_on: ["P1-06"]
   acceptance_ids: ["Q-001","G1","W02-O1","W02-O2","P102-C02-F1","P102-C02-F2","P106-F2","P106-F4","P106-F6"]
   integration_order: 4
-  state: "active"
+  state: "review"
 - task: "P1-01-C02"
   owner: "CA-01"
   reviewer: "fresh CB-R"
@@ -113,6 +113,14 @@ CA-01 disclosures for later owners. P2-04: reconciliation, linked-row matching, 
 Proposals without a reservation: mypy on tests in CI, the app password and a throwaway migration cycle for the database suite, and revoking PUBLIC TEMP in Compose.
 
 **Integration dependency.** P1-08 imports Wire, Array, Count, Instant and Price from backend/app/contracts/common.py. Rerun tests/probes on a tree combining P1-02-C03 with P1-08.
+
+**P1-02-C03 candidate evidence, CA-00 reproduction, not a review verdict.** f24e64396c17fdf177fcf7a593f2b609e7d68e2a changes 20 files, all reserved. Two exports with different hash seeds gave SHA-256 2dc52bfecf093959bb75300efba544b2352156963e611f6de643222f01e7b184 with 13 routes and 54 arrays, none unbounded. pytest tests/contracts passed 228 and mypy app tests exited 0. A scratch tree adding the P1-01-C02, P1-05 and P1-08 files passed the full no-network CI Python step with 414 tests, including tests/probes against the new common.py. Database tests were not rerun on it and it is not a combined review. CA-02 reports 55 of 57 mutations caught and the other two equivalent, plus unchanged validation of the 85 evaluation requests and 24 ownership bodies.
+
+- Breaking changes for consumers: null rejected for optional fields, integers above 2^53-1, Last-Event-ID above 16 digits, array limits, repeated citations, negative zero, and stricter F01, F02 and F03 report checks.
+- **P102-C03-O1 · open.** A report that omits an eligible F02 trade and also carries no plan for it is still accepted, so P102-C02-F2 is not fully closed. Proposed owner CB-02, with a producer test in P3-04.
+- Limits without a documented basis: 10,000 for fills, timeline and positions, and 2,000 for frequency, findings and text lists. Review before freeze. Producers must report failed work, never truncate.
+- RATE_LIMITED is a placeholder 429 code with no documented source.
+- docs/API_CONTRACTS.md now lags. It needs a reservation before freeze. The export reads two example blocks from it, so editing those requires a new export.
 
 #### P1-08 verdict and follow-ups · CA-R-08 · 26 December 2026
 
