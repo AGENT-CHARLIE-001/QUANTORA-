@@ -55,7 +55,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
-| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | active | — | — | No |
+| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 requested | Author released, held for corrections |
 | P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | review | a7e09a7b2fb855f6972a5f4c2f73c5adb7e30504 | CB-R-02-C04 requested | Author released, held for corrections |
 | P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | active, acknowledged by CB-00 at 7b66718 | — | — | No |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
@@ -73,7 +73,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-05","P1-06","P1-01-C02"]
   acceptance_ids: ["P105-F2","P105-F3","P105-F4","P105-F5","F06","F09","G1"]
   integration_order: 1
-  state: "active"
+  state: "review"
 - task: "P1-02-C04"
   owner: "CA-02"
   reviewer: "CB-R-02-C04, fresh non-author"
@@ -102,11 +102,18 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 
 **Integration sequence.** P1-05-C01 carries P1-05, P1-06 and P1-01-C02. P1-02-C04 carries P1-06 and P1-02-C03. P1-08-C01 carries P1-08. Merging the three heads in order from main includes each reviewed commit once. Rerun every check on the result and request a separate fresh Session B reviewer who neither authored nor reviewed a W02 part.
 
+**P1-05-C01 candidate evidence, CA-00 reproduction, not a review verdict.** a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef changes eight reserved files. The edited CI database step, run locally on a clean export in its own Compose project, exited 0 with 311 passed and none skipped, including live app-role and downgrade tests. The no-network Python step exited 0 with mypy over the whole backend and 104 contract tests. CA-01 reports 16 of 16 mutations caught, including the reviewer's seven survivors and the two CI missed.
+
+- The database now requires cash_delta to equal quantity x price exactly, negative for buys and positive for sells, for every role. Fees would need a reviewed schema change.
+- Revision 0001 was amended before any merge. A database already at the earlier 0001 does not receive the trigger from upgrade head and must be recreated. tests/db fails on it.
+- Downgrade locks before checking and gives up after five seconds.
+- W02-P11: six keys on one preview produced one effect with no deadlock under FOR NO KEY UPDATE. The FOR UPDATE control deadlocks. This is database evidence, not P2-04 service evidence.
+
 **P1-02-C04 candidate evidence, CA-00 reproduction, not a review verdict.** a7e09a7b2fb855f6972a5f4c2f73c5adb7e30504 changes 14 files, all reserved. Two exports with different hash seeds gave SHA-256 fd9772dfd76909d85bca9ec2cd926355b1030ec52baf44c377059b666025e295. pytest tests/contracts passed 289. A scratch tree with the P1-01-C02, P1-05 and P1-08 files passed the no-network CI Python step with 475 tests, plus mypy app tests. CA-02 reports 109 of 113 mutations caught, three equivalent and one covered by a separate test.
 
 - **W02-P12 application, CA-00.** A no_applicable_rule trade is eligible, so it counts in the coverage denominator, not the numerator, and never in compliance. This follows assessed / eligible in AGENT_WORKFLOWS F02 step 4 and the feature specification. The report shows the reason beside the lower coverage.
 - The contract cannot prove that F02 omitted a trade only it selected, that a rule version cited alone was superseded, or that F01 arithmetic is right. P3-04, the F03 service and the F01 producer each need a test.
-- DATABASE_SCHEMA §3 describes the P1-05-C01 ledger trigger. Integrate only with P1-05-C01 and confirm the wording against its final SHA.
+- DATABASE_SCHEMA §3 describes the P1-05-C01 ledger trigger. Integrate only with P1-05-C01. CA-00 confirmed the wording matches the trigger at a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef.
 
 #### Approved rulings and conditions
 
