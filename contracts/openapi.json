@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.4",
-    "description": "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\nPaths include /api/v1. Set the client base URL to the origin only and join it to a path or to stream_url without adding the prefix again.\n\nMoney is a decimal string in INR, never a JSON number. A required field that is null is known but unavailable, never zero. An optional field is omitted and never null. JSON bodies are limited to 64 KiB. Send exactly one credential, either a bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in each security requirement are the scopes the principal must hold.\n\nA payload that matches these schemas can still be rejected with 422. The server also rejects impossible dates such as 2026-02-30 and integers written with a decimal point, and enforces rules that relate several fields. JSON Schema cannot express those. Impossible times such as 2026-12-15T25:00:00Z, 24:00 and leap seconds fail both the pattern and the server check.\n\nArray limits are safety bounds, not page sizes. They are 10,000 for cited sources, fills and positions, 2,000 for findings, sessions and text lists, and 100 for a trade selection or page. A producer that would exceed one reports failed work. It never truncates."
+    "version": "1.0.0-draft.5",
+    "description": "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\nPaths include /api/v1. Set the client base URL to the origin only and join it to a path or to stream_url without adding the prefix again.\n\nMoney is a decimal string in INR, never a JSON number. A required field that is null is known but unavailable, never zero. An optional field is omitted and never null. JSON bodies are limited to 64 KiB. Send exactly one credential, either a bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in each security requirement are the scopes the principal must hold.\n\nA payload that matches these schemas can still be rejected with 422. The server also rejects impossible dates such as 2026-02-30 and integers written with a decimal point, and enforces rules that relate several fields. JSON Schema cannot express those. Impossible times such as 2026-12-15T25:00:00Z, 24:00 and leap seconds fail both the pattern and the server check.\n\nInstants run from 0001-01-01T00:00:00Z to 9999-12-31T18:29:59.999999Z, so that each one converts to UTC and to Asia/Kolkata. Text cannot contain U+0000 or a lone surrogate. Where a payload carries both quantity and price, their product, and the purchases and proceeds of one trade, cannot exceed 99999999999999.999999.\n\nArray limits are safety bounds, not page sizes. They are 10,000 for cited sources, fills and positions, 2,000 for findings, sessions and text lists, and 100 for a trade selection or page. A producer that would exceed one reports failed work. It never truncates."
   },
   "x-contract-status": {
     "frozen": false,
@@ -3749,7 +3749,7 @@
             "type": "string"
           },
           "current_stage": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Current Stage",
             "type": "string"
           }
@@ -3897,7 +3897,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4073,7 +4073,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4116,7 +4116,7 @@
           },
           "sample_limitations": {
             "items": {
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4311,19 +4311,19 @@
         "additionalProperties": false,
         "properties": {
           "original": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Original",
             "type": "string"
           },
           "interpretation": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Interpretation",
             "type": "string"
           },
           "observed": {
             "anyOf": [
               {
-                "pattern": "\\S",
+                "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
                 "type": "string"
               },
               {
@@ -4367,7 +4367,7 @@
             "uniqueItems": true
           },
           "absence_reason": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Absence Reason",
             "type": "string"
           }
@@ -4388,7 +4388,7 @@
         "properties": {
           "claim": {
             "maxLength": 4000,
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Claim",
             "type": "string"
           },
@@ -4400,7 +4400,7 @@
           "claims": {
             "items": {
               "maxLength": 4000,
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 5,
@@ -4428,7 +4428,7 @@
           },
           "value": {
             "maxLength": 4000,
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Value",
             "type": "string"
           }
@@ -4447,7 +4447,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4494,7 +4494,7 @@
           },
           "question": {
             "maxLength": 4000,
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Question",
             "type": "string"
           }
@@ -4641,7 +4641,7 @@
           },
           "limitations": {
             "items": {
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -4880,12 +4880,14 @@
         "additionalProperties": false,
         "properties": {
           "code": {
+            "maxLength": 64,
             "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
             "title": "Code",
             "type": "string"
           },
           "message": {
-            "pattern": "\\S",
+            "maxLength": 500,
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Message",
             "type": "string"
           },
@@ -5132,7 +5134,7 @@
             "type": "string"
           },
           "reason": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           }
@@ -5519,7 +5521,7 @@
             "uniqueItems": true
           },
           "reason": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           }
@@ -5571,7 +5573,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -5726,7 +5728,7 @@
             "type": "string"
           },
           "execution_uncertainty": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Execution Uncertainty",
             "type": "string"
           },
@@ -5846,7 +5848,7 @@
         "properties": {
           "question": {
             "maxLength": 4000,
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Question",
             "type": "string"
           },
@@ -5904,13 +5906,14 @@
         "additionalProperties": false,
         "properties": {
           "login": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Login",
             "type": "string"
           },
           "password": {
             "format": "password",
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Password",
             "type": "string",
             "writeOnly": true
@@ -5986,7 +5989,7 @@
             "uniqueItems": true
           },
           "reason": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           },
@@ -6083,7 +6086,7 @@
           "observed": {
             "anyOf": [
               {
-                "pattern": "\\S",
+                "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
                 "type": "string"
               },
               {
@@ -6107,7 +6110,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -6126,7 +6129,7 @@
             "type": "integer"
           },
           "reason": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           },
@@ -6201,7 +6204,7 @@
           },
           "question": {
             "maxLength": 4000,
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Question",
             "type": "string"
           },
@@ -6299,7 +6302,7 @@
       },
       "Plan": {
         "additionalProperties": false,
-        "description": "The plan recorded for one trade at entry.\n\nSend trade_id whenever the report covers other trades. Without it, a plan that no other F02\ntrade cites is treated as the plan of the F01 trade.",
+        "description": "The plan recorded for one trade at entry.\n\nSend trade_id whenever the report covers other trades. The plan of the F01 trade is the one\nits planned risk finding cites, or else the plan named for that trade. Only when no plan is\nnamed for it is an unnamed plan that no other F02 trade cites treated as its plan.",
         "properties": {
           "trade_id": {
             "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
@@ -7058,7 +7061,7 @@
           },
           "limitations": {
             "items": {
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -7300,7 +7303,7 @@
             "uniqueItems": true
           },
           "reason": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           },
@@ -7609,7 +7612,7 @@
           "failed_work": {
             "default": [],
             "items": {
-              "pattern": "\\S",
+              "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
               "type": "string"
             },
             "maxItems": 2000,
@@ -7770,7 +7773,7 @@
             "uniqueItems": true
           },
           "reason": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           },
@@ -8113,7 +8116,7 @@
             "type": "string"
           },
           "reason": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           }
@@ -8135,7 +8138,7 @@
             "type": "string"
           },
           "reason": {
-            "pattern": "\\S",
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
             "title": "Reason",
             "type": "string"
           }

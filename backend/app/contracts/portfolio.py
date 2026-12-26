@@ -1,5 +1,6 @@
 """Owned account queries and immutable rule versions."""
 
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated, Literal, Self
 
@@ -20,6 +21,7 @@ from .common import (
     Price,
     Segment,
     Wire,
+    require_money,
 )
 
 MAX_PAGE = 100
@@ -48,6 +50,9 @@ class Position(Wire):
             raise ValueError("valuation requires mark")
         if self.mark is not None and (self.mark_at is None or self.source is None):
             raise ValueError("mark requires source and time")
+        for price in (self.average_entry, self.mark):
+            if price is not None:
+                require_money((self.open_qty, price))
         return self
 
 
@@ -103,6 +108,18 @@ class Fill(Wire):
     price: Price
     executed_at: Instant
 
+    @model_validator(mode="after")
+    def value_fits(self) -> Self:
+        require_money((self.quantity, self.price))
+        return self
+
+
+def require_fill_totals(fills: Iterable[Fill]) -> None:
+    """Purchases and proceeds must each fit, and then so does their difference."""
+    rows = list(fills)
+    for side in ("buy", "sell"):
+        require_money(*((f.quantity, f.price) for f in rows if f.side == side))
+
 
 class Trade(Wire):
     trade_id: Id
@@ -124,6 +141,7 @@ class Trade(Wire):
             self.opened_at
         ):
             raise ValueError("reversed trade chronology")
+        require_fill_totals(self.fills)
         return self
 
 

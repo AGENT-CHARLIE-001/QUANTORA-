@@ -30,7 +30,7 @@ REF = "#/components/schemas/"
 
 INFO = {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.4",
+    "version": "1.0.0-draft.5",
     "description": (
         "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no "
         "handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\n"
@@ -46,6 +46,10 @@ INFO = {
         "enforces rules that relate several fields. JSON Schema cannot express those. Impossible "
         "times such as 2026-12-15T25:00:00Z, 24:00 and leap seconds fail both the pattern and the "
         "server check.\n\n"
+        "Instants run from 0001-01-01T00:00:00Z to 9999-12-31T18:29:59.999999Z, so that each one "
+        "converts to UTC and to Asia/Kolkata. Text cannot contain U+0000 or a lone surrogate. "
+        "Where a payload carries both quantity and price, their product, and the purchases and "
+        "proceeds of one trade, cannot exceed 99999999999999.999999.\n\n"
         f"Array limits are safety bounds, not page sizes. They are {c.MAX_RECORDS:,} for cited "
         f"sources, fills and positions, {c.MAX_LINES:,} for findings, sessions and text lists, and "
         "100 for a trade selection or page. A producer that would exceed one reports failed work. "

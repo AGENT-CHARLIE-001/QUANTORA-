@@ -27,9 +27,10 @@ from .common import (
     Unique,
     Wire,
     Workflow,
+    require_money,
     session_date,
 )
-from .portfolio import Fill
+from .portfolio import Fill, require_fill_totals
 from .results import (
     Autopsy,
     Behaviour,
@@ -85,6 +86,11 @@ class GuardInput(Wire):
     quantity: Positive
     segment: Segment
     stop: Money
+
+    @model_validator(mode="after")
+    def value_fits(self) -> Self:
+        require_money((self.quantity, self.entry))
+        return self
 
 
 class Inputs(ByWorkflow):
@@ -284,8 +290,9 @@ class Cancelled(State):
 class Plan(Wire):
     """The plan recorded for one trade at entry.
 
-    Send trade_id whenever the report covers other trades. Without it, a plan that no other F02
-    trade cites is treated as the plan of the F01 trade.
+    Send trade_id whenever the report covers other trades. The plan of the F01 trade is the one
+    its planned risk finding cites, or else the plan named for that trade. Only when no plan is
+    named for it is an unnamed plan that no other F02 trade cites treated as its plan.
     """
 
     trade_id: Omit[Id] = None
@@ -699,6 +706,7 @@ def _validate_timeline(refs: tuple[str, ...], sources: dict[str, Source]) -> Non
         raise ValueError("closed trade requires both entry and exit")
     if len({f.fill_id for f in fills}) != len(fills):
         raise ValueError("duplicate timeline fill")
+    require_fill_totals(fills)
 
 
 def _resolve(
