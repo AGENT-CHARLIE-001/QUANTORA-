@@ -2,7 +2,8 @@
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal, localcontext
 from typing import Annotated, Any, Literal, Self, TypeVar
 
 from pydantic import (
@@ -32,6 +33,12 @@ MAX_RECORDS = 10_000
 MAX_LINES = 2_000
 # Session dates use Asia/Kolkata, which has no daylight saving.
 IST = timezone(timedelta(hours=5, minutes=30))
+# Every instant in this range converts to UTC and to IST between years 1 and 9999, which is all
+# that Python can hold. PostgreSQL stores more than its driver can read back.
+EARLIEST = datetime(1, 1, 1, tzinfo=UTC)
+LATEST = datetime(9999, 12, 31, 23, 59, 59, 999999, tzinfo=IST)
+# NUMERIC(20,6)
+MAX_MONEY = Decimal("99999999999999.999999")
 ERROR_STATUSES = (401, 403, 404, 409, 413, 422, 429, 500, 503)
 
 
@@ -123,7 +130,10 @@ Omit = Annotated[
 # JSON arrays decode to lists. Coerce only the outer collection so item types
 # stay strict and Pydantic applies length constraints to the array schema.
 Array = Annotated[tuple[T, ...], Field(strict=False)]
-Text = Annotated[str, Field(pattern=r"\S")]
+# PostgreSQL text cannot hold U+0000 or a lone surrogate. Pydantic strings already refuse the
+# surrogate, so each text pattern only has to exclude U+0000. Start with \s* and not [^\x00]*,
+# which gives a browser many ways to match the same text and takes quadratic time.
+Text = Annotated[str, Field(pattern=r"^\s*[^\s\x00][^\x00]*$")]
 Question = Annotated[Text, Field(max_length=4000)]
 Id = Annotated[str, Field(pattern=r"^[^\s\x00-\x1f\x7f]+$")]
 Positive = Annotated[int, Field(gt=0, le=MAX_SAFE_INTEGER)]
@@ -167,7 +177,8 @@ Day = Annotated[
 
 
 def _instant(value: str) -> str:
-    datetime.fromisoformat(value)
+    if not EARLIEST <= datetime.fromisoformat(value) <= LATEST:
+        raise ValueError("instant outside the supported range")
     return value
 
 
@@ -182,11 +193,18 @@ Instant = Annotated[
 
 
 def session_date(instant: str) -> str:
-    """The India calendar date of an instant, in the same form as Day."""
-    try:
-        return datetime.fromisoformat(instant).astimezone(IST).date().isoformat()
-    except OverflowError:
-        raise ValueError("instant outside the calendar") from None
+    """The India calendar date of an Instant, in the same form as Day."""
+    return datetime.fromisoformat(instant).astimezone(IST).date().isoformat()
+
+
+def require_money(*lots: tuple[int, str]) -> None:
+    """Reject a total of quantity times price that Money cannot hold.
+
+    60 digits keep the sum exact for the largest array, whatever context the caller has set.
+    """
+    with localcontext(prec=60):
+        if sum(quantity * Decimal(price) for quantity, price in lots) > MAX_MONEY:
+            raise ValueError("amount exceeds the supported money range")
 
 
 class DateRange(Wire):
@@ -216,9 +234,18 @@ class Health(Wire):
     status: Literal["ready"]
 
 
+def _password(value: SecretStr) -> SecretStr:
+    # Unlike str, SecretStr accepts a lone surrogate.
+    if re.search("[\x00\ud800-\udfff]", value.get_secret_value()):
+        raise ValueError("unsupported character")
+    return value
+
+
 class Login(Wire):
     login: Text
-    password: SecretStr = Field(min_length=1, repr=False)
+    password: Annotated[SecretStr, AfterValidator(_password)] = Field(
+        min_length=1, repr=False, json_schema_extra={"pattern": r"^[^\x00]+$"}
+    )
 
 
 class Token(Wire):
@@ -319,8 +346,9 @@ class FieldIssue(Wire):
 
 
 class Error(Wire):
-    code: Id
-    message: Text
+    # The stored error has the same limits, counted in code points.
+    code: Annotated[Id, Field(max_length=64)]
+    message: Annotated[Text, Field(max_length=500)]
     retryable: bool
     trace_id: Id
     fields: Omit[Annotated[Array[FieldIssue], Field(min_length=1, max_length=32)]] = None

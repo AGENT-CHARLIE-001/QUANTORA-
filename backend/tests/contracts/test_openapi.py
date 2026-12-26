@@ -39,6 +39,13 @@ def test_committed_file_is_current() -> None:
     assert EXPORTER.problems(DOCUMENT) == []
 
 
+def test_export_is_a_draft_until_charlie_freezes_it() -> None:
+    """Only Charlie may authorise a freeze. Change this test only with that decision."""
+    assert DOCUMENT["x-contract-status"] == {"frozen": False, "handler_parity": "pending"}
+    assert "-draft." in DOCUMENT["info"]["version"]
+    assert DOCUMENT["info"]["description"].startswith("DRAFT. This contract is not frozen")
+
+
 def operation(document: Any, path: str, method: str) -> Any:
     return document["paths"]["/api/v1" + path][method]
 
