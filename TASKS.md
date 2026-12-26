@@ -56,7 +56,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
 | P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 started, base merge confirmed by CB-00 | Author released, held for corrections |
-| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | review, revision 2 | 249bcf2081230ebaa5358f30fdcd67d8ef1b274d | CB-R-02-C04 verified the earlier a7e09a7. Fresh CB-R requested for the delta | Author released, held for corrections |
+| P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | active, final revision 3 | 249bcf2081230ebaa5358f30fdcd67d8ef1b274d | CB-R-02-C04R2 verified 249bcf2. The new delta needs a fresh review | Reserved again for revision 3 |
 | P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified at the listed SHA, revision 2 requested by CA-00 | 5c54fff53366e0d4aad29f045efb90b9dc7f9275 | CA-R-08-C01 verified, no Critical or High. The new delta needs a fresh CA-R | Reserved again for revision 2 |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
 
@@ -85,7 +85,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-02-C03"]
   acceptance_ids: ["P102-C03-O1","P102-C03-F1","P102-C03-F2","P102-C03-F3","P102-C03-F4","P105-F1 documentation","Q-001","G1"]
   integration_order: 2
-  state: "review"
+  state: "active"
 - task: "P1-08-C01"
   owner: "CB-02"
   reviewer: "fresh CA-R, not CA-R-08's context"
@@ -127,6 +127,18 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 
 - P102-C04-F1 adds optional Plan.trade_id. Valid multi-trade reports pass once the plan names its trade. Reports without it still fail closed, because accepting them could hide the F01 trade's own missing stop. A wrongly named owner cannot be detected, so producers need a test in P2-05 and P3-01.
 - P102-C04-F2 and F3 are documented, with boundary tests for F2. The F03 service must test both limits.
+
+**Verdict at 249bcf2.** CB-R-02-C04R2 verified revision 2 with no Critical or High and no compatibility difference from a7e09a7. P102-C04-F1 is closed on an amended retest: cases a, b, c and the time-rule variant pass only when the other plan names its trade. [CI run 51938367684](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51938367684) succeeded. Revision 3 is limited to R2-F1 and R2-F4.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P102-C04R2-F1 | Medium | Two plans naming the same trade are accepted | A producer that breaks database uniqueness could hide a missing stop | CA-02 | Revision 3 |
+| P102-C04R2-F2 | Low | Naming another trade's plan can still fail a report whose own plan source has no details | A valid report needs the plan details added | CA-02, new task | Before P2-05 |
+| P102-C04R2-F3 | Low | loss_beyond_plan, limit_excess, the hypothetical sale and open trades may cite another trade's named plan | Wrong evidence link with a correct amount | CA-02, new task | Before P2-05 |
+| P102-C04R2-F4 | Low | Two wording gaps and one surviving mutation | Producers misread the rule | CA-02 | Revision 3 |
+
+- **W02-P12 clarification, CA-00.** A recorded plan always carries a risk ceiling, so no_applicable_rule is invalid for any trade whose plan is named in the report, not only the F01 trade. The contract enforces this for the F01 trade only. Enforce the rest with R2-F2 and F3 before P2-05.
+- Producers in P2-05 and P3-01 must test a plan named for the wrong trade, near-identical trade IDs and an unnamed second plan. The contract cannot detect them.
 
 - **W02-P13 clarification, CA-00.** A report holds at most one core INR finding of each kind, as the code already enforces, because core findings name no trade. Per-trade amounts stay in the typed sections. No behaviour change.
 - AGENT_WORKFLOWS F02 step 4 and F03 step 1 should state the coverage denominator and the session-open rule. No reservation exists. Due before freeze.
