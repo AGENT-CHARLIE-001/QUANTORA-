@@ -62,7 +62,7 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 | P1-05-C02 | CA-01 | feature/p1-05-c02-ca01 | review | 3d0b3ea09ffe8554f528cd027026d82f36a80830 | CB-R-05-C02 in progress | Author released, held for corrections |
 | P1-02-C05 | CA-02 | feature/p1-02-c05-ca02 | verified | eb900a4ca2fd363f144f4a2849e54320d817c72b | CB-R-02-C05 verified, no Critical, High or Medium | Released |
 | P1-07-T01 | CA-03 | feature/p1-07-t01-ca03 | verified | 72b6cb19a485ffff1a80103f2ae9103672466709 | CB-R-07-T01 verified, no Critical, High or Medium | Released |
-| P1-08-C02 | CB-02 | feature/p1-08-c02-cb02 | review | 46d65eda4bd84b3875c25b8ac639f44fe8736e2e | CA-R-08-C02 in progress | Author released, held for corrections |
+| P1-08-C02 | CB-02 | feature/p1-08-c02-cb02 | verified | 46d65eda4bd84b3875c25b8ac639f44fe8736e2e | CA-R-08-C02 verified, no Critical, High or Medium | Released |
 | P1-07 | CB-01 | feature/p1-07-cb01 | verified | c913e5393a59fee6927103e6f0dabe6a666f0f63 | CA-R-07 verified, no Critical or High, one Medium deferred | Released |
 | P1-W03-COMB | CA-00 | feature/p1-w03-combined, not created | blocked on all five | — | Fresh Session B reviewer with no W03 authorship or review | Not started |
 
@@ -114,7 +114,7 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
   depends_on: ["P1-08-C01"]
   acceptance_ids: ["P108-C01R2-F1","P108-F2","W02-COMB-F7","G1"]
   integration_order: 4
-  state: "review"
+  state: "verified"
 - task: "P1-07"
   owner: "CB-01"
   reviewer: "CA-R-07, fresh non-author"
@@ -172,6 +172,14 @@ After an external technical review by ChatGPT, approve with conditions, Charlie 
 - **W03-D12.** P107-F1 is deferred because P4-03 already owns the stream and duplicate events, and nothing imports the client. No screen may use openEvents before F1 is retested.
 
 **P1-08-C02 submitted.** 46d65eda4bd84b3875c25b8ac639f44fe8736e2e, four files. [CI run 51986976898](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51986976898) succeeded.
+
+**P1-08-C02 verdict.** CA-R-08-C02 verified 46d65ed. P108-C01R2-F1 and W02-COMB-F7 are closed: the leak timings fail on the base and are clean on the candidate, and racing threads never ran two probes at once. The remaining limits are acceptable while no connected runner exists.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P108-C02-F1 | Low | The docstring list of remaining leak routes omits asyncio error logging, `__del__` errors, background tasks and crash hooks. All need local server code | An operator could trust the output too far | CB-02 | Before any connected runner or untrusted local server |
+| P108-C02-F2 | Low | A probe that never ends holds the slot, so later MCP probes return PROBE_BUSY. Fails safe, not documented | Confusing results until restart | CB-02 | Before any connected runner |
+| P108-C02-F3 | Low | Three correct behaviours have no test | A later edit could break them unnoticed | CB-02 | Next change to the probes |
 
 - **W03-D11.** An in-process server can still print, use its own loggers or leave a thread running after a probe. Accepted for now, subject to the review, because probes run by hand on synthetic input. CB-02 settles process isolation before any connected runner, together with P108-C01R2-F2 to F4.
 
