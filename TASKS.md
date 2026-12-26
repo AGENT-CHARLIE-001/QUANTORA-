@@ -55,9 +55,9 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
-| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 requested | Author released, held for corrections |
+| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review | a3a82c06f37b273ecd0370355d5e9e2a5d0c15ef | CB-R-05-C01 started, base merge confirmed by CB-00 | Author released, held for corrections |
 | P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | review | a7e09a7b2fb855f6972a5f4c2f73c5adb7e30504 | CB-R-02-C04 requested | Author released, held for corrections |
-| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | active, acknowledged by CB-00 at 7b66718 | — | — | No |
+| P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | review | 5c54fff53366e0d4aad29f045efb90b9dc7f9275 | CA-R-08-C01 started, fresh context | Author stopped editing, held for corrections |
 | P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
 
 ```yaml
@@ -97,7 +97,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-08"]
   acceptance_ids: ["P108-F1","P108-F2","P108-F3","P108-F4","P108-F5","P108-F6","G1"]
   integration_order: 3
-  state: "active"
+  state: "review"
 ```
 
 **Integration sequence.** P1-05-C01 carries P1-05, P1-06 and P1-01-C02. P1-02-C04 carries P1-06 and P1-02-C03. P1-08-C01 carries P1-08. Merging the three heads in order from main includes each reviewed commit once. Rerun every check on the result and request a separate fresh Session B reviewer who neither authored nor reviewed a W02 part.
