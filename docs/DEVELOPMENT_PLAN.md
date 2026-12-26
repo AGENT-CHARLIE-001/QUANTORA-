@@ -1,6 +1,6 @@
 # QUANTORA · Fourteen-day development plan
 
-**Planning baseline · 23 December 2026** · Day 1 begins at implementation kickoff. These are targets. Track actual assignments and evidence in [TASKS.md](../TASKS.md). The [PRD](QUANTORA-PRD.md) defines scope and [COMMON.md](../COMMON.md) identifies which contract governs each decision.
+**Planning baseline · 23 December 2026** · W01 merged at 0c60ce1. W02 implementation was authorised on 26 December 2026. Day numbers are relative to kickoff. These are targets. Track actual assignments and evidence in [TASKS.md](../TASKS.md). The [PRD](QUANTORA-PRD.md) defines scope and [COMMON.md](../COMMON.md) identifies which contract governs each decision.
 
 ## What the first reviewer should see
 
@@ -21,8 +21,8 @@ Each row ends with a review of the combined candidate. Day ranges assume paralle
 
 | Phase | Day | Work to combine | Observable exit check |
 |---|---|---|---|
-| P1 | 1 | Coordinator prepares the build, Codex defines wire examples, Claude Code prepares the shell, evaluation author derives labels | Clean worktrees, separate services, versioned fixture and independently derived Q-001 answers |
-| P1 | 2 | Publish checked OpenAPI, seed and mock client. Inspect model and provider feasibility separately | G1 · Client parses positive and error examples. Record exact contract revision and any unverified probes |
+| P1 | 1 | W01 completed infrastructure, versioned examples, shell and independent labels | Merged. Review evidence is in the register |
+| P1 | 2 | W02 · Session A builds migrations, seed and OpenAPI. Session B tests offline probe controls. W03 · Session B builds the typed client after approval | G1 · Client parses positive and error examples. Record exact contract revision and any unverified probes |
 | P2 | 3 | Add authenticated ownership, market snapshots, risk functions and paper ledger | Denied access produces no business read. Replay pins clock and price basis |
 | P2 | 4 | Wire seeded investigation reads and paper commands. Render the chart and evidence drawer | API and UI agree on Q-001 including the missing-stop variant |
 | P2 | 5 | Exercise the combined service, simulator and dashboard | G2 · Foreign account denied, one paper round trip and identical retry produce one financial effect |
@@ -38,7 +38,7 @@ Each row ends with a review of the combined candidate. Day ranges assume paralle
 
 ## How parallel work joins
 
-1. The coordinator pins a full commit and delegates paths using the [review protocol](REVIEW_PROTOCOL.md). Codex publishes the [API contract](API_CONTRACTS.md) examples once. Claude Code can build the layout immediately and generate client types after the examples are reviewed. A requested wire change goes back to the contract owner.
+1. The coordinator pins a full commit and delegates paths using the [review protocol](REVIEW_PROTOCOL.md). Session A publishes the [API contract](API_CONTRACTS.md) examples once. Session B can build the layout immediately and generate client types after the examples are reviewed. A requested wire change goes back to the contract owner.
 2. Use one branch and worktree per writer. Give each a distinct Compose project, host ports, PostgreSQL database, Redis prefix and volumes. One migration owner checks the [schema](DATABASE_SCHEMA.md) and current head before each revision. Shared manifests and matching locks move together.
 3. Combine verified dependencies on an integration branch. Recheck generated types, migrations and affected workflows after a contract revision. Preserve the last verified commit if a check fails. Return the failing case, observed result and candidate SHA to its owner.
 4. A fresh non-author reviews the combined diff and reruns the exit check. Record evidence outside the candidate. After authorised merge, record the resulting main SHA. A changed candidate needs a new verdict for the affected checks.

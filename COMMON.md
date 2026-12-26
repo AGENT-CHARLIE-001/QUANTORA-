@@ -1,7 +1,104 @@
 # QUANTORA · Shared engineering context
 
-**Product owner** Charlie · **AI engine** ARGUS · **Coordination baseline** 23 December 2026  
-Applies to Codex, Claude Code, their delegated workers and reviewers. Read at task start, after a handoff and after synchronising a worktree. This file is the shared decision index. Git does not refresh another worker's checkout automatically.
+**26 December 2026 · Wave 01 merged · Wave 02 authorised for implementation only**
+
+## Start here
+
+Charlie owns product scope, external activation and release. ChatGPT helps with planning and independent technical review. Two independent Claude Code sessions implement the project. CA-00 (new Session A) owns shared status and integration. CB-00 (existing Session B) owns its delegated work and sends evidence to CA-00. No former coordinator remains active.
+
+QUANTORA helps a user investigate a simulated Indian equity trade, see the source for each calculation and check a proposed entry. ARGUS runs five bounded, read-only workflows. Paper execution requires a separate explicit user action. Start with the [PRD](docs/QUANTORA-PRD.md), [feature cases](docs/QUANTORA-Feature-Specifications.md) and [current dispatch](TASKS.md#dispatch-log).
+
+| Reference | What to use it for |
+|---|---|
+| [Merged main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa) | Immutable W02 implementation base `0c60ce1a538f184bdd03b663e65d67829a104cfa`. W01 delivered infrastructure, typed contracts, the UI shell and 100 labelled cases. Runtime services and evaluation scores are still pending |
+| [W01 closure](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/c9eded6c1022234d9edd47393067c0f726d75e18) | Historical review and merge evidence |
+| [Prior dispatch](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/ee1f9b1574ce23b71583d443d9da591914a68493) | Superseded planning snapshot. Do not start from the old writer branches |
+| `docs/claude-w02-handoff` | Authoritative coordination branch. Read its CLAUDE.md, TASKS.md, COMMON.md and review protocol even when a feature checkout still contains W01 instructions |
+
+**D-004 · Charlie authorised the handover on 26 December.** CA-01 owns P1-05, CA-02 owns P1-06 and CB-02 owns P1-08. All three can begin together after individual checkout checks. Only CA-00 records acknowledgements. W03, merge, contract freeze and live access remain outside this dispatch. The old CX and CC labels below identify past work. Follow current assignments for any open follow-ups.
+
+**Carry forward** — Keep historical Q-001 separate from the fresh ₹1,00,000 simulator. Preserve unknown comparisons, typed workflow outcomes and distinct read compatibility for the compact API example. Explicit conflicting F05 references fail validation. Keep the 13 routes. Market bars, instrument selection and any additional public endpoints require a separate approved change. Before P1-07, CA-00 must arrange a scoped generator toolchain decision with CA-01 and CB-01. Preserve the app compiler and test generated types independently. Retain the remaining review conditions in [W01 evidence](TASKS.md#w01-authorised-merge--25-december-2026).
+
+## Current position
+
+| Item | Recorded state |
+|---|---|
+| Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
+| Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
+| Phase | W02 ready. G1 and W03 pending |
+| Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CA-00 coordinates W02 |
+| First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
+| Dispatch | [Three ready tasks](TASKS.md#dispatch-log). Track actual starts in the register |
+
+## Shared goal and constraints
+
+A reviewer must be able to reproduce the calculations and see the evidence and uncertainty behind each finding. F01 reconstructs a trade, F02 checks strategy, F03 describes behaviour, F04 verifies claims and F05 checks a proposal. F06–F08 cover the simulator, chat and dashboard. F09–F11 require durable reports, evaluation artifacts and traceability even if dedicated screens are deferred.
+
+- Keep FastAPI as a modular monolith. Use Python 3.12, uv, Pydantic v2, SQLAlchemy 2.0, Alembic, PostgreSQL, Redis, Asyncio, HTTPX, Tenacity, SlowAPI and SSE. PostgreSQL owns financial state. Use Decimal for money.
+- Use LangGraph with specialised subgraphs, LangChain integration, PostgreSQL checkpoints and typed official MCP Python SDK wrappers. NVIDIA NIM is a connected evaluation candidate. No local LLM fallback. Keep provider activation separate from building an adapter.
+- Use React, Vite, TypeScript, shadcn/ui, Tailwind and Apache ECharts. The UI displays authoritative amounts. Do not duplicate the financial engine in the browser.
+- Docker Compose runs the local stack. Use Structlog locally and optional masked Langfuse Cloud telemetry. Offline review has zero external calls. Keep connected evaluation distinct from recorded replay.
+- ARGUS only reads business data. No real trading, direct paper execution from chat, account synchronisation or paid provisioning. Paper commands require the documented user actions. Never upload private records, keys or raw traces.
+- Preserve 3 model rounds, 8 logical tool calls and the 60-second active window across branches. No counter reset on resume. Respect original availability times and ownership at every read.
+
+## Which document decides?
+
+| Question | Authoritative reference |
+|---|---|
+| Purpose and scope | [PRD](docs/QUANTORA-PRD.md) and [feature acceptance cases](docs/QUANTORA-Feature-Specifications.md) |
+| Module boundaries and transactions | [HLD](docs/HLD.md) and [LLD](docs/LLD.md) |
+| Tables, keys and migrations | [Database schema](docs/DATABASE_SCHEMA.md) |
+| Wire format, scopes, statuses and events | [API contracts](docs/API_CONTRACTS.md) |
+| Routing, state and evidence | [Agent workflows](docs/AGENT_WORKFLOWS.md) and [context engineering](docs/CONTEXT_ENGINEERING.md) |
+| Permitted actions and data handling | [Tool permissions](docs/TOOL_PERMISSIONS.md) and [security](docs/SECURITY.md) |
+| Quality thresholds and review | [Evaluation strategy](docs/EVALUATION_STRATEGY.md) and [review protocol](docs/REVIEW_PROTOCOL.md) |
+
+A task narrows work within these contracts. A mock, generated file, chat summary or earlier branch cannot silently change them. If two accepted sources disagree, identify the conflicting sections and affected paths, notify the coordinator and continue independent work. Keep the safer behaviour pending resolution. Charlie owns changes to product scope, external data use, cost and release.
+
+## Parallel execution
+
+The [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) maps the [task register](TASKS.md) to 16 waves. CA-00 coordinates Session A and the register. CB-00 coordinates Session B and returns its handoffs to CA-00. Only the designated coordinator may change assignments, record decisions here or integrate authorised changes. Charlie retains scope and release authority.
+
+Exchange exact commit IDs through the task channel. Acknowledge the accepted revision before writing. Review each row in a fresh opposite-team session, then verify the combined candidate independently. A planned slot grants no write access. Queue excess work and keep every unreserved path read-only.
+
+## One writer per change
+
+| Area | Default lead | Boundary |
+|---|---|---|
+| API schema, Q-001 service, domain validation, backend tests | Session A | Publish versioned response examples before UI integration. No edits to the typed client or charts |
+| Typed client, ECharts, evidence drawer, UI and component tests | Session B | Consume the agreed examples. Report contract gaps to CA-00. Backend work requires a separate reservation |
+| Other feature modules and tests | Named task owner | Assign exact directories and test paths first. Module ownership can rotate by phase |
+| Shared files and integration | One designated coordinator per phase | Own COMMON.md, task status, contract publication, merge order, CI and Compose. Delegate each shared path to only one writer at a time |
+| Alembic revisions | One named migration owner | Serialise revisions, check the current head and test upgrades. Do not create competing heads |
+| Verification | Fresh non-author | Inspect the candidate and rerun checks. Return findings without editing the candidate |
+
+Default leads describe responsibility, not permission to edit an entire tree. The coordinator reserves manifests and lockfiles together, combined fixtures, generated clients, shared configuration, root instructions and schema changes explicitly. If a worker needs a shared change, send a proposal to the owner. Never repair a conflict by deleting someone else's edits.
+
+**Reservation changes** — The coordinator records a handover only after the outgoing owner supplies its latest SHA, pending edits and explicit release. The incoming owner acknowledges the new base before writing. A silent or disconnected worker does not automatically surrender its paths. If the coordinator changes, record the successor and handover commit in the shared task register.
+
+## Task protocol
+
+1. The coordinator publishes a task ID, owner, phase, accepted base SHA, contract revision, write paths, shared-file reservations, dependencies, acceptance IDs and reviewer. Before the task register exists, use one explicit written handoff with the same fields. A direct owner instruction can serve as the handoff for standalone work. When coordinating parallel implementation, leave unassigned areas read-only.
+2. Use one branch and one isolated Git worktree per concurrent writer. Name branches `feature/<phase>-<task>-<owner>`. Check branch, HEAD and dirty files. Isolate ports, Compose project names, test databases, Redis prefixes and volumes. Never reset another workspace.
+3. Acknowledge the assignment and base. Split delegated work into disjoint child tasks. A parent cannot edit a delegated path until it is handed back. Use read-only helpers or run sequentially when isolation is unavailable.
+4. Record decisions, contract dependencies, changed files, checks, limitations and handoff SHA. Send task evidence to the coordinator using the [review template](docs/REVIEW_PROTOCOL.md). No simultaneous edits to the common log.
+5. The coordinator integrates accepted dependencies in order. New contract versions require explicit acknowledgement and reruns by every affected consumer. Git conflicts and clean merges that change semantics both require review.
+
+### Decision index
+
+| ID | Decision | State | Evidence |
+|---|---|---|---|
+| D-001 | Paper-only local build with five bounded workflows | Accepted | PRD and feature cases |
+| D-002 | Shared PostgreSQL authority, read-only graph tools and optional Langfuse Cloud | Accepted | HLD, database schema and security design |
+| D-003 | First split uses the Q-001 API and a shared UI fixture | Accepted | LLD and feature handoff |
+
+For each new engineering decision, the task author records ID, alternatives, chosen behaviour, reason, affected consumers, risk, review status and commit in the handoff. The coordinator adds a dated summary and evidence link here after review. Mark superseded decisions with their successor. Never treat a proposed entry as accepted.
+
+**Q-001 agreement test** — 100 shares bought at ₹1,500 and sold at ₹1,455 yield gross P&L −₹4,500. The ₹1,480 stop implies ₹2,000 planned risk. The plan exceeded the ₹1,000 ceiling by ₹1,000. Realised loss exceeded the plan by ₹2,500. Keep these distinct and link E1, E2 and E3 to the right findings.
+
+## Archived W01 decisions and prior dispatch
+
+Earlier status and role instructions are historical. Preserve technical rulings and open issues until superseded.
 
 ## W02 dispatch on hold · 25 December 2026
 
@@ -67,82 +164,6 @@ Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superse
 
 **Current status** supersedes prior W01 handoffs. CX-R-W01 independently verified [feature/p1-w01-combined at 0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/0c60ce1a538f184bdd03b663e65d67829a104cfa) for Wave 01 only. Use that tree for the live examples and API documentation. [Results and open risks](TASKS.md#dispatch-log) include P101-C01-F1 and P102-C02-F1–F4. No main merge, W02, freeze, G1 or provider activation authorised.
 
-## Current position
-
-| Item | Recorded state |
-|---|---|
-| Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
-| Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | W01 merged. W02 on hold pending explicit start. No contract freeze or provider activation |
-| Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CX-00 coordinates W01 |
-| First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
-| Active assignments | None. See [held W02 dispatch](TASKS.md#dispatch-log) for proposed scopes |
-
-## Shared goal and constraints
-
-A reviewer must be able to reproduce the calculations and see the evidence and uncertainty behind each finding. F01 reconstructs a trade, F02 checks strategy, F03 describes behaviour, F04 verifies claims and F05 checks a proposal. F06–F08 cover the simulator, chat and dashboard. F09–F11 require durable reports, evaluation artifacts and traceability even if dedicated screens are deferred.
-
-- Keep FastAPI as a modular monolith. Use Python 3.12, uv, Pydantic v2, SQLAlchemy 2.0, Alembic, PostgreSQL, Redis, Asyncio, HTTPX, Tenacity, SlowAPI and SSE. PostgreSQL owns financial state. Use Decimal for money.
-- Use LangGraph with specialised subgraphs, LangChain integration, PostgreSQL checkpoints and typed official MCP Python SDK wrappers. NVIDIA NIM is a connected evaluation candidate. No local LLM fallback. Keep provider activation separate from building an adapter.
-- Use React, Vite, TypeScript, shadcn/ui, Tailwind and Apache ECharts. The UI displays authoritative amounts. Do not duplicate the financial engine in the browser.
-- Docker Compose runs the local stack. Use Structlog locally and optional masked Langfuse Cloud telemetry. Offline review has zero external calls. Keep connected evaluation distinct from recorded replay.
-- ARGUS only reads business data. No real trading, direct paper execution from chat, account synchronisation or paid provisioning. Paper commands require the documented user actions. Never upload private records, keys or raw traces.
-- Preserve 3 model rounds, 8 logical tool calls and the 60-second active window across branches. No counter reset on resume. Respect original availability times and ownership at every read.
-
-## Which document decides?
-
-| Question | Authoritative reference |
-|---|---|
-| Purpose and scope | [PRD](docs/QUANTORA-PRD.md) and [feature acceptance cases](docs/QUANTORA-Feature-Specifications.md) |
-| Module boundaries and transactions | [HLD](docs/HLD.md) and [LLD](docs/LLD.md) |
-| Tables, keys and migrations | [Database schema](docs/DATABASE_SCHEMA.md) |
-| Wire format, scopes, statuses and events | [API contracts](docs/API_CONTRACTS.md) |
-| Routing, state and evidence | [Agent workflows](docs/AGENT_WORKFLOWS.md) and [context engineering](docs/CONTEXT_ENGINEERING.md) |
-| Permitted actions and data handling | [Tool permissions](docs/TOOL_PERMISSIONS.md) and [security](docs/SECURITY.md) |
-| Quality thresholds and review | [Evaluation strategy](docs/EVALUATION_STRATEGY.md) and [review protocol](docs/REVIEW_PROTOCOL.md) |
-
-A task narrows work within these contracts. A mock, generated file, chat summary or earlier branch cannot silently change them. If two accepted sources disagree, identify the conflicting sections and affected paths, notify the coordinator and continue independent work. Keep the safer behaviour pending resolution. Charlie owns changes to product scope, external data use, cost and release.
-
-## Parallel execution
-
-The [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) maps the [task register](TASKS.md) to 16 waves. At kickoff CX-00 is the proposed integration coordinator. CC-00 directs Claude Code workers and sends their evidence to CX-00. Only the designated coordinator may change assignments, record decisions here or integrate authorised changes. Charlie retains scope and release authority.
-
-Exchange exact commit IDs through the task channel. Acknowledge the accepted revision before writing. Review each row in a fresh opposite-team session, then verify the combined candidate independently. A planned slot grants no write access. Queue excess work and keep every unreserved path read-only.
-
-## One writer per change
-
-| Area | Default lead | Boundary |
-|---|---|---|
-| API schema, Q-001 service, domain validation, backend tests | Codex | Publish versioned response examples before UI integration. No edits to the typed client or charts |
-| Typed client, ECharts, evidence drawer, UI and component tests | Claude Code | Consume the agreed examples. Report contract gaps to Codex. No backend or canonical fixture edits |
-| Other feature modules and tests | Named task owner | Assign exact directories and test paths first. Module ownership can rotate by phase |
-| Shared files and integration | One designated coordinator per phase | Own COMMON.md, task status, contract publication, merge order, CI and Compose. Delegate each shared path to only one writer at a time |
-| Alembic revisions | One named migration owner | Serialise revisions, check the current head and test upgrades. Do not create competing heads |
-| Verification | Fresh non-author | Inspect the candidate and rerun checks. Return findings without editing the candidate |
-
-Default leads describe responsibility, not permission to edit an entire tree. The coordinator reserves manifests and lockfiles together, combined fixtures, generated clients, shared configuration, root instructions and schema changes explicitly. If a worker needs a shared change, send a proposal to the owner. Never repair a conflict by deleting someone else's edits.
-
-**Reservation changes** — The coordinator records a handover only after the outgoing owner supplies its latest SHA, pending edits and explicit release. The incoming owner acknowledges the new base before writing. A silent or disconnected worker does not automatically surrender its paths. If the coordinator changes, record the successor and handover commit in the shared task register.
-
-## Task protocol
-
-1. The coordinator publishes a task ID, owner, phase, accepted base SHA, contract revision, write paths, shared-file reservations, dependencies, acceptance IDs and reviewer. Before the task register exists, use one explicit written handoff with the same fields. A direct owner instruction can serve as the handoff for standalone work. When coordinating parallel implementation, leave unassigned areas read-only.
-2. Use one branch and one isolated Git worktree per concurrent writer. Name branches `feature/<phase>-<task>-<owner>`. Check branch, HEAD and dirty files. Isolate ports, Compose project names, test databases, Redis prefixes and volumes. Never reset another workspace.
-3. Acknowledge the assignment and base. Split delegated work into disjoint child tasks. A parent cannot edit a delegated path until it is handed back. Use read-only helpers or run sequentially when isolation is unavailable.
-4. Record decisions, contract dependencies, changed files, checks, limitations and handoff SHA. Send task evidence to the coordinator using the [review template](docs/REVIEW_PROTOCOL.md). No simultaneous edits to the common log.
-5. The coordinator integrates accepted dependencies in order. New contract versions require explicit acknowledgement and reruns by every affected consumer. Git conflicts and clean merges that change semantics both require review.
-
-### Decision index
-
-| ID | Decision | State | Evidence |
-|---|---|---|---|
-| D-001 | Paper-only local build with five bounded workflows | Accepted | PRD and feature cases |
-| D-002 | Shared PostgreSQL authority, read-only graph tools and optional Langfuse Cloud | Accepted | HLD, database schema and security design |
-| D-003 | First split uses the Q-001 API and a shared UI fixture | Accepted | LLD and feature handoff |
-
-For each new engineering decision, the task author records ID, alternatives, chosen behaviour, reason, affected consumers, risk, review status and commit in the handoff. The coordinator adds a dated summary and evidence link here after review. Mark superseded decisions with their successor. Never treat a proposed entry as accepted.
-
-**Q-001 agreement test** — 100 shares bought at ₹1,500 and sold at ₹1,455 yield gross P&L −₹4,500. The ₹1,480 stop implies ₹2,000 planned risk. The plan exceeded the ₹1,000 ceiling by ₹1,000. Realised loss exceeded the plan by ₹2,500. Keep these distinct and link E1, E2 and E3 to the right findings.
 
 ## W01 coordination · 24 December 2026
 

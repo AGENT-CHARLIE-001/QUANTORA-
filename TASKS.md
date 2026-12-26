@@ -1,66 +1,144 @@
 # QUANTORA · Implementation register
 
-**Phase 1 · W01 merged · W02 on hold**
-The dispatch log controls current assignments. All later waves remain queued. Read [COMMON.md](COMMON.md), [development plan](docs/DEVELOPMENT_PLAN.md), [review protocol](docs/REVIEW_PROTOCOL.md) and the relevant [feature cases](docs/QUANTORA-Feature-Specifications.md) before claiming work.
-
-## Scheduled roles
-
-Use the [subagent execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) for the wave sequence, prompts and escalation rules. Writer and reviewer codes are proposed slots. CX means Codex and CC means Claude Code. Each R slot requires a fresh non-author. The lead column identifies accountability. For P1-01 the coordinator delegates the listed build paths to CX-01. CX-00 retains status and integration authority. Wave numbers indicate scheduling, while After identifies actual dependencies. Require the preceding phase gate before integrating the next phase.
+**26 December 2026 · 4 of 33 tasks done · W02 ready for pickup**
 
 ## Dispatch log
 
-### W02 dispatch · ON HOLD · 25 December 2026
+Charlie authorised P1-05, P1-06 and P1-08 in parallel. This replaces the [held dispatch](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/ee1f9b1574ce23b71583d443d9da591914a68493). W01 reservations are released. CA-00 succeeds CX-00 as sole register writer on `docs/claude-w02-handoff`. CB-00 reports acknowledgements and evidence to CA-00. Keep all earlier authors and decisions attributed. See [session instructions](CLAUDE.md) and [wave schedule](docs/SUBAGENT_EXECUTION_PLAN.md).
 
-**Do not start Wave 02 until the user explicitly authorises it.** This plan confers no active reservations. No writer, reviewer, service, probe or implementation branch is activated. Contract freeze requires a separate decision. Provider activation is prohibited. The W01 register at [c9eded6c1022234d9edd47393067c0f726d75e18](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/c9eded6c1022234d9edd47393067c0f726d75e18) is carried forward below.
+The three rows below reserve eight non-overlapping paths. Ready means assigned, with execution still awaiting the local worker's acknowledgement. The feature branches start at the W01 code SHA. Record the separate handoff SHA from this branch. Do not import coordination commits into feature branches. No new manifests, model edits, example edits, extra endpoints, W03 work, merge, contract freeze or connected calls.
 
-CX-00 retains sole register ownership. CC-00 coordinates three fresh, read-only non-author reviews. There is no Claude implementation assignment in W02. P1-07 remains in W03. The three path sets below are exclusive only after activation. Shared reservations are subsets of the listed paths. No other files, including manifests, API models or canonical examples, are assigned.
+CA-00 appends each transition here with task, owner, acknowledged base, coordination SHA, branch, state, candidate SHA, reviewer evidence and released paths. No starts reported at publication. Return evidence through Charlie if sessions have no direct channel.
 
 ```yaml
 - task: "P1-05"
-  owner: "CX-01"
-  reviewer: "CC-R-05"
+  owner: "CA-01"
+  reviewer: "CB-R-05"
   base_sha: "0c60ce1a538f184bdd03b663e65d67829a104cfa"
   contract_ref: "API v1 and design documents at 0c60ce1a538f184bdd03b663e65d67829a104cfa, freeze pending"
-  branch: "feature/p1-05-cx01"
+  branch: "feature/p1-05-ca01"
   write_paths: ["backend/alembic.ini","backend/alembic/","backend/app/db/","backend/tests/db/"]
   shared_reservations: ["backend/alembic.ini","backend/alembic/"]
   depends_on: ["P1-01"]
   acceptance_ids: ["F06","F09"]
   integration_order: 1
-  state: "blocked"
+  state: "ready"
 - task: "P1-06"
-  owner: "CX-02"
-  reviewer: "CC-R-06"
+  owner: "CA-02"
+  reviewer: "CB-R-06"
   base_sha: "0c60ce1a538f184bdd03b663e65d67829a104cfa"
   contract_ref: "API v1 and design documents at 0c60ce1a538f184bdd03b663e65d67829a104cfa, freeze pending"
-  branch: "feature/p1-06-cx02"
+  branch: "feature/p1-06-ca02"
   write_paths: ["contracts/openapi.json","backend/scripts/export_openapi.py"]
   shared_reservations: ["contracts/openapi.json"]
   depends_on: ["P1-01","P1-02"]
   acceptance_ids: ["G1"]
   integration_order: 2
-  state: "blocked"
+  state: "ready"
 - task: "P1-08"
-  owner: "CX-03"
-  reviewer: "CC-R-08"
+  owner: "CB-02"
+  reviewer: "CA-R-08"
   base_sha: "0c60ce1a538f184bdd03b663e65d67829a104cfa"
   contract_ref: "API v1 and design documents at 0c60ce1a538f184bdd03b663e65d67829a104cfa, freeze pending"
-  branch: "feature/p1-08-cx03"
+  branch: "feature/p1-08-cb02"
   write_paths: ["backend/scripts/probes/","backend/tests/probes/"]
   shared_reservations: []
   depends_on: ["P1-01"]
   acceptance_ids: ["G1"]
   integration_order: 3
-  state: "blocked"
+  state: "ready"
 ```
 
 #### Acceptance and independent checks after authorisation
 
-1. **P1-05** · CX-01 is the sole migration writer. Follow DATABASE_SCHEMA, HLD, LLD and SECURITY. Check a single Alembic head, clean upgrade and repeatable synthetic seed in a disposable isolated PostgreSQL database. Test ownership keys and ledger constraints, including denied writes. Separate historical Q-001 from the fresh INR 100000 simulator. From backend use `uv run --locked alembic heads`, `uv run --locked alembic upgrade head` and `uv run --locked pytest tests/db` with dedicated credentials and role boundaries.
-2. **P1-06** · CX-02 owns export only. Follow API_CONTRACTS and reviewed examples. Run `uv run --locked python scripts/export_openapi.py` from backend twice and compare output. Validate the versioned schema, all 13 routes, documented errors, SSE and canonical examples. Run `uv run --locked pytest tests/contracts`. Document pending runtime parity until handlers exist. Export grants no freeze or client generation authority.
-3. **P1-08** · CX-03 follows TOOL_PERMISSIONS, SECURITY and EVALUATION_STRATEGY. Prepare isolated probe code and synthetic tests for denied activation, missing permission, timeout and safe redaction. Run `uv run --locked pytest tests/probes` with networking disabled. Record eligibility only. No credentials, connected calls or live smoke tests.
+1. **P1-05** · CA-01 is the sole migration writer. Follow DATABASE_SCHEMA, HLD, LLD and SECURITY. Check a single Alembic head, clean upgrade and repeatable synthetic seed in a disposable isolated PostgreSQL database. Test ownership keys and ledger constraints, including denied writes. Separate historical Q-001 from the fresh INR 100000 simulator. From backend use `uv run --locked alembic heads`, `uv run --locked alembic upgrade head` and `uv run --locked pytest tests/db` with dedicated credentials and role boundaries.
+2. **P1-06** · CA-02 owns export only. Follow API_CONTRACTS and reviewed examples. Run `uv run --locked python scripts/export_openapi.py` from backend twice and compare output. Validate the versioned schema, all 13 routes, documented errors, SSE and canonical examples. Run `uv run --locked pytest tests/contracts`. Document pending runtime parity until handlers exist. Export grants no freeze or client generation authority.
+3. **P1-08** · CB-02 follows TOOL_PERMISSIONS, SECURITY and EVALUATION_STRATEGY. Prepare isolated probe code and synthetic tests for denied activation, missing permission, timeout and safe redaction. Run `uv run --locked pytest tests/probes` with networking disabled. Record eligibility only. No credentials, connected calls or live smoke tests.
 
-After explicit start, CX-00 rechecks main and path availability. Each author must acknowledge the pinned revision, use a separate clean worktree and branch, isolate databases and runtime resources, and follow AGENTS.md and REVIEW_PROTOCOL.md. From backend run locked Ruff check, Ruff format --check and mypy on assigned Python paths. Run git diff --check and verify the changed paths. Report unavailable checks explicitly. Return the §3 handoff with base and candidate SHAs, acceptance evidence, command exit codes, risks, rollback and explicit release. Fresh reviewers return §4 verdicts on exact SHAs. A separate fresh non-author reviews any later combined candidate.
+At pickup, CA-00 rechecks main and path availability. Each author must acknowledge the pinned revision, use a separate clean worktree and branch, isolate databases and runtime resources, and follow this coordination revision’s CLAUDE.md, AGENTS.md and docs/REVIEW_PROTOCOL.md. From backend run locked Ruff check, Ruff format --check and mypy on assigned Python paths. Run git diff --check and verify the changed paths. Report unavailable checks explicitly. Return the §3 handoff with base and candidate SHAs, acceptance evidence, command exit codes, risks, rollback and explicit release. Fresh reviewers return §4 verdicts on exact SHAs. A separate fresh non-author reviews any later combined candidate.
+
+## Scheduled roles
+
+CA and CB identify Claude Code Sessions A and B. R requires a fresh non-author. Lead codes A and B identify the team, I the integration coordinator, M the migration owner and E the evaluation author. W01 labels C, L, CX and CC retain historical meaning only. W03 onwards are projections. The active dispatch above takes precedence.
+
+- **After** lists prerequisite IDs. Require accepted inputs at the assigned base. Same-day dependencies run sequentially. Row order breaks ties for integration. Day targets are relative to kickoff.
+- **Paths** are repository-relative proposals. A trailing slash reserves the entire subtree. All unlisted files are read-only. Reuse requires explicit release by the previous writer, even when a dependency is already integrated. Include shared paths in the assignment's reservations. The proposed frontend lock assumes npm. Confirm the package manager in P1-01 and amend the reservation before using a different lock.
+- **Checks** refer to feature cases, Q-001, security scenarios from the [evaluation strategy](docs/EVALUATION_STRATEGY.md) or milestone gates G1–G6 in the plan. Each feature ID covers all its applicable variants. Include tests with every implementation. Apply [security](docs/SECURITY.md), [workflow](docs/AGENT_WORKFLOWS.md), [context](docs/CONTEXT_ENGINEERING.md) and [permission](docs/TOOL_PERMISSIONS.md) checks across affected tasks.
+
+## P1 · Foundation and contract freeze
+
+| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|---|---|---|
+| P1-01 | 1 | W01 | CX-01 | CC-R | I | — | `backend/pyproject.toml`<br>`backend/uv.lock`<br>`frontend/package.json`<br>`frontend/package-lock.json`<br>`compose.yaml`<br>`backend/Dockerfile`<br>`frontend/Dockerfile`<br>`.env.example`<br>`.gitignore`<br>`.github/workflows/` | G1 | Pin toolchains, isolated PostgreSQL and Redis, offline CI and build commands. Expose missing suites as pending. |
+| P1-02 | 1 | W01 | CX-02 | CC-R | C | — | `backend/app/contracts/`<br>`contracts/examples/`<br>`backend/tests/contracts/` | Q-001 | Define Pydantic envelopes for all 13 routes and canonical success, missing-stop and denial examples. |
+| P1-03 | 1 | W01 | CC-01 | CX-R | L | — | `frontend/index.html`<br>`frontend/vite.config.ts`<br>`frontend/tsconfig.json`<br>`frontend/src/main.tsx`<br>`frontend/src/shell/`<br>`frontend/tests/shell/` | F08 | Mount React shell with simulation banner, responsive navigation and accessible empty states. |
+| P1-04 | 1–2 | W01 | CX-03 | CC-R | E | — | `evals/datasets/`<br>`evals/fixtures/`<br>`evals/rubric.md` | F10 | Derive independent expectations for 75 workflow, 10 routing and 15 critical cases. Version the clock, labels and review samples. |
+| P1-05 | 2 | W02 | CA-01 | CB-R-05 | M | P1-01 | `backend/alembic.ini`<br>`backend/alembic/`<br>`backend/app/db/`<br>`backend/tests/db/` | F06, F09 | Single migration head, clean upgrade, repeatable seed, owner keys and ledger constraints. |
+| P1-06 | 2 | W02 | CA-02 | CB-R-06 | A | P1-01, P1-02 | `contracts/openapi.json`<br>`backend/scripts/export_openapi.py` | G1 | Export versioned schema from contracts. Validate examples and check runtime schema parity again at integration. |
+| P1-07 | 2 | W03 | CB-01 | CA-R | B | P1-03, P1-06 | `frontend/src/api/`<br>`frontend/tests/api/` | Q-001 | Generate typed client and consume canonical mock data. Fail on incompatible envelopes. |
+| P1-08 | 2 | W02 | CB-02 | CA-R-08 | B | P1-01 | `backend/scripts/probes/`<br>`backend/tests/probes/` | G1 | Prepare isolated model and market probes. Test denied activation offline. Record permitted smoke results separately. |
+
+## P2 · Seeded investigation and paper ledger
+
+| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|---|---|---|
+| P2-01 | 3 | W04 | CA-01 | CB-R | A | P1-05, P1-06 | `backend/app/core/`<br>`backend/app/modules/access/`<br>`backend/tests/access/` | G2 | JWT, API keys, scopes, health, login, ownership, size, rate and time limits. Check safe error envelopes. |
+| P2-02 | 3 | W04 | CA-02 | CB-R | A | P1-04, P1-06 | `backend/app/modules/market/`<br>`backend/app/integrations/market/`<br>`backend/tests/market/` | F04, F05 | Fixture source and isolated Upstox and NSE MCP read ports. Reject stale or future inputs and test bounded retries. |
+| P2-03 | 3 | W04 | CA-03 | CB-R | A | P1-02, P1-04 | `backend/app/modules/analytics/`<br>`backend/app/modules/rules/`<br>`backend/tests/analytics/` | F01, F02, F03, F05 | Decimal reconstruction, comparisons, strategy checks and versioned risk rules. Test exact thresholds. |
+| P2-04 | 4 | W05 | CB-02 | CA-R | B | P1-05, P2-03 | `backend/app/modules/paper/`<br>`backend/tests/paper/` | F06, S09 | Implement portfolio, trades, preview, confirm and advance. Race keys, test rollback, expiry and intraday close versus delivery carry. |
+| P2-05 | 4 | W05 | CA-01 | CB-R | A | P2-01, P2-03 | `backend/app/modules/investigations/`<br>`backend/tests/investigations/` | Q-001, F09 | Seed a fixture-only investigation service with owned retrieval and evidence. Test missing stop and foreign 404. |
+| P2-06 | 3–4 | W04 | CB-01 | CA-R | B | P1-07 | `frontend/src/dashboard/`<br>`frontend/src/paper/`<br>`frontend/tests/dashboard/`<br>`frontend/tests/paper/` | F06, F08 | Render ECharts with table and evidence drawer. Require explicit confirmation and show stale preview errors. |
+| P2-07 | 5 | W06 | CA-00 | CB-R | I | P1-08, P2-02, P2-04, P2-05, P2-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G2 | Wire first slice and paper endpoints. Verify Q-001, cross-account denial and cash 100000 → 80000 → 100500. |
+
+## P3 · Bounded workflows and reports
+
+| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|---|---|---|
+| P3-01 | 6 | W07 | CA-01 | CB-R | A | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Implement LangGraph router, typed tool registry, context policy, fixture and NVIDIA clients. Share 3 model rounds, 8 tool calls and 60 active seconds. |
+| P3-02 | 6 | W07 | CA-02 | CB-R | A | P2-07 | `backend/app/modules/investigations/`<br>`backend/app/worker/`<br>`backend/tests/investigations/` | F07, F09 | Implement job leases, PostgreSQL checkpoints, scoped clarification, cancellation and atomic report completion. Test resume without budget reset. |
+| P3-03 | 7 | W08 | CA-01 | CB-R | A | P3-01 | `backend/app/agents/autopsy/`<br>`backend/app/agents/guard/`<br>`backend/tests/autopsy/`<br>`backend/tests/guard/` | F01, F05 | Produce cited monetary findings and read-only proposal checks. No execution tool. |
+| P3-04 | 7 | W08 | CB-02 | CA-R | B | P3-01 | `backend/app/agents/drift/`<br>`backend/app/agents/psychology/`<br>`backend/tests/drift/`<br>`backend/tests/psychology/` | F02, F03 | Check rule versions, sample sufficiency and behavioural hypotheses. Reject unsupported causal claims. |
+| P3-05 | 6–7 | W07 | CB-01 | CA-R | B | P2-07 | `frontend/src/reports/`<br>`frontend/tests/reports/` | F08, F09 | Render report, evidence links and partial states. Recover saved report by ID. |
+| P3-06 | 6–7 | W07 | CA-03 | CB-R | A | P2-07 | `backend/app/cli/`<br>`backend/tests/cli/` | Q-001, F05 | Implement investigate, report and preview over authenticated REST. Check safe errors and no order submission. |
+| P3-07 | 8 | W09 | CA-00 | CB-R | I | P3-02, P3-03, P3-04, P3-05, P3-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G3 | Bind worker and four workflows. Remove seeded shortcut. Check REST, CLI and chart against independent labels. |
+
+## P4 · Claim verification and chat
+
+| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|---|---|---|
+| P4-01 | 9 | W10 | CA-01 | CB-R | A | P3-07 | `backend/app/agents/claims/`<br>`backend/tests/claims/` | F04 | Verify market claims against eligible snapshots only. Exercise ambiguity, unavailable evidence and provider failure. |
+| P4-02 | 9 | W10 | CA-02 | CB-R | A | P3-07 | `backend/app/routes/`<br>`backend/tests/events/` | F07 | Implement authenticated SSE, replay and disconnect recovery. Test clarify and cancel races. |
+| P4-03 | 9 | W10 | CB-01 | CA-R | B | P3-07 | `frontend/src/chat/`<br>`frontend/src/api/`<br>`frontend/tests/chat/`<br>`frontend/tests/api/` | F07, F08 | Authenticated fetch stream, follow-ups, cancellation and visible partial outcomes. Prevent duplicate events. |
+| P4-04 | 10 | W11 | CA-00 | CB-R | I | P4-01, P4-02, P4-03 | `backend/app/main.py`<br>`frontend/src/shell/`<br>`backend/tests/integration/`<br>`contracts/openapi.json` | G4 | Register all five subgraphs and connect chat. Verify all 13 routes, generated types, multi-intent, restart and time cutoffs. |
+
+## P5 · Reliability and evaluation
+
+| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|---|---|---|
+| P5-01 | 11 | W12 | CA-01 | CB-R | A | P4-04 | `backend/app/integrations/telemetry/`<br>`backend/app/main.py`<br>`backend/tests/reliability/` | F11 | Correlate Structlog events and optional masked Langfuse traces. Exercise timeouts, canary redaction and exporter outage. |
+| P5-02 | 11 | W12 | CB-01 | CA-R | B | P4-04 | `frontend/tests/e2e/`<br>`frontend/src/dashboard/`<br>`frontend/src/chat/` | F06, F07, F08 | Test keyboard and table access, denied states, paper retries and investigation recovery. |
+| P5-03 | 11 | W12 | CA-03 | CB-R | E | P3-07 | `evals/runner/`<br>`evals/tests/`<br>`backend/tests/permissions/`<br>`evals/run.py`<br>`evals/__init__.py` | F10 | Validate dataset, score separate modes, run independent 55-pair matrix and prove a critical regression exits nonzero. |
+| P5-04 | 12 | W13 | CA-00 | CB-R | I | P5-01, P5-02, P5-03 | `evals/results.json`<br>`evals/report.md`<br>`evals/connected/`<br>`.github/workflows/` | G5 | Run fixed suite and CI on integrated code. Record reviewer rubric scores, failures, timings and separate connected status. |
+| P5-05 | 12 | W14 | CA-03 | CB-R | E | P5-04 | `evals/baseline.json` | F10 | Only publish a separate baseline after fresh reproduction and approval. Block invalid or failing candidates. |
+
+## P6 · Reproduction and release review
+
+| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
+|---|---|---|---|---|---|---|---|---|---|
+| P6-01 | 13 | W15 | CB-01 | CA-R | B | P5-05 | `README.md`<br>`docs/demo/` | G6 | Document clean setup, API and CLI examples, permissions, evals, demo and limitations. Verify from a fresh checkout. |
+| P6-02 | 14 | W16 | CA-00 | CB-R | I | P6-01 | `evals/results.json`<br>`evals/report.md` | G6 | Rerun on frozen code after corrections. Record source SHA in artifacts. Obtain independent verdict on final tree and send release evidence to Charlie. |
+
+## Handoff and exceptions
+
+1. Create an isolated worktree on `feature/<phase>-<task>-<owner>`. Check the base and existing edits. A parent may split a task only after the coordinator assigns disjoint child paths and reviewers. Return evidence in the task channel. Never let two workers edit this register.
+2. Move through ready, active, review, verified, integrated and done using the protocol. Mark unresolved dependencies blocked. For changes_requested, preserve finding IDs and resubmit a new SHA. Use a fresh reviewer from the opposite session. Assign a fresh non-author for combined verification.
+3. For a defect, add a numbered child task under the affected row with exact paths, failing case and retest requirements. Keep the next dependent gate blocked. For example, a duplicate paper fill returns to P2-04, requires the S09 race test and invalidates downstream financial evidence until rerun.
+4. Keep code and reports distinguishable. Generate results against the frozen source SHA, commit artifacts separately and compare the final tree to that source. Rerun if any executable input, dataset, policy or configuration changed. Store the final review outside the reviewed tree. Charlie decides release.
+
+
+## Historical register
+
+Archive only. Status statements below apply at the recorded time. Keep findings, evidence and outstanding milestones intact.
 
 ### W01 authorised merge · 25 December 2026
 
@@ -308,78 +386,3 @@ Acknowledge the dispatch commit, base, clean isolated worktree, branch, paths an
 CX-01 uses Compose project quantora-w01-cx01, private project volumes, database quantora_w01_cx01, Redis prefix w01:cx01: and loopback 8001/5173 only. Check locked sync, npm ci, Compose config and builds where available. CX-02 and CX-03 need no listening services. Run Ruff check and format check, mypy app and pytest in backend for contracts, including strict failures, missing stop and foreign 404. Validate dataset IDs, labels, groups, holdouts, references and independent amounts offline. Rerun against accepted scaffolding before verification. No provider calls or telemetry.
 
 Return the full [author record](docs/REVIEW_PROTOCOL.md#3-author-handoff) outside the candidate with reviewer, isolation, dependencies, remaining child work and explicit reservation release or retention. Publish branch and exact SHA for opposite-team review. No merge authority.
-
-- **C** = Codex, **L** = Claude Code, **I** = integration coordinator, **M** = single named migration owner, **E** = evaluation author. These are proposed leads. Name a distinct worker for each concurrent row. Where capacity is limited, queue work in dependency order.
-- **After** lists prerequisite IDs. Require accepted inputs at the assigned base. Same-day dependencies run sequentially. Row order breaks ties for integration. Day targets are relative to kickoff.
-- **Paths** are repository-relative proposals. A trailing slash reserves the entire subtree. All unlisted files are read-only. Reuse requires explicit release by the previous writer, even when a dependency is already integrated. Include shared paths in the assignment's reservations. The proposed frontend lock assumes npm. Confirm the package manager in P1-01 and amend the reservation before using a different lock.
-- **Checks** refer to feature cases, Q-001, security scenarios from the [evaluation strategy](docs/EVALUATION_STRATEGY.md) or milestone gates G1–G6 in the plan. Each feature ID covers all its applicable variants. Include tests with every implementation. Apply [security](docs/SECURITY.md), [workflow](docs/AGENT_WORKFLOWS.md), [context](docs/CONTEXT_ENGINEERING.md) and [permission](docs/TOOL_PERMISSIONS.md) checks across affected tasks.
-
-## P1 · Foundation and contract freeze
-
-| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
-|---|---|---|---|---|---|---|---|---|---|
-| P1-01 | 1 | W01 | CX-01 | CC-R | I | — | `backend/pyproject.toml`<br>`backend/uv.lock`<br>`frontend/package.json`<br>`frontend/package-lock.json`<br>`compose.yaml`<br>`backend/Dockerfile`<br>`frontend/Dockerfile`<br>`.env.example`<br>`.gitignore`<br>`.github/workflows/` | G1 | Pin toolchains, isolated PostgreSQL and Redis, offline CI and build commands. Expose missing suites as pending. |
-| P1-02 | 1 | W01 | CX-02 | CC-R | C | — | `backend/app/contracts/`<br>`contracts/examples/`<br>`backend/tests/contracts/` | Q-001 | Define Pydantic envelopes for all 13 routes and canonical success, missing-stop and denial examples. |
-| P1-03 | 1 | W01 | CC-01 | CX-R | L | — | `frontend/index.html`<br>`frontend/vite.config.ts`<br>`frontend/tsconfig.json`<br>`frontend/src/main.tsx`<br>`frontend/src/shell/`<br>`frontend/tests/shell/` | F08 | Mount React shell with simulation banner, responsive navigation and accessible empty states. |
-| P1-04 | 1–2 | W01 | CX-03 | CC-R | E | — | `evals/datasets/`<br>`evals/fixtures/`<br>`evals/rubric.md` | F10 | Derive independent expectations for 75 workflow, 10 routing and 15 critical cases. Version the clock, labels and review samples. |
-| P1-05 | 2 | W02 | CX-01 | CC-R | M | P1-01 | `backend/alembic.ini`<br>`backend/alembic/`<br>`backend/app/db/`<br>`backend/tests/db/` | F06, F09 | Single migration head, clean upgrade, repeatable seed, owner keys and ledger constraints. |
-| P1-06 | 2 | W02 | CX-02 | CC-R | C | P1-01, P1-02 | `contracts/openapi.json`<br>`backend/scripts/export_openapi.py` | G1 | Export versioned schema from contracts. Validate examples and check runtime schema parity again at integration. |
-| P1-07 | 2 | W03 | CC-01 | CX-R | L | P1-03, P1-06 | `frontend/src/api/`<br>`frontend/tests/api/` | Q-001 | Generate typed client and consume canonical mock data. Fail on incompatible envelopes. |
-| P1-08 | 2 | W02 | CX-03 | CC-R | C | P1-01 | `backend/scripts/probes/`<br>`backend/tests/probes/` | G1 | Prepare isolated model and market probes. Test denied activation offline. Record permitted smoke results separately. |
-
-## P2 · Seeded investigation and paper ledger
-
-| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
-|---|---|---|---|---|---|---|---|---|---|
-| P2-01 | 3 | W04 | CX-01 | CC-R | C | P1-05, P1-06 | `backend/app/core/`<br>`backend/app/modules/access/`<br>`backend/tests/access/` | G2 | JWT, API keys, scopes, health, login, ownership, size, rate and time limits. Check safe error envelopes. |
-| P2-02 | 3 | W04 | CX-02 | CC-R | C | P1-04, P1-06 | `backend/app/modules/market/`<br>`backend/app/integrations/market/`<br>`backend/tests/market/` | F04, F05 | Fixture source and isolated Upstox and NSE MCP read ports. Reject stale or future inputs and test bounded retries. |
-| P2-03 | 3 | W04 | CX-03 | CC-R | C | P1-02, P1-04 | `backend/app/modules/analytics/`<br>`backend/app/modules/rules/`<br>`backend/tests/analytics/` | F01, F02, F03, F05 | Decimal reconstruction, comparisons, strategy checks and versioned risk rules. Test exact thresholds. |
-| P2-04 | 4 | W05 | CC-02 | CX-R | L | P1-05, P2-03 | `backend/app/modules/paper/`<br>`backend/tests/paper/` | F06, S09 | Implement portfolio, trades, preview, confirm and advance. Race keys, test rollback, expiry and intraday close versus delivery carry. |
-| P2-05 | 4 | W05 | CX-01 | CC-R | C | P2-01, P2-03 | `backend/app/modules/investigations/`<br>`backend/tests/investigations/` | Q-001, F09 | Seed a fixture-only investigation service with owned retrieval and evidence. Test missing stop and foreign 404. |
-| P2-06 | 3–4 | W04 | CC-01 | CX-R | L | P1-07 | `frontend/src/dashboard/`<br>`frontend/src/paper/`<br>`frontend/tests/dashboard/`<br>`frontend/tests/paper/` | F06, F08 | Render ECharts with table and evidence drawer. Require explicit confirmation and show stale preview errors. |
-| P2-07 | 5 | W06 | CX-00 | CC-R | I | P1-08, P2-02, P2-04, P2-05, P2-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G2 | Wire first slice and paper endpoints. Verify Q-001, cross-account denial and cash 100000 → 80000 → 100500. |
-
-## P3 · Bounded workflows and reports
-
-| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
-|---|---|---|---|---|---|---|---|---|---|
-| P3-01 | 6 | W07 | CX-01 | CC-R | C | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Implement LangGraph router, typed tool registry, context policy, fixture and NVIDIA clients. Share 3 model rounds, 8 tool calls and 60 active seconds. |
-| P3-02 | 6 | W07 | CX-02 | CC-R | C | P2-07 | `backend/app/modules/investigations/`<br>`backend/app/worker/`<br>`backend/tests/investigations/` | F07, F09 | Implement job leases, PostgreSQL checkpoints, scoped clarification, cancellation and atomic report completion. Test resume without budget reset. |
-| P3-03 | 7 | W08 | CX-01 | CC-R | C | P3-01 | `backend/app/agents/autopsy/`<br>`backend/app/agents/guard/`<br>`backend/tests/autopsy/`<br>`backend/tests/guard/` | F01, F05 | Produce cited monetary findings and read-only proposal checks. No execution tool. |
-| P3-04 | 7 | W08 | CC-02 | CX-R | L | P3-01 | `backend/app/agents/drift/`<br>`backend/app/agents/psychology/`<br>`backend/tests/drift/`<br>`backend/tests/psychology/` | F02, F03 | Check rule versions, sample sufficiency and behavioural hypotheses. Reject unsupported causal claims. |
-| P3-05 | 6–7 | W07 | CC-01 | CX-R | L | P2-07 | `frontend/src/reports/`<br>`frontend/tests/reports/` | F08, F09 | Render report, evidence links and partial states. Recover saved report by ID. |
-| P3-06 | 6–7 | W07 | CX-03 | CC-R | C | P2-07 | `backend/app/cli/`<br>`backend/tests/cli/` | Q-001, F05 | Implement investigate, report and preview over authenticated REST. Check safe errors and no order submission. |
-| P3-07 | 8 | W09 | CX-00 | CC-R | I | P3-02, P3-03, P3-04, P3-05, P3-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G3 | Bind worker and four workflows. Remove seeded shortcut. Check REST, CLI and chart against independent labels. |
-
-## P4 · Claim verification and chat
-
-| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
-|---|---|---|---|---|---|---|---|---|---|
-| P4-01 | 9 | W10 | CX-01 | CC-R | C | P3-07 | `backend/app/agents/claims/`<br>`backend/tests/claims/` | F04 | Verify market claims against eligible snapshots only. Exercise ambiguity, unavailable evidence and provider failure. |
-| P4-02 | 9 | W10 | CX-02 | CC-R | C | P3-07 | `backend/app/routes/`<br>`backend/tests/events/` | F07 | Implement authenticated SSE, replay and disconnect recovery. Test clarify and cancel races. |
-| P4-03 | 9 | W10 | CC-01 | CX-R | L | P3-07 | `frontend/src/chat/`<br>`frontend/src/api/`<br>`frontend/tests/chat/`<br>`frontend/tests/api/` | F07, F08 | Authenticated fetch stream, follow-ups, cancellation and visible partial outcomes. Prevent duplicate events. |
-| P4-04 | 10 | W11 | CX-00 | CC-R | I | P4-01, P4-02, P4-03 | `backend/app/main.py`<br>`frontend/src/shell/`<br>`backend/tests/integration/`<br>`contracts/openapi.json` | G4 | Register all five subgraphs and connect chat. Verify all 13 routes, generated types, multi-intent, restart and time cutoffs. |
-
-## P5 · Reliability and evaluation
-
-| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
-|---|---|---|---|---|---|---|---|---|---|
-| P5-01 | 11 | W12 | CX-01 | CC-R | C | P4-04 | `backend/app/integrations/telemetry/`<br>`backend/app/main.py`<br>`backend/tests/reliability/` | F11 | Correlate Structlog events and optional masked Langfuse traces. Exercise timeouts, canary redaction and exporter outage. |
-| P5-02 | 11 | W12 | CC-01 | CX-R | L | P4-04 | `frontend/tests/e2e/`<br>`frontend/src/dashboard/`<br>`frontend/src/chat/` | F06, F07, F08 | Test keyboard and table access, denied states, paper retries and investigation recovery. |
-| P5-03 | 11 | W12 | CX-03 | CC-R | E | P3-07 | `evals/runner/`<br>`evals/tests/`<br>`backend/tests/permissions/`<br>`evals/run.py`<br>`evals/__init__.py` | F10 | Validate dataset, score separate modes, run independent 55-pair matrix and prove a critical regression exits nonzero. |
-| P5-04 | 12 | W13 | CX-00 | CC-R | I | P5-01, P5-02, P5-03 | `evals/results.json`<br>`evals/report.md`<br>`evals/connected/`<br>`.github/workflows/` | G5 | Run fixed suite and CI on integrated code. Record reviewer rubric scores, failures, timings and separate connected status. |
-| P5-05 | 12 | W14 | CX-03 | CC-R | E | P5-04 | `evals/baseline.json` | F10 | Only publish a separate baseline after fresh reproduction and approval. Block invalid or failing candidates. |
-
-## P6 · Reproduction and release review
-
-| ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
-|---|---|---|---|---|---|---|---|---|---|
-| P6-01 | 13 | W15 | CC-01 | CX-R | L | P5-05 | `README.md`<br>`docs/demo/` | G6 | Document clean setup, API and CLI examples, permissions, evals, demo and limitations. Verify from a fresh checkout. |
-| P6-02 | 14 | W16 | CX-00 | CC-R | I | P6-01 | `evals/results.json`<br>`evals/report.md` | G6 | Rerun on frozen code after corrections. Record source SHA in artifacts. Obtain independent verdict on final tree and send release evidence to Charlie. |
-
-## Handoff and exceptions
-
-1. Create an isolated worktree on `feature/<phase>-<task>-<owner>`. Check the base and existing edits. A parent may split a task only after the coordinator assigns disjoint child paths and reviewers. Return evidence in the task channel. Never let two workers edit this register.
-2. Move through ready, active, review, verified, integrated and done using the protocol. Mark unresolved dependencies blocked. For changes_requested, preserve finding IDs and resubmit a new SHA. Codex and Claude Code normally cross-review. Assign a fresh non-author for combined verification.
-3. For a defect, add a numbered child task under the affected row with exact paths, failing case and retest requirements. Keep the next dependent gate blocked. For example, a duplicate paper fill returns to P2-04, requires the S09 race test and invalidates downstream financial evidence until rerun.
-4. Keep code and reports distinguishable. Generate results against the frozen source SHA, commit artifacts separately and compare the final tree to that source. Rerun if any executable input, dataset, policy or configuration changed. Store the final review outside the reviewed tree. Charlie decides release.

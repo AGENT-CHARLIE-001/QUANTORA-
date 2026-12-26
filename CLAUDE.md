@@ -1,34 +1,30 @@
-# QUANTORA · Claude Code instructions
+# QUANTORA · Claude Code session entry point
 
-Load these shared instructions before starting any assignment.
+**26 December 2026 · W02 only.** Verify your role from Charlie’s prompt. Read the current [dispatch](TASKS.md#dispatch-log), [shared context](COMMON.md), [review protocol](docs/REVIEW_PROTOCOL.md) and [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) on `docs/claude-w02-handoff`. Read relevant design and feature sections at the pinned code base. The archive preserves history. Earlier staffing instructions and holds have been replaced.
 
-@COMMON.md
-@docs/REVIEW_PROTOCOL.md
+## Bootstrap in either checkout
 
-If imports are unavailable, read [COMMON.md](COMMON.md) and [the review protocol](docs/REVIEW_PROTOCOL.md) directly. Consult the assigned handoff, relevant feature cases and contract revisions. Read root `TASKS.md` and `docs/DEVELOPMENT_PLAN.md` when present. Re-read shared decisions after synchronising a worktree.
+1. Check the remote points to AGENT-CHARLIE-001/QUANTORA-. Run `git status --short --branch`, `git worktree list` and `git fetch origin`. Preserve existing changes. Use `git rev-parse origin/docs/claude-w02-handoff` to identify the coordination revision. Check intervening commits for later assignments.
+2. The code baseline is `0c60ce1a538f184bdd03b663e65d67829a104cfa`. Compare origin/main and the assigned remote feature tip to this SHA before first use. If the feature tip has advanced, inspect its history and confirm continuity with CA-00 before writing. Never reset or force-push.
+3. Keep coordination in its own checkout. Read instructions with `git show <handoff-sha>:TASKS.md` and the same syntax for other documents. Give each writer the exact dispatch record and pinned coordination revision. W01 instructions on old feature snapshots cannot assign new work.
+4. From a clean parent checkout create a distinct worktree per writer, for example `git worktree add --track -b feature/p1-05-ca01 ../w02-ca01 origin/feature/p1-05-ca01` for the first CA-01 checkout only. Reuse an existing assigned worktree after verifying it. Isolate Compose projects, ports, credentials, volumes, PostgreSQL databases and Redis prefixes.
 
-## Start and ownership
+## Session A · CA-00 · New session
 
-Identify the task ID, role, base SHA, contract revision, write paths, dependencies, acceptance cases and independent reviewer. Confirm branch, HEAD and dirty files. If an assignment is incomplete, continue safe inspection and report the missing detail. Never infer permission to edit a module from a discussion or a mock.
+Own shared status only on the coordination branch. Launch CA-01 for P1-05 and CA-02 for P1-06 concurrently in their own worktrees. CA-01 alone writes migrations. CA-02 exports existing contracts. No changes to wire models or dependency locks. Session B runs P1-08 in parallel. Assign fresh CA-R-08 after its candidate arrives.
 
-Claude Code leads the initial typed client, ECharts trade view, evidence drawer and corresponding frontend tests. Codex owns the initial API schema, validation and seeded Q-001 service. Later tasks may rotate through an explicit handoff. Never change the canonical API, shared fixtures, backend, migrations, lockfiles, CI or common registers without an explicit path reservation.
+## Session B · CB-00 · Existing frontend session
 
-## Claude Code dispatch
+W01 frontend work is closed. Launch CB-02 for P1-08 only, with networking disabled and synthetic inputs. Report checkout acknowledgement and candidate SHA to CA-00 through Charlie. Assign fresh CB-R-05 and CB-R-06 independently as each candidate arrives. Do not begin P1-07.
 
-Read the [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) and [register](TASKS.md). CC-00 acknowledges CX-00's dispatch, verifies isolation and relays only assigned rows. In W01 CC-01 owns P1-03 once dispatched. CC-02 may review contract gaps and CC-03 may prepare independent negative cases read-only. Keep P1-07 queued until both P1-03 and P1-06 are accepted.
+## Completion
 
-Limit Claude Code to three concurrent writers including any writing lead. Backend tasks P2-04 and P3-04 require explicit CC-02 reservations. Send candidate SHAs and child evidence to CX-00 for CX-R review. When acting as CC-R, use a fresh session independent of the candidate authors. Keep review findings outside the candidate.
+Use the checks and handoff in the register. Publish only your assigned feature branch after inspecting the diff. Include exact SHA, paths, commands and exit codes, failures, skipped checks, risks, rollback and path release. Do not edit another worker’s branch. No merge, provider calls, credentials in logs, contract freeze or W03. A fresh reviewer verifies combined behaviour later.
 
-## Client implementation
+## Client implementation when assigned
 
 - Use React, TypeScript, Vite, shadcn/ui, Tailwind and Apache ECharts. Follow the [API contracts](docs/API_CONTRACTS.md). Preserve decimal strings in the client contract. Convert for plotting only. Use server-calculated monetary results in labels, accessible tables and reports.
 - Consume the agreed fixture revision. Surface mismatches to the contract owner with the failing example. Do not invent a response field, silently change a unit or implement backend business rules to bypass an integration issue.
 - Keep simulation, source and observation time visible. Distinguish unavailable, zero, empty, stale, partial and denied states. Map candle values in open, close, low, high order and link chart markers to evidence. Render untrusted content as text.
 - Use authenticated fetch for SSE. Never put tokens in URLs or persistent browser storage. Reconnect by event ID and deduplicate updates. Closing a stream does not cancel an investigation. A chat action cannot submit a paper order.
 - Run repository-defined type checks, build and relevant tests. Verify Q-001 against the signed amounts in COMMON.md, including keyboard-accessible alternatives and missing evidence. Report missing scripts or unexecuted checks honestly.
-
-## Delegation and handoff
-
-Use Claude Code subagents for independent work within the assignment. Supply the accepted base, shared document paths, exclusive scope and acceptance cases explicitly. Verify the child checkout before allowing writes. Parallel writers require separate branches, worktrees, test ports and runtime data. Otherwise run sequentially or delegate only inspection. Do not edit a delegated file concurrently or launch a competing Codex lead.
-
-Review returned changes and consolidate evidence in the required handoff format. For independent review of Codex work, use a fresh non-author context, inspect the nominated SHA and return reproducible findings without editing it. Do not approve your own changes or mark another agent's task complete. Only the coordinator updates shared status and integrates authorised changes.
