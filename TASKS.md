@@ -55,10 +55,10 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
-| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | review, revision 2 | 1d4ac8b47c2252e7a44ca14d5f120305ebadc007 | CB-R-05-C01 verified the earlier a3a82c0. Fresh CB-R requested for the delta | Author released, held for corrections |
+| P1-05-C01 | CA-01 | feature/p1-05-c01-ca01 | verified | 1d4ac8b47c2252e7a44ca14d5f120305ebadc007 | CB-R-05-C01R2 verified, no Critical, High or Medium | Released |
 | P1-02-C04 | CA-02 | feature/p1-02-c04-ca02 | verified | 0492d3182f771235c17d25f6609ff2f6ea341f22 | CB-R-02-C04R3 verified, no Critical, High or Medium | Released |
 | P1-08-C01 | CB-02 | feature/p1-08-c01-cb02 | verified, one Medium recorded | 251f8d90f188370bd33a7380e181b07171b0af36 | CA-R-08-C01R2 verified, no Critical or High | Released |
-| P1-W02-COMB | CA-00 | feature/p1-w02-combined, not created | blocked on all three | — | — | Not started |
+| P1-W02-COMB | CA-00 | feature/p1-w02-combined | review | 7b2cb68d83008ce3fe7e484d84f293a6429190a4, tree b85e840a76ea79610e3a2f722b4cd9075dd1a9e5 | Fresh Session B combined reviewer requested | Merge only, no edits |
 
 ```yaml
 - task: "P1-05-C01"
@@ -73,7 +73,7 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
   depends_on: ["P1-05","P1-06","P1-01-C02"]
   acceptance_ids: ["P105-F2","P105-F3","P105-F4","P105-F5","F06","F09","G1"]
   integration_order: 1
-  state: "review"
+  state: "verified"
 - task: "P1-02-C04"
   owner: "CA-02"
   reviewer: "CB-R-02-C04, fresh non-author"
@@ -121,6 +121,14 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 - Until revision 2 lands, do not share output from a failed local tests/db run.
 
 **Revision 2 evidence, CA-00 reproduction, not a review verdict.** 1d4ac8b47c2252e7a44ca14d5f120305ebadc007 adds one commit to a3a82c0 in four reserved files. With quantora_app set to NOLOGIN and a dummy password, a3a82c0 printed it on 4 lines and 1d4ac8b on none, by default and with -vv --tb=long --showlocals --full-trace. Both exited 1. A scratch tree with 0492d31 and 251f8d9 passed both edited CI steps, 580 in the no-network Python step and 320 database tests with none skipped. This is early evidence, not the combined review.
+
+**Verdict at 1d4ac8b.** CB-R-05-C01R2 verified revision 2 with no Critical, High or Medium. P105-C01-F1 is closed for refused logins, and F2 and F3 are closed. [CI run 51959467514](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51959467514) succeeded.
+
+| ID | Severity | Finding | Risk until fixed | Owner | Due |
+|---|---|---|---|---|---|
+| P105-C01R2-F1 | Low | A password that cannot be encoded can print through UnicodeEncodeError | Local runs with unusual passwords only. The 64 hex characters used in CI are unaffected | CA-01 | Before P2-01 |
+| P105-C01R2-F2 | Low | Trailing whitespace or a newline shortens the password without a message | A misleading login failure | CA-01, with F1 | Before P2-01 |
+| P105-C01R2-F3 | Low | Service file mode, removal and environment restoration are correct but untested | A later change could weaken them unseen | CA-01, with F1 | Before P2-01 |
 
 - The app login reads a private libpq service file created with mode 0600 and removed after the run. A killed run can leave it in the pytest temporary directory.
 
@@ -191,6 +199,26 @@ Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the con
 - Limits disclosed by CB-02: application changes to warning settings during a session are undone when the last probe ends, code inside a probe cannot record its own warnings, and the unapproved tool count is a minimum if discovery stops early.
 
 - **TP-05 application, CA-00.** An unapproved tool is never called and is always recorded as a safe diagnostic holding no server text, for example a count. It does not block an approved tool whose pinned definition is unchanged. Changed server instructions are recorded the same way. An oversized handshake returns RESPONSE_TOO_LARGE.
+
+#### P1-W02-COMB · combined candidate · 26 December 2026
+
+Commit 7b2cb68d83008ce3fe7e484d84f293a6429190a4, tree b85e840a76ea79610e3a2f722b4cd9075dd1a9e5, on feature/p1-w02-combined. Base is main at 0c60ce1a538f184bdd03b663e65d67829a104cfa. CA-00 merged 1d4ac8b47c2252e7a44ca14d5f120305ebadc007, 0492d3182f771235c17d25f6609ff2f6ea341f22 and 251f8d90f188370bd33a7380e181b07171b0af36 in that order, with no conflicts and no edits. The original W02 commits 93b875d, 3184b44, f24e643, 800ccc7 and f137e61 are ancestors, so each is included once. Every changed file equals its reviewed version. export_openapi.py and openapi.json came through two branches and equal 0492d31, the later revision. 53 files changed, none of them a lockfile, manifest or frontend file.
+
+**CA-00 checks, not a review verdict.** Clean export of the exact commit, with images built from the locked files. Every hosted step also passed in [CI run 51964407813](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51964407813).
+
+| Check | Result |
+|---|---|
+| Ancestry, changed paths, git diff --check, secret patterns | No lost commit, exit 0, no match |
+| Locked dependencies | uv lock --check exit 0, both images built from lockfiles |
+| No-network Python step: ruff, format, mypy ., mypy scripts, export --check, pytest | Exit 0, 580 passed, including contract examples and probes |
+| Database step with app role and isolated database | Exit 0, 320 passed, none skipped |
+| No-network frontend step: typecheck, build, Vitest | Exit 0, 36 passed |
+| OpenAPI with two hash seeds | Current, SHA-256 4099d0655d099f31c5e9a8ab8fd321670b92689b84fcb766d132f6dc98472e9c |
+| Two fresh databases: upgrade twice, heads, alembic check, seed twice, seeded downgrade | Identical schemas and reseed. Rows match across databases except creation times and random password hashes. Downgrade refused |
+
+**Skipped, with reasons.** backend/tests/integration, frontend/tests/api and evals/run.py do not exist yet, so CI prints a pending warning for each. They belong to later tasks. No connected provider, handler, live HTTP or SSE check ran. None is authorised or built.
+
+No merge to main, contract freeze, P1-07, W03 or provider activation is authorised by this record.
 
 #### Approved rulings and conditions
 
