@@ -46,7 +46,7 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   depends_on: ["P1-01"]
   acceptance_ids: ["G1"]
   integration_order: 3
-  state: "review"
+  state: "verified"
 ```
 
 ### W02 transitions · CA-00
@@ -57,7 +57,7 @@ All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordinat
 |---|---|---|---|---|---|---|
 | P1-05 | CA-01 | feature/p1-05-ca01 | review | 93b875d06708225ae1195713d1809fdfc6f5a7d3 | CB-R-05 requested | Author stopped editing, held for corrections |
 | P1-06 | CA-02 | feature/p1-06-ca02 | verified | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
-| P1-08 | CB-02 | feature/p1-08-cb02 | review | f137e6124b8148bca51d51f0c1043cf3233af1bd | CA-R-08 started | Author stopped editing, held for corrections |
+| P1-08 | CB-02 | feature/p1-08-cb02 | verified | f137e6124b8148bca51d51f0c1043cf3233af1bd | CA-R-08 verified, no Critical or High, follow-ups recorded below | Read-only until integration |
 | P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | active | — | — | No |
 | P1-01-C02 | CA-01 | feature/p1-01-c02-ca01 | review | 800ccc7d6ce323fe251a75bef14a4628c139a489 | Fresh CB-R requested | Author stopped editing, held for corrections |
 
@@ -109,6 +109,21 @@ CA-01 disclosures for later owners. P2-04: reconciliation, linked-row matching, 
 Proposals without a reservation: mypy on tests in CI, the app password and a throwaway migration cycle for the database suite, and revoking PUBLIC TEMP in Compose.
 
 **Integration dependency.** P1-08 imports Wire, Array, Count, Instant and Price from backend/app/contracts/common.py. Rerun tests/probes on a tree combining P1-02-C03 with P1-08.
+
+#### P1-08 verdict and follow-ups · CA-R-08 · 26 December 2026
+
+Verified at f137e6124b8148bca51d51f0c1043cf3233af1bd for offline probe code and synthetic tests only. This is no evidence that any provider works and grants no activation. With networking disabled and a socket audit hook, pytest tests/probes (186), tests/contracts (104), ruff check, ruff format --check, mypy app tests and mypy scripts exited 0. 29 of 32 mutations were caught. The only connection attempt in the author's suite was a deliberate loopback. [CI run 51923315635](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51923315635) succeeded.
+
+Owner for all six is CB-02 through a proposed child task P1-08-C01, not yet approved or reserved. F1–F4 are due before any code outside the offline tests reuses the probes, and no later than P2-02 for market and MCP paths and P3-01 for the model path. No connected run before they close.
+
+| ID | Severity | Finding | Risk until fixed |
+|---|---|---|---|
+| P108-F1 | Medium | A mock run returns provider and code OK without a synthetic marker | Synthetic output mistaken for provider evidence. Nothing stores it today |
+| P108-F2 | Medium | Overlapping MCP probes log raw server text and leave logging disabled process-wide | Leak and lost logs under concurrency. Nothing runs them concurrently today |
+| P108-F3 | Medium | The MCP pin ignores description, annotations and server name, so a tool changed to a destructive description was still called | A changed remote tool could pass as approved |
+| P108-F4 | Medium | Old, out-of-window or wrongly spaced bars return OK | Stale data accepted as valid |
+| P108-F5 | Low | The MCP size limit counts characters, so about 750 KB passes a 256 KiB limit | Larger responses than intended |
+| P108-F6 | Low | Tests miss https changed to http and removal of Accept-Encoding identity | Undetected regression |
 
 #### P1-06 verdict and follow-ups · CB-R-06 · 26 December 2026
 
