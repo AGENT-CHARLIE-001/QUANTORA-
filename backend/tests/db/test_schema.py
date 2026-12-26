@@ -1,10 +1,13 @@
 """Revision graph, model drift, role privileges and the disposable migration cycle."""
 
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from psycopg import errors
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import DBAPIError
 
@@ -163,6 +166,19 @@ def test_role_boundaries(conn: Connection) -> None:
             AND relkind = 'S'""")
 
 
+CYCLE = "instrument_id = 'ins_cycle'"
+
+
+def wait_until_blocked_by(writer: Connection) -> None:
+    # pg_stat_activity is cached for the rest of a transaction. pg_locks is not.
+    blocked = text("""SELECT count(*) FROM pg_locks
+        WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))""")
+    deadline = time.monotonic() + 15
+    while not writer.scalar(blocked):
+        assert time.monotonic() < deadline, "the downgrade did not wait for the open write"
+        time.sleep(0.02)
+
+
 def test_migration_cycle_in_disposable_database(engine: Engine, config: Config) -> None:
     with engine.connect() as connection:
         database = connection.scalar(text("SELECT current_database()"))
@@ -180,7 +196,29 @@ def test_migration_cycle_in_disposable_database(engine: Engine, config: Config) 
             assert catalog(connection, "public") == before
     finally:
         with engine.begin() as connection:
-            connection.execute(text("DELETE FROM instruments WHERE instrument_id = 'ins_cycle'"))
+            connection.execute(text(f"DELETE FROM instruments WHERE {CYCLE}"))
+
+    # A write that commits while the downgrade waits must survive it.
+    with ThreadPoolExecutor(1) as pool, engine.connect() as writer:
+        add(writer, "instruments", rows("cycle")["instruments"])
+        downgrade = pool.submit(command.downgrade, config, "base")
+        wait_until_blocked_by(writer)
+        writer.commit()
+        with pytest.raises(DBAPIError, match="refusing to drop a populated schema"):
+            downgrade.result(timeout=30)
+        assert writer.scalar(text(f"SELECT count(*) FROM instruments WHERE {CYCLE}")) == 1
+        writer.execute(text(f"DELETE FROM instruments WHERE {CYCLE}"))
+        writer.commit()
+
+    # A write that never finishes makes the downgrade give up instead of waiting for ever.
+    with ThreadPoolExecutor(1) as pool, engine.connect() as writer:
+        add(writer, "instruments", rows("cycle")["instruments"])
+        downgrade = pool.submit(command.downgrade, config, "base")
+        with pytest.raises(DBAPIError) as error:
+            downgrade.result(timeout=20)
+        assert isinstance(error.value.orig, errors.LockNotAvailable)
+        assert catalog(writer, "public") == before
+        writer.rollback()
 
     command.downgrade(config, "base")
     with engine.connect() as connection:

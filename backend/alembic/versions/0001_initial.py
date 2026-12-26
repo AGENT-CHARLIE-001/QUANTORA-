@@ -481,7 +481,27 @@ CREATE CONSTRAINT TRIGGER trg_command_receipts_complete AFTER INSERT ON command_
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION require_complete_receipt();
 
-REVOKE ALL ON FUNCTION reject_final_row_update(), require_complete_receipt() FROM PUBLIC;
+-- V1 has no fees or slippage, so one fill moves exactly quantity x price. AFTER, so that the
+-- foreign key reports a missing or foreign fill first.
+CREATE FUNCTION require_exact_ledger_amount() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF NEW.cash_delta IS DISTINCT FROM (
+        SELECT CASE o.side WHEN 'buy' THEN -f.quantity ELSE f.quantity END * f.price
+        FROM public.fills f JOIN public.paper_orders o ON o.order_id = f.order_id
+        WHERE f.fill_id = NEW.fill_id AND f.account_id = NEW.account_id
+    ) THEN
+        RAISE EXCEPTION USING ERRCODE = 'integrity_constraint_violation',
+            MESSAGE = 'ledger amount contradicts its fill', CONSTRAINT = TG_NAME;
+    END IF;
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER trg_ledger_amount AFTER INSERT OR UPDATE ON ledger
+    FOR EACH ROW EXECUTE FUNCTION require_exact_ledger_amount();
+
+REVOKE ALL ON FUNCTION reject_final_row_update(), require_complete_receipt(),
+    require_exact_ledger_amount() FROM PUBLIC;
 """
 
 # No DELETE, TRUNCATE or DDL, and nothing on alembic_version. UPDATE is limited to the columns
@@ -510,6 +530,10 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Only for an empty schema. Recover populated data from a tested backup instead."""
+    # Lock before looking, or a write that commits while DROP waits would be lost. Give up after
+    # five seconds rather than queue ahead of the application.
+    op.execute("SET LOCAL lock_timeout = '5s'")
+    op.execute("LOCK TABLE principals, datasets, instruments IN ACCESS EXCLUSIVE MODE")
     op.execute("""
 DO $$ BEGIN
     -- Every other table references one of these three.
@@ -523,4 +547,6 @@ DROP TABLE tool_runs, evidence, reports, investigation_events, investigations, t
     command_receipts, ledger, fills, paper_orders, previews, plan_snapshots, positions,
     rule_versions, observations, instruments, sessions, accounts, datasets, api_keys, principals
 """)
-    op.execute("DROP FUNCTION reject_final_row_update(), require_complete_receipt()")
+    op.execute("""
+DROP FUNCTION reject_final_row_update(), require_complete_receipt(), require_exact_ledger_amount()
+""")

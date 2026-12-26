@@ -29,7 +29,7 @@ jobs:
               echo "::warning::Pending Ruff (Python sources absent)"
             fi
             if [ -d app ]; then
-              uv run --no-sync mypy app
+              uv run --no-sync mypy .
             else
               echo "::warning::Pending mypy (backend/app absent)"
             fi
@@ -86,10 +86,18 @@ jobs:
               echo "::warning::Pending backend/tests/$suite"
               continue
             fi
-            # Only the database upgrade suite gets the migration role.
+            # Only the database upgrade suite gets the migration role. It also signs in as the
+            # application and drops this run's own unseeded database, and may not skip a test.
             service=backend
-            if [ "$suite" = db ]; then service=migrate; fi
-            compose run --rm --no-deps -T -v "$PWD:/work:ro" "$service" \
+            options=()
+            if [ "$suite" = db ]; then
+              service=migrate
+              export QUANTORA_APP_PASSWORD="$APP_PASSWORD"
+              QUANTORA_DISPOSABLE_DB=$(compose exec -T postgres printenv POSTGRES_DB)
+              export QUANTORA_DISPOSABLE_DB
+              options=(-e QUANTORA_APP_PASSWORD -e QUANTORA_DISPOSABLE_DB -e QUANTORA_DB_TESTS_STRICT=1)
+            fi
+            compose run --rm --no-deps -T -v "$PWD:/work:ro" "${options[@]}" "$service" \
               uv run --no-sync pytest -o cache_dir=/tmp/pytest "tests/$suite"
           done
 

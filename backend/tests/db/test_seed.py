@@ -16,6 +16,10 @@ from tests.db.world import ORDERED, UNRECONCILED, add, purge, rows
 Snapshot = dict[str, list[str]]
 
 
+def _ist(value: str) -> datetime:
+    return datetime.fromisoformat(f"{value}:00+05:30")
+
+
 def snapshot(conn: Connection) -> Snapshot:
     return {
         name: list(conn.execute(text(f"SELECT t::text FROM {name} t ORDER BY 1")).scalars())
@@ -94,6 +98,46 @@ def test_q001_is_historical_and_separate_from_the_simulator(seeded: Connection) 
     assert quote.price == "200.00"
     assert not {row.id for row in seeded.execute(UNRECONCILED)} & {"acct_a", "acct_demo", "Q-001"}
     RuleConfig.model_validate(module.RULES)
+
+
+def test_seeded_amounts_rules_and_times_are_exact(seeded: Connection) -> None:
+    accounts = seeded.execute(
+        text("""SELECT account_id, opening_cash, cash, replay_at, revision FROM accounts
+            WHERE account_id IN ('acct_a', 'acct_demo') ORDER BY 1""")
+    ).all()
+    assert [tuple(row) for row in accounts] == [
+        ("acct_a", Decimal(1000000), Decimal(995500), _ist("2026-12-15T12:00"), 1),
+        ("acct_demo", Decimal(100000), Decimal(100000), _ist("2026-12-15T10:00"), 1),
+    ]
+    rules = seeded.execute(
+        text("""SELECT account_id, version, effective_at, config FROM rule_versions
+            WHERE account_id IN ('acct_a', 'acct_demo') ORDER BY 1""")
+    ).all()
+    config = {
+        "max_risk": "1000.00",
+        "max_projected_daily_loss": "3000.00",
+        "max_entries": 5,
+        "max_exposure_pct": "25.00",
+        "earliest_entry_ist": "09:30",
+        "require_above_sma20": False,
+    }
+    start = _ist("2026-11-16T09:15")
+    assert [tuple(row) for row in rules] == [
+        ("acct_a", 1, start, config),
+        ("acct_demo", 1, start, config),
+    ]
+    plan = seeded.execute(
+        text("SELECT decision_at, stop, inputs FROM plan_snapshots WHERE trade_id = 'Q-001'")
+    ).one()
+    assert tuple(plan) == (
+        _ist("2026-12-15T10:10"),
+        Decimal(1480),
+        {"entry": "1500.00", "quantity": 100, "max_risk": "1000.00"},
+    )
+    ledger = seeded.execute(
+        text("SELECT entry_id, cash_delta FROM ledger WHERE account_id = 'acct_a' ORDER BY 1")
+    ).all()
+    assert [tuple(row) for row in ledger] == [("l1", Decimal(-150000)), ("l2", Decimal(145500))]
 
 
 def test_sessions_match_the_fixture_calendar(seeded: Connection) -> None:

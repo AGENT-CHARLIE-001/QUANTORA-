@@ -364,7 +364,10 @@ FINAL: list[tuple[str, Row, Row]] = [
     ),
     ("previews", {"consumed_at": T}, {"consumed_at": None}),
     ("command_receipts", {"response": {"order_id": "ord_ta"}}, {"response": {}}),
-    ("investigations", {"status": "cancelled", "finished_at": T}, {"revision": 2}),
+    *(
+        ("investigations", {"status": status, "finished_at": T}, {"revision": 2})
+        for status in ("completed", "partial", "failed", "cancelled")
+    ),
 ]
 
 
@@ -386,6 +389,53 @@ def test_final_row_cannot_change(conn: Connection, table: str, finish: Row, chan
             update(TABLES[table]).values(change).where(TABLES[table].c.account_id == "acct_ta")
         )
     assert violated(error) == f"trg_{table}_final"
+
+
+def build_fill(conn: Connection, side: str, quantity: int, price: str) -> Row:
+    """Everything a ledger entry needs. Returns an otherwise valid entry."""
+    parents = [name for name in ORDERED if name not in {"paper_orders", "fills", "ledger"}]
+    data = build(conn, "ta", parents[: parents.index("previews") + 1])
+    add(conn, "paper_orders", data["paper_orders"] | {"side": side, "quantity": quantity})
+    add(conn, "fills", data["fills"] | {"quantity": quantity, "price": Decimal(price)})
+    return data["ledger"]
+
+
+@pytest.mark.parametrize(
+    ("side", "delta"),
+    [
+        ("buy", "20000"),
+        ("buy", "-1"),
+        ("buy", "-19999.999999"),
+        ("buy", "-20000.000001"),
+        ("sell", "-20000"),
+        ("sell", "19999.999999"),
+        ("sell", "1"),
+    ],
+)
+def test_ledger_rejects_wrong_sign_or_amount(conn: Connection, side: str, delta: str) -> None:
+    entry = build_fill(conn, side, 100, "200")
+    with pytest.raises(IntegrityError) as error:
+        add(conn, "ledger", entry | {"cash_delta": Decimal(delta)})
+    assert violated(error) == "trg_ledger_amount"
+
+
+@pytest.mark.parametrize(
+    ("side", "quantity", "price", "delta"),
+    [
+        ("buy", 100, "200", "-20000"),
+        ("sell", 100, "205", "20500"),
+        ("buy", 3, "0.000001", "-0.000003"),
+        ("sell", 7, "14285714285714.142857", "99999999999998.999999"),
+    ],
+)
+def test_ledger_accepts_only_the_exact_amount(
+    conn: Connection, side: str, quantity: int, price: str, delta: str
+) -> None:
+    entry = build_fill(conn, side, quantity, price)
+    add(conn, "ledger", entry | {"cash_delta": Decimal(delta)})
+    with pytest.raises(IntegrityError) as error:
+        conn.execute(text("UPDATE ledger SET cash_delta = -cash_delta WHERE entry_id = 'led_ta'"))
+    assert violated(error) == "trg_ledger_amount"
 
 
 def test_incomplete_receipt_rejected_at_transaction_end(conn: Connection) -> None:
