@@ -22,7 +22,7 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   depends_on: ["P1-01"]
   acceptance_ids: ["F06","F09"]
   integration_order: 1
-  state: "active"
+  state: "review"
 - task: "P1-06"
   owner: "CA-02"
   reviewer: "CB-R-06"
@@ -46,7 +46,7 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   depends_on: ["P1-01"]
   acceptance_ids: ["G1"]
   integration_order: 3
-  state: "active"
+  state: "review"
 ```
 
 ### W02 transitions · CA-00
@@ -55,11 +55,11 @@ All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordinat
 
 | Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
 |---|---|---|---|---|---|---|
-| P1-05 | CA-01 | feature/p1-05-ca01 | active | — | — | No |
+| P1-05 | CA-01 | feature/p1-05-ca01 | review | 93b875d06708225ae1195713d1809fdfc6f5a7d3 | CB-R-05 requested | Author stopped editing, held for corrections |
 | P1-06 | CA-02 | feature/p1-06-ca02 | verified | 3184b4475f118662a0d54e77814c56e3786a16cd | CB-R-06 verified, no Critical or High, conditions recorded below | Author released. Read-only until integration |
-| P1-08 | CB-02 | feature/p1-08-cb02 | active, reported by CB-00 | — | — | No |
+| P1-08 | CB-02 | feature/p1-08-cb02 | review | f137e6124b8148bca51d51f0c1043cf3233af1bd | CA-R-08 started | Author stopped editing, held for corrections |
 | P1-02-C03 | CA-02 | feature/p1-02-c03-ca02 | active | — | — | No |
-| P1-01-C02 | CA-01 | feature/p1-01-c02-ca01, not created | queued until P1-05 is submitted | — | — | Not started |
+| P1-01-C02 | CA-01 | feature/p1-01-c02-ca01 | active | — | — | No |
 
 Baseline on each Session A worktree before writing, from backend with uv run --locked: pytest 104 passed, ruff check, ruff format --check and mypy app tests exited 0.
 
@@ -91,7 +91,7 @@ Charlie approved both child tasks and rulings W02-P1 to W02-P6. Neither task aut
   depends_on: ["P1-05 submitted","P1-06"]
   acceptance_ids: ["G1"]
   integration_order: 5
-  state: "queued"
+  state: "active"
 ```
 
 **W02-O1 · open, no reserved writer** (raised by CB-00). W01 set P1-06 as the deadline for F03 frequency metadata, further examples and null-or-absent semantics. The P1-06 reservation excludes models and examples, so P1-06 cannot close them. P102-C02-F1 and F2 also lack a current writer. CA-00 proposes a scoped contract child task before P1-07. Resolved by the approval below.
@@ -99,6 +99,10 @@ Charlie approved both child tasks and rulings W02-P1 to W02-P6. Neither task aut
 **W02-O2 · open contract gap** (reported by CA-02, reproduced by CA-00). 39 response arrays in the export carry no maxItems because the models set none. Request arrays are bounded. Assigned to P1-02-C03.
 
 **P1-06 candidate evidence, CA-00 reproduction, not a review verdict.** Two exports with different hash seeds gave SHA-256 d0f5012f5b4dcccf66146bbdbb0d4f3e2259839c6eed3b71e42391863f4b14e7. Operations match all 13 routes. From backend, export --check, pytest tests/contracts (104 passed), ruff check, ruff format --check, mypy app tests and mypy scripts exited 0. Only the two reserved files changed. Handler parity pending. Not frozen. [CI run 51920977355](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/51920977355) succeeded on the exact SHA. The official OpenAPI meta-schema was unavailable to CA-02. CB-R-06 reports openapi-spec-validator accepted the file.
+
+**P1-05 candidate evidence, CA-00 reproduction, not a review verdict.** 93b875d06708225ae1195713d1809fdfc6f5a7d3 changes 13 files, all reserved. In isolated Compose project quantora-w02-ca00, alembic upgrade head from empty and a repeat exited 0. pytest tests/db in the CI-equivalent migrator environment gave 246 passed and 33 skipped with reasons. With the real quantora_app login and a disposable database flag, 279 passed and none skipped. Two seed runs left identical counts and account and ledger digests. Both accounts reconcile, Q-001 at 995500 and the fresh simulator at 100000. One Alembic head. pytest tests/contracts (104), ruff check, ruff format --check and mypy app tests exited 0. Services stopped. CI alone does not run the 33 live-role and downgrade tests.
+
+**Integration dependency.** P1-08 imports Wire, Array, Count, Instant and Price from backend/app/contracts/common.py. Rerun tests/probes on a tree combining P1-02-C03 with P1-08.
 
 #### P1-06 verdict and follow-ups · CB-R-06 · 26 December 2026
 
