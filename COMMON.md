@@ -25,10 +25,10 @@ QUANTORA helps a user investigate a simulated Indian equity trade, see the sourc
 |---|---|
 | Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
 | Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | W02 ready. G1 and W03 pending |
+| Phase | W02 active. G1 and W03 pending |
 | Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CA-00 coordinates W02 |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
-| Dispatch | [Three ready tasks](TASKS.md#dispatch-log). Track actual starts in the register |
+| Dispatch | [Three active tasks](TASKS.md#w02-transitions--ca-00) |
 
 ## Shared goal and constraints
 

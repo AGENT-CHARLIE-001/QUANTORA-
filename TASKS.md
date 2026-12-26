@@ -1,6 +1,6 @@
 # QUANTORA · Implementation register
 
-**26 December 2026 · 4 of 33 tasks done · W02 ready for pickup**
+**26 December 2026 · 4 of 33 tasks done · W02 active**
 
 ## Dispatch log
 
@@ -22,7 +22,7 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   depends_on: ["P1-01"]
   acceptance_ids: ["F06","F09"]
   integration_order: 1
-  state: "ready"
+  state: "active"
 - task: "P1-06"
   owner: "CA-02"
   reviewer: "CB-R-06"
@@ -34,7 +34,7 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   depends_on: ["P1-01","P1-02"]
   acceptance_ids: ["G1"]
   integration_order: 2
-  state: "ready"
+  state: "active"
 - task: "P1-08"
   owner: "CB-02"
   reviewer: "CA-R-08"
@@ -46,8 +46,22 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
   depends_on: ["P1-01"]
   acceptance_ids: ["G1"]
   integration_order: 3
-  state: "ready"
+  state: "active"
 ```
+
+### W02 transitions · CA-00
+
+All rows acknowledge base 0c60ce1a538f184bdd03b663e65d67829a104cfa and coordination revision 91fd9740a05111f86e44b3523827b00207dfb08d. CA-00 confirmed main and all three feature tips matched the base at pickup.
+
+| Task | Owner | Branch | State | Candidate | Review evidence | Paths released |
+|---|---|---|---|---|---|---|
+| P1-05 | CA-01 | feature/p1-05-ca01 | active | — | — | No |
+| P1-06 | CA-02 | feature/p1-06-ca02 | active | — | — | No |
+| P1-08 | CB-02 | feature/p1-08-cb02 | active, reported by CB-00 | — | — | No |
+
+Baseline on each Session A worktree before writing, from backend with uv run --locked: pytest 104 passed, ruff check, ruff format --check and mypy app tests exited 0.
+
+**W02-O1 · open, no reserved writer** (raised by CB-00). W01 set P1-06 as the deadline for F03 frequency metadata, further examples and null-or-absent semantics. The P1-06 reservation excludes models and examples, so P1-06 cannot close them. P102-C02-F1 and F2 also lack a current writer. CA-00 proposes a scoped contract child task before P1-07. Awaiting Charlie. No reservation granted.
 
 #### Acceptance and independent checks after authorisation
 
