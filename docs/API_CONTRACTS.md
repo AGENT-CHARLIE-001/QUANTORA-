@@ -147,6 +147,8 @@ Checks use pass, violation or unknown. A conforming exit checks ownership, quant
 
 **Amounts that do not fit** — The preview command has no price, so the contract cannot judge a large quantity. Once the quote is known, the service calculates quantity × price and every other amount that the checks or the receipt would carry, using exact decimals. If one exceeds 99999999999999.999999, return 422 VALIDATION_ERROR with `fields` containing path quantity and code out_of_range. Store nothing. This comes before the domain checks, so it is never a violation or an incomplete preview. At ₹200, a quantity of 499,999,999,999 fits and 500,000,000,000 does not. P2-04 tests both.
 
+If the mark of an open position later grows until an amount no longer fits, the service returns the generic 500 and rolls back, and never rounds, truncates, stores a partial result or reports the mark as missing. P2-04 tests this for GET /portfolio and POST /paper/advance.
+
 **POST /paper/orders** — Require `Idempotency-Key` and `{"preview_id":"pv_007","confirmed":true}`. Return the durable receipt below. Only explicitly confirmed executable previews qualify.
 
 ```json
