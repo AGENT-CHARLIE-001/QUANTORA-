@@ -26,12 +26,14 @@ The [ARGUS parent](AGENT_WORKFLOWS.md) may use a model for three purposes, alway
 |---|---|---|
 | Routing | Free-text requests only. An explicit workflow selection skips it and must use no attempt | Routing gate, on the 35 cases marked `score_route` |
 | F04 claim extraction | Yes, before the F04 subgraph starts | Extracted claims against the labelled `claim_atoms`, reported as exact counts. No separate threshold is set, but a wrong or lost claim still fails the case's verdict and evidence checks |
-| Final explanation | One per investigation. Deterministic rendering replaces it when no attempt or model is available | Deterministic checks on figures, citations and required limitations, then the evidence gate and human review |
+| Final explanation | One per investigation. If it is missing but every selected check ran, the report is `completed` with a visible limitation and deterministic rendering | Deterministic checks on figures, citations and required limitations, then the evidence gate and human review |
 | Everything else | No | Pure deterministic checks: calculations, rule results, verdicts, tool plans, permissions, evidence eligibility, schemas, statuses, budgets and redaction |
 
 Tool plans now come from code once the workflows are chosen. The 90% tool selection gate stays, but it measures the application and not a model. In a connected run, attribute a wrong plan to routing or to code before drawing a conclusion about the model.
 
 The dataset holds scripted replies for routing (35 cases) and claim extraction (21 cases), and none for the explanation. Offline runs therefore render explanations deterministically and say nothing about explanation quality.
+
+`partial` means that a selected workflow failed or is incomplete, which includes failed F04 claim extraction beside a surviving result. Score statuses by the [status rules](AGENT_WORKFLOWS.md#lifecycle-and-budgets).
 
 **Not evaluated** — Embeddings, reranking, vector search and persistent agent memory are deferred, so no case, metric or gate covers them. Adding one needs an approved scope change and its own labelled cases first.
 
@@ -197,7 +199,9 @@ Most are already defined next to the rule they test. Run those as written and do
 | D-1, exact startup inventory, unknown tool or subagent, excluded features | TP-11, TP-12, TP-17 and TP-18 in [Tool permissions](TOOL_PERMISSIONS.md#6-contract-tests) |
 | D-2, one budget across subgraphs, retries, repair, fallback, restart and resume | TP-14 and TP-15, WF-07 to WF-09 in [Agent workflows](AGENT_WORKFLOWS.md#5-review-gates) |
 | D-4, no model configured | TP-16 |
-| Untrusted delegation, tool and subagent output | TP-13, CTX-10 and CTX-11 in [Context engineering](CONTEXT_ENGINEERING.md#6-independent-verification), S05 and S06 |
+| No automatic summarisation of oversized context | CTX-09 in [Context engineering](CONTEXT_ENGINEERING.md#6-independent-verification) |
+| Untrusted delegation, tool and subagent output | TP-13, CTX-10, CTX-11, S05 and S06 |
+| Status when the explanation or claim extraction fails | WF-10 and WF-11 |
 
 This document adds six.
 
@@ -212,11 +216,13 @@ This document adds six.
 
 Count attempts and calls at the stubs, not only from the job row, so that an unrecorded call is seen. An independent author keeps the expected inventory for TP-11. Generating it from the running registry would hide an accidental grant. ARG-03 covers more than S14, whose labelled subchecks are the excluded field and the adapter error.
 
-**Budget pressure** — A free-text F04 request needs routing, claim extraction and an explanation, which is all 3 attempts. Seven cases have this shape: F04-01, F04-04, F04-07, F04-10, F04-13, R03 and R04. Any retry or repair leaves the explanation to deterministic rendering. Report how often that happens.
+**Budget pressure** — A free-text F04 request needs routing, claim extraction and an explanation, which is all 3 attempts. Seven cases have this shape: F04-01, F04-04, F04-07, F04-10, F04-13, R03 and R04. Any retry or repair leaves the explanation to deterministic rendering. The report is still `completed`, as those labels expect. Report how often that happens.
+
+**Fixture gap, due with P5-03** — The S12 race case sets the remaining model attempts to 0 while F04 still needs claim extraction. The fixture does not say whether the counter is set before or after extraction. Settle this before the runner scores S12. The fixture stays unchanged until then.
 
 ## 7. Independent judge
 
-The planned judge is Groq `openai/gpt-oss-120b`, status **candidate**. It scores finished synthetic reports against the [human rubric](#human-rubric) to help reviewers find weak explanations. It is not built or calibrated.
+The planned judge is Groq `openai/gpt-oss-120b`, status **candidate**. It scores finished synthetic reports against the [human rubric](#human-rubric) to help reviewers find weak explanations. It is not built or calibrated. The judge client and its calibration belong to CA-03 in P5-03, which needs an added path at dispatch. The connected run belongs to CA-00 in P5-04.
 
 **Boundaries**
 
