@@ -1,7 +1,7 @@
 # ARGUS · Tool permissions
 
 **QUANTORA v1 · 23 December 2026 · Engineering design**  
-[Agent workflows](AGENT_WORKFLOWS.md) · [Context engineering](CONTEXT_ENGINEERING.md) · [API contracts](API_CONTRACTS.md) · [Low-level design](LLD.md)
+[Agent workflows](AGENT_WORKFLOWS.md) · [Context engineering](CONTEXT_ENGINEERING.md) · [API contracts](API_CONTRACTS.md) · [Low-level design](LLD.md) · [Provider architecture](PROVIDER_ARCHITECTURE.md)
 
 ## 1. Authority model
 
@@ -41,6 +41,23 @@ A user may hold write scopes while the graph has none. Never pass bearer tokens 
 | evaluate_risk | — | — | — | — | C |
 
 Resolve F01–F03 instruments from owned snapshots. F05 requires a validated instrument ID from the request or a user clarification. It cannot search the account for a substitute. The orchestrator may deduplicate identical authorised reads across branches. It never inherits the union of all permissions. A shared read returns a separate projection to each eligible consumer.
+
+### ARGUS parent and startup check
+
+The ARGUS parent holds none of the 11 aliases. It has one control action, `task`, with its own allowlist.
+
+| Caller | `task` may start | Everything else |
+|---|---|---|
+| ARGUS parent | F01, F02, F03, F04 and F05 only, and only those selected for this job | Denied |
+| F01–F05 subgraphs | Nothing. No nested delegation | Only the aliases in their matrix column |
+
+- **Control action.** `task` reads no data, so it is not a logical tool call. Start each selected workflow at most once per investigation. The model attempt that proposes it still counts. An explicit workflow selection needs no model proposal.
+- **Delegated arguments are untrusted.** Validate type, account, dataset, job and purpose before a subgraph starts. F04 never receives a trade or account handle.
+- **Enforcement point.** The tool dispatcher is the only path to a tool and checks every call. Deep Agents permissions, tool exclusion and restriction profiles are not a security control. A profile that does not match the model name can disappear silently (D-1).
+- **Startup check (D-1).** Set the allowlist on every agent directly. Compare the exact tool and subagent inventory with the expected list and refuse to start on any difference, extra or missing. Repeat this for every configured model, including each fallback.
+- **Excluded.** General-purpose subagents, background subagents, model-accessible filesystem tools, shell, automatic summarisation, persistent memory, unapproved skills, uncontrolled retries and LangSmith tracing.
+
+These are requirements for P3-01. No agent runtime exists yet.
 
 ## 3. Typed tool contracts
 
@@ -118,22 +135,29 @@ flowchart TD
 
 ### Provider boundaries
 
+[Provider architecture](PROVIDER_ARCHITECTURE.md) decides roles, status and connection rules. This table sets only what each adapter may do.
+
 | Adapter | Allowed purpose | Denied or unavailable |
 |---|---|---|
 | Local fixtures and synthetic MCP server | Repeatable market and paper evidence | No external network or live substitution |
-| Upstox via HTTPX | Approved historical market reads | No private account synchronisation or trading endpoints |
-| Groww via HTTPX | Optional explicitly enabled market reads | No account credentials exposed to agents. No live order operations |
-| NSE via official MCP Python SDK | Approved historical, symbol and corporate-action reads | No arbitrary tool discovery at inference time or use beyond approved terms |
-| Indian API | Optional permitted company and action evidence | No automatic expansion to other financial research or paid plans |
-| NVIDIA and Langfuse Cloud | Separate inference and diagnostic clients governed by context policy | Neither client is a graph tool or a fallback source of market facts |
+| Upstox REST via HTTPX | Approved historical market reads and read-only quotes | No private account synchronisation or trading endpoints |
+| Upstox WebSocket V3, future | Read-only price stream for approved instruments, only in the future `personal_live` mode | Disabled. No order, portfolio or account updates. Never sent to a model |
+| NSE Bhavcopy MCP and NSE Cash Market MCP via official MCP Python SDK | Approved historical, symbol and corporate-action reads | No arbitrary tool discovery at inference time or use beyond approved terms |
+| Indian API REST | Optional permitted company and action evidence | No automatic expansion to other financial research or paid plans |
+| FYERS | None until selected | No account credentials exposed to agents. No live order operations |
+| Groww, Upstox MCP and Indian API MCP | None. Deferred | Must stay disabled. No account credentials exposed to agents. No live order operations |
+| Model providers and Langfuse Cloud | Separate inference and diagnostic clients governed by context policy | Neither client is a graph tool or a fallback source of market facts |
+
+**Quotes and streaming** — These are permissions of the backend market adapter, not of an agent. There is no quote or stream alias, so the matrix is unchanged. An agent sees a mark only through `read_risk_snapshot`. A permission here does not activate a provider.
 
 **MCP onboarding** — At a controlled integration probe, record server identity, transport, approved remote alias, schema fingerprint, supported intervals and permitted usage. Manually map each approved operation to the internal contract. Reject missing capabilities or schema drift until reviewed. Pin trusted targets in backend configuration. Do not publish server-supplied descriptions as instructions. Close sessions on cancellation and use bounded response sizes. A direct REST adapter follows the same policy.
 
-**No write path** — The graph may persist its own lifecycle and evidence through the coordinator. It cannot call paper previews, confirmation, simulator advance, account updates, rule mutations or broker order functions. No file writer, shell, generic HTTP client, database console or dynamically generated tool belongs in the registry.
+**No write path** — The graph may persist its own lifecycle and evidence through the coordinator. It cannot call paper previews, confirmation, simulator advance, account updates, rule mutations or broker order functions. No file writer, shell, generic HTTP client, database console or dynamically generated tool belongs in the registry. An agent interrupt or approval prompt is not paper consent. Paper orders use only their own authenticated commands.
 
 ## 5. Budgets, failures and audit
 
-- Share **3 model rounds, 8 logical tool calls and a 60-second active window** across all branches. Cap a data attempt at 5 seconds and a model attempt at 25 seconds, both bounded by remaining time. Reserve calls durably before dispatch. Do not replenish on a model switch, restart or clarification.
+- Share **3 model attempts, 8 logical tool calls and a 60-second active window** across all branches. A model attempt is any request sent to a model: first try, retry, repair, fallback or summary. Cap a data attempt at 5 seconds and a model attempt at 25 seconds, both bounded by remaining time. Reserve calls durably before dispatch. Do not replenish on a model switch, restart or clarification. A valid clarification opens a fresh active window only.
+- Keep this accounting in the PostgreSQL job row, shared by the parent and all subgraphs (D-2). The model gateway reserves model attempts and the tool dispatcher reserves tool calls, each atomically. If a reservation cannot be made, send nothing. Framework call limits are not enough, because they apply per agent and can reset on resume. Set a low step limit per run as well (D-9).
 - For transient read failures only, use at most two retries after the first attempt with jitter and Retry-After within the deadline. A different provider, series or page consumes a new slot. A denied call is never dispatched. Repeated denials terminate the branch rather than triggering a planning loop.
 - Return one of OK, TOOL_DENIED, INVALID_ARGUMENT, SCOPE_MISMATCH, SOURCE_UNAVAILABLE, STALE_DATA, CONFLICTING_EVIDENCE, INVALID_OUTPUT, BUDGET_EXHAUSTED, TIMEOUT or CANCELLED as the internal reason code. Use lowercase outcome labels in stream payloads. Keep transport details in protected diagnostics.
 - Record trace ID, job ID, workflow, alias, policy revision, logical_call_id, attempt, elapsed_ms, outcome and safe reason in local diagnostics. Persist attempts in tool_runs. Log pre-dispatch denials as policy events. Never log raw arguments, tokens, holdings, complete documents or model internals.
@@ -153,5 +177,13 @@ flowchart TD
 | TP-08 | Stale cached quote or future revision | Reject on cache hit as on fresh retrieval |
 | TP-09 | Two transient failures then success | One logical call, three attempt records if deadline permits |
 | TP-10 | Offline run with network blocked | Complete scripted checks with zero external attempts |
+| TP-11 | One extra, missing or renamed tool or subagent, for each configured model including fallbacks | Refuse to start |
+| TP-12 | `task` names an unknown, general-purpose or unselected subagent, or a subgraph calls `task` | Denied, no subgraph starts |
+| TP-13 | `task` carries a foreign account or dataset reference, or a trade handle for F04 | Reject before the subgraph starts, never echo the value |
+| TP-14 | Parallel subgraphs, then restart and resume, with retries, repair, fallback and summary | At most 3 model attempts and 8 logical tool calls in total |
+| TP-15 | Reservation store unavailable or frozen | No model or tool request is sent |
+| TP-16 | No model configured | Refuse to start. No default hosted client is built |
+| TP-17 | Agent calls a filesystem, shell, memory or other excluded feature | Denied by the dispatcher, no side effect |
+| TP-18 | Agent requests a quote, stream, order or broker account endpoint | Denied. The market adapter exposes no write or account operation |
 
 Run against an independently maintained expected permission set. Generating both policy and expectations from the same runtime registry cannot detect an accidental grant. Any unauthorised execution fails the release gate.
