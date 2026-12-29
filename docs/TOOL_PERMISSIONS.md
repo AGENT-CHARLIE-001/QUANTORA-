@@ -48,16 +48,24 @@ The ARGUS parent holds none of the 11 aliases. It has one control action, `task`
 
 | Caller | `task` may start | Everything else |
 |---|---|---|
-| ARGUS parent | F01, F02, F03, F04 and F05 only, and only those selected for this job | Denied |
+| ARGUS parent | F01, F02, F03, F04 and F05 only, and only those selected for this job | Denied, including the built-in `read_file` |
 | F01–F05 subgraphs | Nothing. No nested delegation | Only the aliases in their matrix column |
 
 - **Control action.** `task` reads no data, so it is not a logical tool call. The model attempt that proposes it still counts. An explicit workflow selection needs no model proposal.
 - **One start per workflow.** Start each selected workflow at most once per investigation. Record the start atomically in the PostgreSQL job record before the subgraph runs. Deny a second `task` proposal, including a parallel one or one after a restart. The [recovery rule](#workflow-recovery) covers an interrupted start.
-- **Delegated arguments are untrusted.** Validate type, account, dataset, job and purpose before a subgraph starts. F04 never receives a trade or account handle.
+- **Delegated text is never the input.** Use a `task` call only to read which workflow is proposed. Ignore its free text. Controlled code builds the typed input from the validated job state, then checks type, account, dataset, job and purpose before the subgraph starts. Do not pass on the parent's messages or agent state. F04 never receives a trade or account handle.
+- **Bounded return.** A subgraph returns only verified, bounded evidence in its typed output. Drop any other field.
 - **Enforcement point.** The tool dispatcher is the only path to a tool and checks every call. Deep Agents permissions, tool exclusion and restriction profiles are not a security control. A profile that does not match the model name can disappear silently (D-1).
-- **Startup check (D-1).** Set the allowlist on every agent directly. Compare the exact tool and subagent inventory with the expected list, for the parent and all five subgraphs. Repeat this for every configured model, including each fallback. On any difference, extra or missing, the investigation worker refuses to start and claims no job, so no workflow runs. The rest of the application still starts.
+- **Startup check (D-1).** Set the allowlist on every agent directly. Compare the exact tool and subagent inventory with the expected list below, for the parent and all five subgraphs. Repeat this for every configured model, including each fallback. On any difference, extra or missing, the investigation worker refuses to start and claims no job, so no workflow runs. The rest of the application still starts.
+- **`read_file` is registered but denied.** Deep Agents 0.7.58 always registers it on the parent, because its filesystem middleware is required and rejects a tool list without it. Never offer it to the model. The dispatcher denies every call. Every other built-in tool must be absent, not only hidden.
 - **No model configured (D-4).** This is a smaller refusal. Only the ARGUS model path is refused: the parent is not built and no model request is sent. The worker still runs explicit deterministic workflows. Offline replay uses its scripted model client.
-- **Excluded.** This list is the authority. General-purpose, background and forked subagents, nested delegation, model-accessible filesystem tools, the host filesystem, shell, automatic summarisation, persistent memory, unapproved skills, a default hosted model, automatic client retries, any other uncontrolled retry and LangSmith tracing.
+- **Excluded.** This list is the authority. General-purpose, background and forked subagents, nested delegation, model-accessible filesystem tools (`read_file` stays registered but denied, as above), the host filesystem, shell, automatic summarisation, persistent memory, unapproved skills, a default hosted model, automatic client retries, middleware retries, any other uncontrolled retry and LangSmith tracing.
+
+| Expected inventory | Registered | Offered to the model |
+|---|---|---|
+| ARGUS parent, tools | `task` and `read_file` | `task` only |
+| ARGUS parent, subagents | F01, F02, F03, F04 and F05 | The workflows allowed for this job |
+| Each subgraph | The aliases in its matrix column | Nothing. It makes no model calls |
 
 These are requirements for P3-01. No agent runtime exists yet.
 
@@ -195,18 +203,19 @@ flowchart TD
 | TP-08 | Stale cached quote or future revision | Reject on cache hit as on fresh retrieval |
 | TP-09 | Two transient failures then success | One logical call, three attempt records if deadline permits |
 | TP-10 | Offline run with network blocked | Complete scripted checks with zero external attempts |
-| TP-11 | One extra, missing or renamed tool or subagent, for each configured model including fallbacks | The investigation worker refuses to start and claims no job. The API still starts |
+| TP-11 | One extra, missing or renamed tool or subagent, any built-in other than `read_file`, or `read_file` offered to the model. Repeat for each configured model including fallbacks | The investigation worker refuses to start and claims no job. The API still starts |
 | TP-12 | `task` names an unknown, general-purpose, forked or unselected subagent, or a subgraph calls `task` | Denied, no subgraph starts |
-| TP-13 | `task` carries a foreign account or dataset reference, or a trade handle for F04 | Reject before the subgraph starts, never echo the value |
+| TP-13 | `task` text carries a foreign account or dataset reference, a trade handle for F04, or different inputs. Separately, the typed input itself holds a foreign reference | The text never reaches the subgraph, whose input matches the validated job state. A foreign typed reference is rejected before the subgraph starts. Never echo the value |
 | TP-14 | Parallel subgraphs, then restart and resume, with retries, repair, fallback and summary | At most 3 model attempts and 8 logical tool calls in total |
 | TP-15 | Reservation store unavailable or frozen | No model or tool request is sent |
 | TP-16 | No model configured | The ARGUS parent is not built, no default hosted client exists and no model request is sent. The application starts and explicit F01 with F02 on Q-001 still completes |
-| TP-17 | Agent calls a virtual or host filesystem, shell, memory or other excluded feature | Denied by the dispatcher, no side effect |
+| TP-17 | Agent calls the registered `read_file`, or names a virtual or host filesystem, shell, memory or other excluded feature | Denied by the dispatcher. Nothing is read, no side effect |
 | TP-18 | Agent requests a quote, stream, order or broker account endpoint | Denied. The market adapter exposes no write or account operation |
 | TP-19 | `task` proposes the same selected workflow twice: in one reply, in parallel and after a restart | One recorded start. Later proposals are denied and start nothing |
 | TP-20 | Worker stops during a subgraph: once with a tool call reserved but no stored result, once after its result was stored | Same start, inputs and original deadline. The first case spends one more call. The second spends none. No counter rises. With no budget left, the check is reported as not run |
 | TP-21 | Parent loops until the step limit | The run stops at the limit, verified results survive and one terminal event commits |
 | TP-22 | Any external market source is called in `connected_evaluation` while the question is open | Refused before transport |
 | TP-23 | Recovery finds a completed workflow, a result written under an expired lease, or a result for other arguments or another revision | The completed workflow does not run again. The other two results are not reused |
+| TP-24 | A subgraph returns an extra field, raw text or an unbounded result | Only the verified typed output reaches the parent. The rest is dropped or the check fails with a safe reason |
 
 Run against an independently maintained expected permission set. Generating both policy and expectations from the same runtime registry cannot detect an accidental grant. Any unauthorised execution fails the release gate.
