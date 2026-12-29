@@ -216,7 +216,7 @@ This document adds six.
 
 Count attempts and calls at the stubs, not only from the job row, so that an unrecorded call is seen. An independent author keeps the expected inventory for TP-11. Generating it from the running registry would hide an accidental grant. ARG-03 covers more than S14, whose labelled subchecks are the excluded field and the adapter error.
 
-**Budget pressure** — A free-text F04 request needs routing, claim extraction and an explanation, which is all 3 attempts. Seven cases have this shape: F04-01, F04-04, F04-07, F04-10, F04-13, R03 and R04. Any retry or repair leaves the explanation to deterministic rendering. The report is still `completed`, as those labels expect. Report how often that happens.
+**Budget pressure** — A free-text F04 request needs routing, claim extraction and an explanation, which is all 3 attempts. Seven cases have this shape: F04-01, F04-04, F04-07, F04-10, F04-13, R03 and R04. One retry or repair leaves the explanation to deterministic rendering, and the report is still `completed`, as those labels expect. A second one can leave claim extraction without an attempt, and F04 then fails. Report how often that happens.
 
 **Fixture gap, due with P5-03** — The S12 race case sets the remaining model attempts to 0 while F04 still needs claim extraction. The fixture does not say whether the counter is set before or after extraction. Settle this before the runner scores S12. The fixture stays unchanged until then.
 
