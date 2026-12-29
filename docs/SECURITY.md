@@ -23,10 +23,10 @@ These requirements describe the build target. They do not certify a running serv
 |---|---|---|---|
 | SEC-01 | Credential misuse | Verify one credential, expiry, active identity and revocation | S01, S02 |
 | SEC-02 | Access to another learner's data | Filter by owner on every object, thread, cache read, stream and resume | S03, S04 |
-| SEC-03 | Model or document expands privileges | Typed server-owned allowlist and scoped capability checks. Exact agent inventory at startup (D-1) and an explicit model only (D-4) | S05, S06, TP-01 through TP-07, TP-11 through TP-13, TP-16 through TP-18 |
+| SEC-03 | Model or document expands privileges | Typed server-owned allowlist and scoped capability checks. Exact agent inventory at startup (D-1) and an explicit model only (D-4) | S05, S06, TP-01 through TP-07, TP-11 through TP-13, TP-16 through TP-19, TP-22 |
 | SEC-04 | Corrupt, stale or future evidence | Validate provider, basis, availability and decision time before computation | S07, S08 |
 | SEC-05 | Duplicate or stale simulated execution | Consent, short-lived preview, unique receipt, locked recheck and atomic commit | S09, S10 |
-| SEC-06 | Excess work and late completion | Bounded admission, deadlines, lease fencing and cancellation. One persistent budget for all agents (D-2) | S11, S12, S13, TP-14, TP-15 |
+| SEC-06 | Excess work and late completion | Bounded admission, deadlines, lease fencing and cancellation. One persistent budget for all agents (D-2) | S11, S12, S13, TP-14, TP-15, TP-20, TP-21 |
 | SEC-07 | Disclosure through logs or network | Separate export permissions, allowlisted fields and offline network isolation. Errors cleaned before they are raised (D-3) | S14, S15 |
 | SEC-08 | Unsafe deployment or build change | Private dependencies, isolated test accounts, reviewed migrations and locked builds | Release checklist below |
 

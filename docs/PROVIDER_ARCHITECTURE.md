@@ -57,17 +57,21 @@ Never merge incompatible sources or switch source without a label. Upstox read a
 | Mode | Inputs | External calls | Contract value today |
 |---|---|---|---|
 | `offline_replay` | Synthetic or approved replay datasets | None | Yes |
-| `connected_evaluation` | Explicitly authorised synthetic evaluation inputs. No actual private trading data | Only explicitly enabled providers | Yes |
+| `connected_evaluation` | Explicitly authorised synthetic evaluation inputs. No actual private trading data | Only explicitly enabled model providers and telemetry. No market source for now, see below | Yes |
 | `personal_live` | The owner's private market data | Future, separately activated | **No. Design term only, disabled** |
 
-`personal_live` needs its own reviewed contract change. "Degraded" is a condition of a run, not a mode. Wave 04 covers offline replay and interface preparation only.
+`personal_live` needs its own reviewed contract change.
+
+**Open question for Charlie: market sources in `connected_evaluation`.** Until Charlie decides, no external market source may be called in this mode. That covers Upstox REST, both NSE MCP servers and Indian API REST alike, because the mode is limited to synthetic inputs. Use synthetic fixtures for market data. This is a holding rule, not a permanent decision.
+
+"Degraded" is a condition of a run, not a mode. Wave 04 covers offline replay and interface preparation only.
 
 ## 5. Model gateway
 
 The gateway is the only path to a model. It owns selection, reservation, timeout and redaction.
 
-1. **Explicit model.** Inject the configured model. If none is given, refuse to start. Never accept a library default.
-2. **Reserve first.** Before every attempt, take one of the 3 model attempts atomically in the PostgreSQL job row. If the reservation fails, send nothing.
+1. **Explicit model.** Inject the configured model. If none is given, do not build the ARGUS parent and send no model request. Never accept a library default. The application still starts, and explicit deterministic checks still work. Offline replay uses its scripted model client.
+2. **Reserve first.** Before every attempt, take one of the 3 model attempts atomically in the PostgreSQL job row. Wait no longer than the remaining deadline. If the reservation fails, send nothing. If its result is unknown, count it as used and send nothing.
 3. **Count everything.** A first try, retry, repair, fallback or summary each takes one attempt. A failed attempt is not given back.
 4. **No hidden retries.** Set client and middleware retries to zero.
 5. **Timeout.** Use the smaller of 25 seconds and the remaining deadline. Calls are async, so cancellation closes them.
@@ -88,7 +92,7 @@ Build REST first, for history and quotes. Adapters are read-only and return type
 |---|---|
 | Client | Use our own client. Never use the vendor SDK feed, because it switches off certificate checks |
 | Transport | TLS with certificate and hostname verification is mandatory. There is no setting to disable it |
-| Authorisation URL | Single use. Request a new one for each connection. Never log, store or trace it |
+| Authorisation URL | Single use. Request a new one for each connection. Check its host against a fixed list before connecting. Never log, store or trace it |
 | Reconnect | Bounded attempts with backoff and jitter. Then restore the approved subscriptions and wait for fresh data |
 | REST fallback | Label it as REST with its own observation time. Never present it as streaming |
 | Ordering | An older message never replaces a newer observation for the same instrument |
@@ -97,11 +101,13 @@ Build REST first, for history and quotes. Adapters are read-only and return type
 
 ### Storage, time and freshness
 
-- **Redis** holds only the latest price. Its expiry never proves freshness. Always check the source time.
+- **Redis** holds permitted cache entries and rate-limit counters, as in [HLD §6](HLD.md#6-data-lifecycle-and-reliability). For live prices it holds only the latest one per instrument. Expiry never proves freshness. Always check the source time.
 - **PostgreSQL** owns all financial records and the evidence they need.
-- **Clocks.** Check the clock offset before comparing exchange and local timestamps. Use a monotonic clock for elapsed time, timeouts and backoff.
+- **Clocks.** Measure the clock offset before comparing exchange and local timestamps. Use a monotonic clock for elapsed time, timeouts and backoff.
 - **Feed health is not trade age.** Report them separately. A healthy feed can carry an old last trade, and a recent trade does not prove the feed is still connected.
-- **Stale quotes.** A stale quote cannot fill a simulated order. An unknown time or clock offset counts as stale.
+- **Stale quotes.** A stale quote cannot fill a simulated order.
+- **Unknown time.** If a live quote has no source time, or the clock offset is not measured, it cannot fill an order either. Report the reason as unknown time, never as stale.
+- **Replay exception.** `offline_replay` compares seeded quotes with the replay clock. The PC clock offset does not matter there and never blocks a fill. A seeded quote without a source time is still unknown.
 - **Sessions.** Judge freshness and market state by the exchange session for that date, including holidays and special sessions.
 - **Closing auction.** Configure NSE closing arrangements per date from official exchange notices. Never hard-code them. Exact times are to be confirmed before implementation.
 
@@ -118,9 +124,10 @@ Personal broker data is for the owner only. It must not reach other learner or r
 | Model gateway, tool dispatcher, startup inventory check | P3-01 |
 | Attempt and tool accounting across restart and resume | P3-01, P3-02 |
 | Langfuse export and secret-leak tests | P5-01 |
+| Judge client and calibration | P5-03, needs an added path at dispatch |
 | Cache key namespace design | P2-00-ENV |
 | Streaming client, Protobuf and WebSocket packages, stream clock check | Future streaming task, needs a reservation |
 | `personal_live` contract change | CA-02, needs a reservation |
-| Judge client, Indian API REST, FYERS, probe gate credential name | Needs a reservation |
+| Indian API REST, FYERS, probe gate credential name | Needs a reservation |
 
 An owner here is a plan. Work starts only on a dispatch in the [register](../TASKS.md).

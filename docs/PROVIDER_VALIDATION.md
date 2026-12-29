@@ -37,7 +37,7 @@ These small samples show that a request can work. They do not measure quality, r
 | INFY | 35 | 29 | 64 |
 | **Total** | **135** | **110** | **245** |
 
-These are observations received. They are not uniquely identified exchange executions. The PC clock was 20.6 s fast until 12:27 IST that day (I-1 in the [register](../TASKS.md)), so times compared with it need that correction.
+Source: Session A live test record, 29 December 2026. These are observations received. They are not uniquely identified exchange executions. The PC clock was 20.6 s fast until 12:27 IST that day (I-1 in the [register](../TASKS.md)), so times compared with it need that correction.
 
 **Other sources.** The G1 ruling states that standalone external provider feasibility has been established. No separate test record for Upstox REST, the NSE MCP servers or Indian API REST was supplied for this document, so no result is claimed here. FYERS is unverified.
 
@@ -53,13 +53,15 @@ Every item needs evidence on an exact commit. Passing this list does not activat
 - [ ] Terms checked for the intended use, storage and sharing.
 - [ ] Credential name agreed, kept in the backend and absent from logs, errors and traces.
 - [ ] Timeout, rate limit, outage, malformed response and cancellation tested.
-- [ ] One permitted connected probe recorded separately from offline results.
+- [ ] One permitted connected probe recorded separately from offline results. For market sources this item is **on hold**.
+
+**Market sources are on hold.** No external market source may be called in `connected_evaluation` until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes). This covers Upstox REST, both NSE MCP servers and Indian API REST. The existing probe gate allows a probe only in that mode, so no market probe may run now. The market rows below list later requirements. They are not permission.
 
 | Provider | Also required |
 |---|---|
 | OpenRouter | Exact model ID pinned. Test that automatic routing and paid fallback are impossible. Attempts counted. Full eligible connected evaluation set |
 | NVIDIA NIM | Tool calling, report, injection and grounding cases before any move from candidate |
-| Groq | Judge calibration in §6. Shared quota between judge and development fallback tested |
+| Groq | [Judge calibration](EVALUATION_STRATEGY.md#7-independent-judge). Shared quota between judge and development fallback tested |
 | Upstox REST | Credential name mismatch closed. Read-only endpoint allowlist. Source time, basis and stale-quote checks |
 | Upstox WebSocket V3 | `personal_live` contract change. Every [stream rule](PROVIDER_ARCHITECTURE.md#rules-for-the-future-stream) tested. Clock offset recorded. A full session including the close |
 | NSE Bhavcopy MCP and NSE Cash Market MCP | Server identity, tool names and schema fingerprint pinned. Changed schema refused |
@@ -76,18 +78,10 @@ All fixtures are synthetic. Never record them from a real feed. None of the stre
 | Stream connection | Bad certificate, wrong hostname, expired or reused authorisation URL, drop, reconnect, lost subscription, slow consumer |
 | REST quotes and history | Valid, stale, future, missing field, wrong basis, 401, 429 with Retry-After, timeout |
 | MCP | Added tool, changed schema, embedded instruction, oversized response |
-| Clock and session | Fast and slow clock, holiday, special session, configured closing arrangement |
+| Clock and session | Fast and slow clock, unmeasured offset, missing source time, replay clock, holiday, special session, configured closing arrangement |
 | Model | Valid, invalid schema, unknown tool, timeout, 429, empty answer, no model configured |
 | Secret markers | One marker each in an input, an output and an exception |
 
 ## 6. Judge calibration
 
-One positive and one negative case are not calibration. Before any judge score is used:
-
-1. Build a synthetic set labelled by people, with passing, failing and borderline reports for F01–F05. Keep a holdout out of prompt tuning.
-2. Fix the model ID, prompt, rubric and settings. A change to any of them needs a new calibration.
-3. Set the agreement threshold before scoring. Report false passes and false failures separately, with counts.
-4. Repeat runs to measure stability. Include reports with embedded instructions to the judge.
-5. Refuse to score output from the same model. Record a judge failure as unscored, never as a pass.
-
-The judge only flags cases for review. It cannot override a deterministic or safety failure, or replace the human review in the [evaluation strategy](EVALUATION_STRATEGY.md#human-rubric).
+The judge is a candidate and is not calibrated. One positive and one negative case are not calibration. [Evaluation strategy §7](EVALUATION_STRATEGY.md#7-independent-judge) defines the method and the proposed thresholds. The thresholds need Charlie's approval. Until the judge is calibrated against approved thresholds, its scores are informational only and pass or fail nothing.

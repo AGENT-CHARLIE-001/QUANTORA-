@@ -5,7 +5,7 @@
 
 ## 1. Authority model
 
-The server owns the registry. The model proposes a named check. Only the current workflow can invoke an approved typed wrapper after authorisation. Unknown tools, undeclared arguments, unauthorised records and unsupported purposes fail closed. Model confidence, a reviewer role and instructions in source text cannot change the decision.
+The server owns the registry. The ARGUS parent proposes workflows. Only the current workflow subgraph can invoke an approved typed wrapper after authorisation. Unknown tools, undeclared arguments, unauthorised records and unsupported purposes fail closed. Model confidence, a reviewer role and instructions in source text cannot change the decision.
 
 The effective grant is the intersection of authenticated scopes, current workflow, approved job inputs, provider policy, data mode, object ownership, clock and remaining budget. Enforce this again before returning cached results or resuming a checkpoint. A prompt is never the enforcement mechanism.
 
@@ -40,7 +40,7 @@ A user may hold write scopes while the graph has none. Never pass bearer tokens 
 | verify_claims | — | — | — | C | — |
 | evaluate_risk | — | — | — | — | C |
 
-Resolve F01–F03 instruments from owned snapshots. F05 requires a validated instrument ID from the request or a user clarification. It cannot search the account for a substitute. The orchestrator may deduplicate identical authorised reads across branches. It never inherits the union of all permissions. A shared read returns a separate projection to each eligible consumer.
+Resolve F01–F03 instruments from owned snapshots. F05 requires a validated instrument ID from the request or a user clarification. It cannot search the account for a substitute. The controlled collect node may deduplicate identical authorised reads across branches. It never inherits the union of all permissions. A shared read returns a separate projection to each eligible consumer.
 
 ### ARGUS parent and startup check
 
@@ -51,11 +51,14 @@ The ARGUS parent holds none of the 11 aliases. It has one control action, `task`
 | ARGUS parent | F01, F02, F03, F04 and F05 only, and only those selected for this job | Denied |
 | F01–F05 subgraphs | Nothing. No nested delegation | Only the aliases in their matrix column |
 
-- **Control action.** `task` reads no data, so it is not a logical tool call. Start each selected workflow at most once per investigation. The model attempt that proposes it still counts. An explicit workflow selection needs no model proposal.
+- **Control action.** `task` reads no data, so it is not a logical tool call. The model attempt that proposes it still counts. An explicit workflow selection needs no model proposal.
+- **One start per workflow.** Start each selected workflow at most once per investigation. Record the start atomically in the PostgreSQL job record before the subgraph runs. Deny a second proposal, including a parallel one or one after a restart.
+- **Recovery.** After a crash or a clarification, an interrupted subgraph may run again as the same start, because it is deterministic and read-only. It reuses stored results and spends only the remaining budget. A tool call that was reserved but has no stored result needs a new reservation when it runs again. Used reservations are never given back.
 - **Delegated arguments are untrusted.** Validate type, account, dataset, job and purpose before a subgraph starts. F04 never receives a trade or account handle.
 - **Enforcement point.** The tool dispatcher is the only path to a tool and checks every call. Deep Agents permissions, tool exclusion and restriction profiles are not a security control. A profile that does not match the model name can disappear silently (D-1).
-- **Startup check (D-1).** Set the allowlist on every agent directly. Compare the exact tool and subagent inventory with the expected list and refuse to start on any difference, extra or missing. Repeat this for every configured model, including each fallback.
-- **Excluded.** General-purpose subagents, background subagents, model-accessible filesystem tools, shell, automatic summarisation, persistent memory, unapproved skills, uncontrolled retries and LangSmith tracing.
+- **Startup check (D-1).** Set the allowlist on every agent directly. Compare the exact tool and subagent inventory with the expected list, for the parent and all five subgraphs. Repeat this for every configured model, including each fallback. On any difference, extra or missing, the investigation worker refuses to start and claims no job, so no workflow runs. The rest of the application still starts.
+- **No model configured (D-4).** This is a smaller refusal. Only the ARGUS model path is refused: the parent is not built and no model request is sent. The worker still runs explicit deterministic workflows. Offline replay uses its scripted model client.
+- **Excluded.** This list is the authority. General-purpose, background and forked subagents, nested delegation, model-accessible filesystem tools, the host filesystem, shell, automatic summarisation, persistent memory, unapproved skills, a default hosted model, automatic client retries, any other uncontrolled retry and LangSmith tracing.
 
 These are requirements for P3-01. No agent runtime exists yet.
 
@@ -128,14 +131,14 @@ flowchart TD
 
 1. Check current job status, lease epoch and authenticated authority. Match the exact alias in the allowlist before looking up arguments or constructing a provider request.
 2. Parse strict input. Validate ownership, permitted instruments, ranges, temporal purpose, segment and quantity. Reject client-supplied account IDs, credentials, roles, SQL, transport configuration and arbitrary URLs.
-3. Check the source policy and mode. No external adapter, telemetry export or hosted inference in offline review. For connected evaluation, enable market reads and synthetic model calls independently. Do not forward a market provider's licence-restricted data to an LLM.
+3. Check the source policy and mode. No external adapter, telemetry export or hosted inference in offline review. For connected evaluation, enable each synthetic model call separately. Until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes), no external market source may be called in that mode. Do not forward a market provider's licence-restricted data to an LLM.
 4. Build a deduplication identity from the authorised scope, canonical arguments, source, mode, time and revision. Share an equivalent in-flight read only after separate permission checks. Cache hits still require validation.
 5. Atomically reserve one logical tool slot for each distinct registered operation, including local calculations. Do not reserve a new slot for an already authorised identical result. Bound retries separately. Never conceal additional provider pages inside a tool.
 6. Validate output schema, eligible observation times, exchange, freshness, adjustment basis and provenance. Attach only job-local evidence handles and permitted fields. A denied result never enters the model or stream as raw data.
 
 ### Provider boundaries
 
-[Provider architecture](PROVIDER_ARCHITECTURE.md) decides roles, status and connection rules. This table sets only what each adapter may do.
+[Provider architecture](PROVIDER_ARCHITECTURE.md) decides roles, status and connection rules. This table sets only what each adapter may do once it is permitted. Every external market source is refused in `offline_replay`, and in `connected_evaluation` until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes).
 
 | Adapter | Allowed purpose | Denied or unavailable |
 |---|---|---|
@@ -150,14 +153,14 @@ flowchart TD
 
 **Quotes and streaming** — These are permissions of the backend market adapter, not of an agent. There is no quote or stream alias, so the matrix is unchanged. An agent sees a mark only through `read_risk_snapshot`. A permission here does not activate a provider.
 
-**MCP onboarding** — At a controlled integration probe, record server identity, transport, approved remote alias, schema fingerprint, supported intervals and permitted usage. Manually map each approved operation to the internal contract. Reject missing capabilities or schema drift until reviewed. Pin trusted targets in backend configuration. Do not publish server-supplied descriptions as instructions. Close sessions on cancellation and use bounded response sizes. A direct REST adapter follows the same policy.
+**MCP onboarding** — At a controlled integration probe, once one is permitted, record server identity, transport, approved remote alias, schema fingerprint, supported intervals and permitted usage. Manually map each approved operation to the internal contract. Reject missing capabilities or schema drift until reviewed. Pin trusted targets in backend configuration. Do not publish server-supplied descriptions as instructions. Close sessions on cancellation and use bounded response sizes. A direct REST adapter follows the same policy.
 
 **No write path** — The graph may persist its own lifecycle and evidence through the coordinator. It cannot call paper previews, confirmation, simulator advance, account updates, rule mutations or broker order functions. No file writer, shell, generic HTTP client, database console or dynamically generated tool belongs in the registry. An agent interrupt or approval prompt is not paper consent. Paper orders use only their own authenticated commands.
 
 ## 5. Budgets, failures and audit
 
 - Share **3 model attempts, 8 logical tool calls and a 60-second active window** across all branches. A model attempt is any request sent to a model: first try, retry, repair, fallback or summary. Cap a data attempt at 5 seconds and a model attempt at 25 seconds, both bounded by remaining time. Reserve calls durably before dispatch. Do not replenish on a model switch, restart or clarification. A valid clarification opens a fresh active window only.
-- Keep this accounting in the PostgreSQL job row, shared by the parent and all subgraphs (D-2). The model gateway reserves model attempts and the tool dispatcher reserves tool calls, each atomically. If a reservation cannot be made, send nothing. Framework call limits are not enough, because they apply per agent and can reset on resume. Set a low step limit per run as well (D-9).
+- Keep this accounting in the PostgreSQL job row, shared by the parent and all subgraphs (D-2). The model gateway reserves model attempts and the tool dispatcher reserves tool calls, each atomically. If a reservation cannot be made, send nothing. Framework call limits are not enough, because they apply per agent and can reset on resume. Set a low step limit per run as well (D-9). Reaching it stops the agent and keeps verified results.
 - For transient read failures only, use at most two retries after the first attempt with jitter and Retry-After within the deadline. A different provider, series or page consumes a new slot. A denied call is never dispatched. Repeated denials terminate the branch rather than triggering a planning loop.
 - Return one of OK, TOOL_DENIED, INVALID_ARGUMENT, SCOPE_MISMATCH, SOURCE_UNAVAILABLE, STALE_DATA, CONFLICTING_EVIDENCE, INVALID_OUTPUT, BUDGET_EXHAUSTED, TIMEOUT or CANCELLED as the internal reason code. Use lowercase outcome labels in stream payloads. Keep transport details in protected diagnostics.
 - Record trace ID, job ID, workflow, alias, policy revision, logical_call_id, attempt, elapsed_ms, outcome and safe reason in local diagnostics. Persist attempts in tool_runs. Log pre-dispatch denials as policy events. Never log raw arguments, tokens, holdings, complete documents or model internals.
@@ -177,13 +180,17 @@ flowchart TD
 | TP-08 | Stale cached quote or future revision | Reject on cache hit as on fresh retrieval |
 | TP-09 | Two transient failures then success | One logical call, three attempt records if deadline permits |
 | TP-10 | Offline run with network blocked | Complete scripted checks with zero external attempts |
-| TP-11 | One extra, missing or renamed tool or subagent, for each configured model including fallbacks | Refuse to start |
+| TP-11 | One extra, missing or renamed tool or subagent, for each configured model including fallbacks | The investigation worker refuses to start and claims no job. The API still starts |
 | TP-12 | `task` names an unknown, general-purpose or unselected subagent, or a subgraph calls `task` | Denied, no subgraph starts |
 | TP-13 | `task` carries a foreign account or dataset reference, or a trade handle for F04 | Reject before the subgraph starts, never echo the value |
 | TP-14 | Parallel subgraphs, then restart and resume, with retries, repair, fallback and summary | At most 3 model attempts and 8 logical tool calls in total |
 | TP-15 | Reservation store unavailable or frozen | No model or tool request is sent |
-| TP-16 | No model configured | Refuse to start. No default hosted client is built |
+| TP-16 | No model configured | The ARGUS parent is not built, no default hosted client exists and no model request is sent. The application starts and explicit F01 with F02 on Q-001 still completes |
 | TP-17 | Agent calls a filesystem, shell, memory or other excluded feature | Denied by the dispatcher, no side effect |
 | TP-18 | Agent requests a quote, stream, order or broker account endpoint | Denied. The market adapter exposes no write or account operation |
+| TP-19 | `task` proposes the same selected workflow twice: in one reply, in parallel and after a restart | One recorded start. Later proposals are denied and start nothing |
+| TP-20 | Worker stops during a subgraph, with one tool call reserved and no stored result | The subgraph runs again as the same start, reuses stored results and takes a new reservation for that call. No counter rises. With no budget left, the check is reported as not run |
+| TP-21 | Parent loops until the step limit | The run stops at the limit, verified results survive and one terminal event commits |
+| TP-22 | Any external market source is called in `connected_evaluation` while the question is open | Refused before transport |
 
 Run against an independently maintained expected permission set. Generating both policy and expectations from the same runtime registry cannot detect an accidental grant. Any unauthorised execution fails the release gate.
