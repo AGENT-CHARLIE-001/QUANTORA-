@@ -62,7 +62,7 @@ Every item needs evidence on an exact commit. Passing this list does not activat
 | OpenRouter | Exact model ID pinned. Test that automatic routing and paid fallback are impossible. Attempts counted. Full eligible connected evaluation set |
 | NVIDIA NIM | Tool calling, report, injection and grounding cases before any move from candidate |
 | Groq | [Judge calibration](EVALUATION_STRATEGY.md#7-independent-judge). Shared quota between judge and development fallback tested |
-| Upstox REST | Credential name mismatch closed. Read-only endpoint allowlist. Source time, basis and stale-quote checks |
+| Upstox REST | Credential name mismatch closed. Read-only endpoint allowlist. Source time, basis and stale-quote checks, against approved [staleness limits](PROVIDER_ARCHITECTURE.md#storage-time-and-freshness) |
 | Upstox WebSocket V3 | `personal_live` contract change. Every [stream rule](PROVIDER_ARCHITECTURE.md#rules-for-the-future-stream) tested. Clock offset recorded. A full session including the close |
 | NSE Bhavcopy MCP and NSE Cash Market MCP | Server identity, tool names and schema fingerprint pinned. Changed schema refused |
 | Indian API REST | Labelled supplementary. Never replaces exchange evidence |

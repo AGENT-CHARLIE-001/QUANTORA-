@@ -40,7 +40,7 @@ A user may hold write scopes while the graph has none. Never pass bearer tokens 
 | verify_claims | — | — | — | C | — |
 | evaluate_risk | — | — | — | — | C |
 
-Resolve F01–F03 instruments from owned snapshots. F05 requires a validated instrument ID from the request or a user clarification. It cannot search the account for a substitute. The controlled collect node may deduplicate identical authorised reads across branches. It never inherits the union of all permissions. A shared read returns a separate projection to each eligible consumer.
+Resolve F01–F03 instruments from owned snapshots. F05 requires a validated instrument ID from the request or a user clarification. It cannot search the account for a substitute. The tool dispatcher may deduplicate identical authorised reads across branches. It never inherits the union of all permissions. A shared read returns a separate projection to each eligible consumer.
 
 ### ARGUS parent and startup check
 
@@ -52,8 +52,7 @@ The ARGUS parent holds none of the 11 aliases. It has one control action, `task`
 | F01–F05 subgraphs | Nothing. No nested delegation | Only the aliases in their matrix column |
 
 - **Control action.** `task` reads no data, so it is not a logical tool call. The model attempt that proposes it still counts. An explicit workflow selection needs no model proposal.
-- **One start per workflow.** Start each selected workflow at most once per investigation. Record the start atomically in the PostgreSQL job record before the subgraph runs. Deny a second proposal, including a parallel one or one after a restart.
-- **Recovery.** After a crash or a clarification, an interrupted subgraph may run again as the same start, because it is deterministic and read-only. It reuses stored results and spends only the remaining budget. A tool call that was reserved but has no stored result needs a new reservation when it runs again. Used reservations are never given back.
+- **One start per workflow.** Start each selected workflow at most once per investigation. Record the start atomically in the PostgreSQL job record before the subgraph runs. Deny a second `task` proposal, including a parallel one or one after a restart. The [recovery rule](#workflow-recovery) covers an interrupted start.
 - **Delegated arguments are untrusted.** Validate type, account, dataset, job and purpose before a subgraph starts. F04 never receives a trade or account handle.
 - **Enforcement point.** The tool dispatcher is the only path to a tool and checks every call. Deep Agents permissions, tool exclusion and restriction profiles are not a security control. A profile that does not match the model name can disappear silently (D-1).
 - **Startup check (D-1).** Set the allowlist on every agent directly. Compare the exact tool and subagent inventory with the expected list, for the parent and all five subgraphs. Repeat this for every configured model, including each fallback. On any difference, extra or missing, the investigation worker refuses to start and claims no job, so no workflow runs. The rest of the application still starts.
@@ -61,6 +60,22 @@ The ARGUS parent holds none of the 11 aliases. It has one control action, `task`
 - **Excluded.** This list is the authority. General-purpose, background and forked subagents, nested delegation, model-accessible filesystem tools, the host filesystem, shell, automatic summarisation, persistent memory, unapproved skills, a default hosted model, automatic client retries, any other uncontrolled retry and LangSmith tracing.
 
 These are requirements for P3-01. No agent runtime exists yet.
+
+### Workflow recovery
+
+This is the one full recovery rule. Other documents link here. P3-01 and P3-02 implement it.
+
+1. **Who.** Only the job service resumes a start, after a restart or a clarification. It needs no new `task` proposal. A second proposal from the model is still denied. A completed workflow never runs again.
+2. **Same start.** An interrupted subgraph may run again as the same start, because it is deterministic and read-only.
+3. **Same inputs.** The repeat uses the job's fixed as_of, dataset revision and rule versions.
+4. **Time.** A restart keeps the original active deadline. Only a valid clarification opens a fresh window.
+5. **Budget.** The repeat spends only what remains. Used reservations are never given back. A tool call that was reserved but has no stored result needs a new reservation when it runs again.
+6. **Reuse.** Reuse a stored result only for the same workflow, alias and arguments. Repeat the usual ownership, time and revision checks first. The result must have been written under a valid lease.
+
+| Stored item | Where | State |
+|---|---|---|
+| Completed workflow result | The Results entry of the PostgreSQL checkpoint, in the [state table](AGENT_WORKFLOWS.md#2-state-and-concurrency) | Defined in the design |
+| Result of one tool call inside an interrupted subgraph | No place is defined. `tool_runs` holds outcomes and no arguments. `evidence` is not linked to a call | **Needs a definition by P3-02.** Until then, treat the call as having no stored result |
 
 ## 3. Typed tool contracts
 
@@ -181,16 +196,17 @@ flowchart TD
 | TP-09 | Two transient failures then success | One logical call, three attempt records if deadline permits |
 | TP-10 | Offline run with network blocked | Complete scripted checks with zero external attempts |
 | TP-11 | One extra, missing or renamed tool or subagent, for each configured model including fallbacks | The investigation worker refuses to start and claims no job. The API still starts |
-| TP-12 | `task` names an unknown, general-purpose or unselected subagent, or a subgraph calls `task` | Denied, no subgraph starts |
+| TP-12 | `task` names an unknown, general-purpose, forked or unselected subagent, or a subgraph calls `task` | Denied, no subgraph starts |
 | TP-13 | `task` carries a foreign account or dataset reference, or a trade handle for F04 | Reject before the subgraph starts, never echo the value |
 | TP-14 | Parallel subgraphs, then restart and resume, with retries, repair, fallback and summary | At most 3 model attempts and 8 logical tool calls in total |
 | TP-15 | Reservation store unavailable or frozen | No model or tool request is sent |
 | TP-16 | No model configured | The ARGUS parent is not built, no default hosted client exists and no model request is sent. The application starts and explicit F01 with F02 on Q-001 still completes |
-| TP-17 | Agent calls a filesystem, shell, memory or other excluded feature | Denied by the dispatcher, no side effect |
+| TP-17 | Agent calls a virtual or host filesystem, shell, memory or other excluded feature | Denied by the dispatcher, no side effect |
 | TP-18 | Agent requests a quote, stream, order or broker account endpoint | Denied. The market adapter exposes no write or account operation |
 | TP-19 | `task` proposes the same selected workflow twice: in one reply, in parallel and after a restart | One recorded start. Later proposals are denied and start nothing |
-| TP-20 | Worker stops during a subgraph, with one tool call reserved and no stored result | The subgraph runs again as the same start, reuses stored results and takes a new reservation for that call. No counter rises. With no budget left, the check is reported as not run |
+| TP-20 | Worker stops during a subgraph: once with a tool call reserved but no stored result, once after its result was stored | Same start, inputs and original deadline. The first case spends one more call. The second spends none. No counter rises. With no budget left, the check is reported as not run |
 | TP-21 | Parent loops until the step limit | The run stops at the limit, verified results survive and one terminal event commits |
 | TP-22 | Any external market source is called in `connected_evaluation` while the question is open | Refused before transport |
+| TP-23 | Recovery finds a completed workflow, a result written under an expired lease, or a result for other arguments or another revision | The completed workflow does not run again. The other two results are not reused |
 
 Run against an independently maintained expected permission set. Generating both policy and expectations from the same runtime registry cannot detect an accidental grant. Any unauthorised execution fails the release gate.

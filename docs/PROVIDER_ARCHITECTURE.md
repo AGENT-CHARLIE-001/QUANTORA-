@@ -108,6 +108,7 @@ Build REST first, for history and quotes. Adapters are read-only and return type
 - **Stale quotes.** A stale quote cannot fill a simulated order.
 - **Unknown time.** If a live quote has no source time, or the clock offset is not measured, it cannot fill an order either. Report the reason as unknown time, never as stale.
 - **Replay exception.** `offline_replay` compares seeded quotes with the replay clock. The PC clock offset does not matter there and never blocks a fill. A seeded quote without a source time is still unknown.
+- **No numeric limits yet (GAP-M8).** No staleness limit is approved for any data. CB-02 proposes values and CA-02 applies them, before P2-02 starts. They must cover a quote for a simulated fill, a displayed quote and feed silence, state whether each boundary is inclusive, and say how each applies under the replay clock. Judge historical bars by the expected last completed session, not by age. Cache lifetimes, the preview lifetime and the offline probe's own bar limit are not staleness limits.
 - **Sessions.** Judge freshness and market state by the exchange session for that date, including holidays and special sessions.
 - **Closing auction.** Configure NSE closing arrangements per date from official exchange notices. Never hard-code them. Exact times are to be confirmed before implementation.
 
