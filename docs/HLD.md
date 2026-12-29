@@ -69,7 +69,7 @@ A clean installation must run the review journey without third-party accounts. T
 | Investigations | Job lifecycle, evidence links, reports, progress and cancellation | ARGUS and report store |
 | ARGUS parent | One Deep Agents 0.7.58 agent on LangGraph. Free-text routing, F04 claim extraction and explanation | Model gateway, workflow subgraphs and checkpoints |
 | Workflow subgraphs | F01–F05 as deterministic compiled LangGraph graphs with typed input and output | Tool dispatcher only. No model calls at first |
-| Model gateway | The only path to a model. Selection, attempt reservation, timeout and redaction | Hosted model adapters and the job row |
+| [Model gateway](PROVIDER_ARCHITECTURE.md#5-model-gateway) | The only path to a model. Selection, attempt reservation, timeout and redaction | Hosted model adapters and the job row |
 | Tool dispatcher | The only path to a tool. Allowlist and tool reservations | Read-only registry and the job row |
 | Market and research | Instrument resolution, candles, actions, freshness and provenance | HTTPX or official MCP Python SDK through typed adapters |
 | Analytics and rules | Deterministic Decimal calculations, Pandas/NumPy indicators and versioned checks | Explicit snapshots supplied by caller |
@@ -130,8 +130,8 @@ TradeGuard can explain a proposal in chat. For execution, the user opens a previ
 
 - **Authoritative state.** Store versioned strategy rules, replay events, simulated executions, balances, investigation results and evidence references in PostgreSQL. Use JSONB for evolving validated structures. Checkpoints preserve workflow continuity. They never authorise a user or establish a balance.
 - **Disposable state.** Redis caches only permitted observations and rate counters. Cache keys include provider, mode, dataset, instrument, clock and adjustment basis. A cold cache cannot change an outcome. Missing quota enforcement must never admit unlimited traffic.
-- **Provider isolation.** [Provider architecture](PROVIDER_ARCHITECTURE.md) sets the role and status of each source. Validate access, instrument coverage and data rights independently. Keep raw restricted feeds and private records outside hosted reasoning and traces. Do not infer redistribution rights from API access.
-- **Inference.** [Provider architecture](PROVIDER_ARCHITECTURE.md) sets the model roles. The backend selects the model. A fallback uses one of the same 3 model attempts. Bound calls, reject invalid plans and preserve local results. There is no local LLM fallback.
+- **Provider isolation.** Provider roles and status are set in [provider architecture](PROVIDER_ARCHITECTURE.md#3-market-data-roles). Validate access, instrument coverage and data rights independently. Keep raw restricted feeds and private records outside hosted reasoning and traces. Do not infer redistribution rights from API access.
+- **Inference.** Model roles are set in [provider architecture](PROVIDER_ARCHITECTURE.md#2-model-roles). Roles on one provider share its outage and quota. The backend selects the model. A fallback uses one of the same 3 model attempts. Bound calls, reject invalid plans and preserve local results. There is no local LLM fallback.
 - **Diagnostics.** Emit structured local events with trace ID, workflow, timing, tool result code, retry count and rule version. Enable Langfuse Cloud only with an approved export policy. Default to metadata, exclude raw prompts and results, mask before sending and disable export if masking cannot be guaranteed. No hidden reasoning or credentials in logs.
 
 | Failure | Required response |
@@ -139,7 +139,7 @@ TradeGuard can explain a proposal in chat. For execution, the user opens a previ
 | Database unavailable | Readiness fails, reject new durable work with 503. Resolve uncertain writes by receipt lookup |
 | Redis unavailable | Bypass cache. Fail closed on quota-controlled admission if no safe limiter is available |
 | Provider timeout, stale data or conflict | Bound retries and mark affected findings unavailable. Block dependent paper entries |
-| Model unavailable | Explicit checks return a partial deterministic summary. Unroutable requests receive a workflow picker |
+| Model unavailable | Explicit checks still run and return a deterministic explanation with a visible limitation. Unroutable requests receive a workflow picker. [Agent workflows](AGENT_WORKFLOWS.md#lifecycle-and-budgets) sets the status |
 | Stream disconnect | Work continues until cancellation or deadline. Reconnect or fetch status |
 | Process restart | Reclaim expired job leases within budget. Reconcile terminal state before resuming |
 | Telemetry outage | Keep local correlation and drop delayed exports without delaying the request |

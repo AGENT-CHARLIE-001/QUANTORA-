@@ -134,7 +134,7 @@ These are tunable application ceilings, not statements about a provider's contex
 
 Count the fully serialised request including schemas, tool descriptions and message framing using the configured model tokenizer when available. If a safe bound cannot be established, use the deterministic route. Reserve output capacity within the verified model limit. Remove redundant history and nonessential examples first, then replace repeated records with exact aggregates. Never truncate a policy, evidence pair, denominator, timestamp or required caveat. **Never ask a model to summarise oversized context.** If still oversized, narrow the question or render verified checks locally.
 
-These purposes do not guarantee three calls. The entire job shares one [global budget](AGENT_WORKFLOWS.md#lifecycle-and-budgets) of 3 model attempts, and a fallback uses one of them. An explicit route can skip the first call. Avoid a model call for a purely mathematical answer.
+These purposes do not guarantee three calls. The entire job shares one [global budget](AGENT_WORKFLOWS.md#lifecycle-and-budgets) of 3 model attempts. Every first try, retry, repair, fallback or summary uses one attempt. An explicit route can skip the first call. Avoid a model call for a purely mathematical answer.
 
 ## 5. Memory, privacy and observability
 

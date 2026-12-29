@@ -9,13 +9,13 @@ ARGUS is one parent agent and five workflow subgraphs ([decision D-010](../TASKS
 
 | Part | What it is | What it does |
 |---|---|---|
-| ARGUS parent | One Deep Agents 0.7.58 agent. LangGraph is its runtime | Proposes workflows for free text, extracts F04 claims and explains verified results. Reaches a model only through the model gateway |
+| ARGUS parent | One Deep Agents 0.7.58 agent. LangGraph is its runtime | Proposes workflows for free text, extracts F04 claims and explains verified results. Holds none of the 11 tool aliases. Reaches a model only through the [model gateway](PROVIDER_ARCHITECTURE.md#5-model-gateway) |
 | Workflow subgraphs | F01–F05. Compiled LangGraph graphs with typed input and output | Run fixed steps and calculations through the tool dispatcher. No model calls of their own at first, and no delegation |
 | Controlled nodes | The nodes in the table below | QUANTORA code decides admission, collection, join, verification, rendering and finishing. The model cannot skip or reorder them |
 
 A single investigation owns the deadline, permissions, evidence index and call budgets. A subgraph produces typed findings. It cannot write an order, change a rule, expand its scope or grant another subgraph access.
 
-Attach a subgraph to the parent through CompiledSubAgent where that suits it. Otherwise the dispatch node calls it directly. Both paths use the same input validation, ownership checks, tool allowlist and budget. A delegation request from the parent is only a proposal until the controlled nodes accept it.
+Attach a subgraph to the parent through CompiledSubAgent where that suits it. Otherwise the dispatch node calls it directly. Both paths use the same input validation, ownership checks, tool allowlist and budget. The parent delegates with one control action, `task`. It is only a proposal until the controlled nodes accept it. It takes no logical tool slot, and each selected workflow starts at most once ([allowlist](TOOL_PERMISSIONS.md#argus-parent-and-startup-check)).
 
 **First implementation target** — Submit Q-001 with F01 and F02, retrieve one authorised snapshot, compute two independent assessments, join the evidence and render the report from [the API example](API_CONTRACTS.md). The same facts must appear through REST, CLI and the dashboard.
 
@@ -59,7 +59,7 @@ flowchart TD
 
 ### Excluded framework features
 
-ARGUS never uses general-purpose subagents, model-accessible file tools, the host filesystem, a shell, automatic summarisation, persistent agent memory, unapproved skills, background or forked subagents, nested delegation, a default hosted model, automatic client retries or LangSmith tracing. [Tool permissions](TOOL_PERMISSIONS.md) is the authority for what an agent may call.
+ARGUS never uses general-purpose subagents, model-accessible file tools, the host filesystem, a shell, automatic summarisation, persistent agent memory, unapproved skills, background or forked subagents, nested delegation, a default hosted model, automatic client retries or LangSmith tracing. [Tool permissions](TOOL_PERMISSIONS.md#argus-parent-and-startup-check) is the authority for what an agent may call.
 
 ### Human approval
 
@@ -122,7 +122,7 @@ Tool aliases below are defined in [the registry](TOOL_PERMISSIONS.md). Calculati
 
 **Question** — Which parts of this market statement can we verify?
 
-1. Receive at most five atomic claims, preserving original text and units. The ARGUS parent extracts them from free text before this subgraph starts. If extraction is unavailable, report F04 as failed with a reason and keep the other sections. Ask the user to narrow larger sets. Resolve ambiguous listings with `resolve_instrument`. This branch has no portfolio context even in combined investigations.
+1. Receive at most five atomic claims, preserving original text and units. The ARGUS parent extracts them from free text before this subgraph starts. If extraction is unavailable, F04 fails with a reason and the other sections survive. Ask the user to narrow larger sets. Resolve ambiguous listings with `resolve_instrument`. This branch has no portfolio context even in combined investigations.
 2. Use `read_bars` for close-to-close change and completed-session volume relative to 20 prior completed sessions. Use `read_actions` for split or bonus checks. Establish the exchange, period and adjustment basis.
 3. Call `verify_claims`. Compare thresholds before rounding. For exact percentage claims use the stated precision and half-up rounding. Zero denominators yield insufficient evidence.
 4. Return supported, contradicted, insufficient evidence, conflicting evidence or unverifiable for each claim. A future guarantee is unverifiable. Missing records alone cannot disprove an event.
@@ -158,13 +158,21 @@ Tool aliases below are defined in [the registry](TOOL_PERMISSIONS.md). Calculati
 
 - Commit queued status and event before returning 202. Workers claim jobs with fencing epochs. Use a 15-second lease and 5-second renewal as initial tuning values. Restarting never replenishes budgets.
 - One global budget covers the parent and every subgraph ([D-011](../TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026)): **3 model attempts, 8 logical tool calls and 60 seconds of execution**. Every request sent to a model takes an attempt: first try, retry, repair, fallback or summary.
-- The model gateway and tool dispatcher own the budget. They reserve each call atomically in the PostgreSQL job row before sending it. A reservation survives restart and resume, and stays used if the worker stops. Do not rely on per-agent framework limits.
+- The model gateway and tool dispatcher own the budget. They reserve each call atomically in the PostgreSQL job row before sending it. A reservation survives restart and resume. A failed model attempt is not given back. Do not rely on per-agent framework limits.
 - Cap each data attempt at 5 seconds. Cap each model call at 25 seconds or the remaining deadline, whichever is smaller. Allow up to two transient retries per read, inside the same logical call. Never retry a schema failure as a network fault.
 - At the deadline, cancel running subgraphs and calls, ignore late results and keep verified findings.
 - **Clarification rule.** Waiting for the user is not execution. On ambiguity, persist one field and a question, release the lease and emit needs_clarification. A valid reply with the expected revision resumes the same job and opens a new 60-second active window. Used calls are never given back. After two clarification cycles, return verified partial results or a safe unresolved-input failure.
 - SSE uses queued, workflow_started, tool_completed, finding, needs_clarification and terminal. Reconnect using the last event ID. Disconnecting leaves work running. Explicit cancellation competes atomically with completion and suppresses late results.
 - **Completed** means all selected checks ran, including legitimate inconclusive verdicts. **Partial** preserves verified results when required work failed. **Failed** means no useful result or safe recovery. **Cancelled** means cancellation won. Only one terminal event can commit.
-- With no model, preserve deterministic explicit checks and label degraded output. Unroutable text gets a workflow picker. Connected evaluation never consumes a recorded answer.
+- **When a model step fails.** This follows the contract, where a partial report needs failed work and a surviving result.
+
+| What failed | Result |
+|---|---|
+| Only the hosted explanation. Every selected check ran | Completed, with a visible limitation that the explanation was generated deterministically |
+| F04 claim extraction | F04 failed with a reason. The report is partial when another workflow survives, otherwise the job is failed |
+| Routing of free text | No workflow is selected, so no report is possible. Pause with needs_clarification and offer a workflow picker. After two cycles the job is failed |
+
+- With no model, preserve deterministic explicit checks and label degraded output. Connected evaluation never consumes a recorded answer.
 
 **Planned use of the 3 model attempts**
 
@@ -175,7 +183,7 @@ Tool aliases below are defined in [the registry](TOOL_PERMISSIONS.md). Calculati
 | Free text | 1 | 0 | 1 | 1 |
 | Free text that needs F04 | 1 | 1 | 1 | 0 |
 
-A repair or fallback uses a spare attempt. With none left, render verified facts without a model. Delegating to a subgraph is not a logical tool call. The reads and calculations inside it are.
+A retry, repair or fallback uses a spare attempt. Free text that needs F04 has none, so any of these forces deterministic rendering of the explanation.
 
 ## 5. Review gates
 
@@ -190,5 +198,7 @@ A repair or fallback uses a spare attempt. With none left, render verified facts
 | WF-07 | Parent, parallel subgraphs, retries, a repair and a fallback together never exceed 3 model attempts or 8 logical tool calls, as counted in the job row |
 | WF-08 | A worker restart after a reservation, then a resume after clarification, never raises a remaining counter |
 | WF-09 | A deadline that passes while a subgraph runs cancels it. Its late result is ignored, verified findings survive and one terminal event commits |
+| WF-10 | Every selected check runs but the hosted explanation fails. The report is completed and shows the deterministic explanation limitation |
+| WF-11 | F01 succeeds and F04 claim extraction fails. The report is partial. With F04 alone, the job is failed |
 
 Use the [feature evaluation allocation](QUANTORA-Feature-Specifications.md) for release scoring. These checks are implementation requirements, not recorded test results.
