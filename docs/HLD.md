@@ -55,7 +55,7 @@ Arrows show calls. Tools can read scoped evidence through domain interfaces. The
 | Mode or condition | Inputs and dependencies | User-visible behaviour |
 |---|---|---|
 | Offline review, `offline_replay`, default | Fixed fictional dataset, replay clock, local MCP fixture and recorded model responses. External clients and trace export disabled | Badge shows offline replay. Scripted cases and explicit checks run without keys. Unknown free text offers a workflow picker |
-| Connected evaluation, `connected_evaluation` | Explicitly enabled model on permitted synthetic context. Separately enabled read-only market adapters | Show source, actual observation time, dataset and model revision. Track live-model quality separately |
+| Connected evaluation, `connected_evaluation` | Explicitly enabled model on permitted synthetic context. Separately enabled read-only market adapters. External market sources are on hold in this mode until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes). | Show source, actual observation time, dataset and model revision. Track live-model quality separately |
 | `personal_live`, future | The owner's private market data | A design term only. It is off and is not a contract value. It needs a reviewed contract change and separate activation |
 | Degraded, a condition and not a mode | A requested dependency or evidence item failed | Keep the original mode. Return verified sections with missing items and reasons. Never replace a real observation with a simulated one |
 
@@ -119,7 +119,7 @@ TradeGuard can explain a proposal in chat. For execution, the user opens a previ
 | F01 Trade Autopsy | Fills → analytics → evidence drawer | Q-001 and weighted fills reproduce independently |
 | F02 Strategy Drift | Entry-time snapshots → rules | Unknown and failed checks remain distinct |
 | F03 Trading Psychology | Closed trades → grouped statistics | Counts and exclusions accompany observations |
-| F04 Stock Claim Verifier | Claim splitter → market tools | Separate verdicts with time-eligible citations |
+| F04 Stock Claim Verifier | ARGUS parent extracts claims → F04 market checks | Separate verdicts with time-eligible citations |
 | F05 TradeGuard | Rules and account snapshot | No executable preview when incomplete or violated |
 | F06 Simulator | Confirmed paper commands | Concurrent retries cannot duplicate a fill |
 | F07 Ask ARGUS | ARGUS parent, checkpoints and SSE | Clarification, cancellation and scoped follow-ups |

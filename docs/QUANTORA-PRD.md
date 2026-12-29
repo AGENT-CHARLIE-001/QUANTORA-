@@ -68,7 +68,7 @@ The report must distinguish the two differences. A fill below the stop does not 
 | Mode or condition | Expected behaviour |
 |---|---|
 | Offline review, `offline_replay` | Seeded fictional candles, instruments, rules and executions. No external calls. Deterministic checks and labelled recorded model responses for scripted cases. Unsupported free text returns a clear limitation. |
-| Connected evaluation, `connected_evaluation` | Run the actual ARGUS parent and the selected hosted model on explicitly authorised synthetic inputs. No actual private trading data. Test each external read adapter separately. Show model, source and timestamp. |
+| Connected evaluation, `connected_evaluation` | Run the actual ARGUS parent and the selected hosted model on explicitly authorised synthetic inputs. No actual private trading data. Test each external read adapter separately. External market sources are on hold in this mode until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes). Show model, source and timestamp. |
 | `personal_live`, future | The owner's private market data. A design term only. It is off and is not a contract value. It needs a reviewed contract change and separate activation. |
 | Degraded, a condition and not a mode | Preserve verified tool results, flag missing evidence, and show a deterministic summary if inference fails. Never silently substitute fictional prices for unavailable market data. |
 

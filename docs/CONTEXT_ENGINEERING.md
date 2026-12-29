@@ -39,7 +39,7 @@ flowchart TD
 3. **Select evidence.** Match exchange, instrument, interval, adjustment basis, dataset revision, provider and mode. Select the latest permissible revision at the relevant cut-off. Record excluded evidence and reason codes locally.
 4. **Compute first.** Python produces metrics, confidence-independent rule states and source bindings. The model may propose claims to check or order verified findings. Only typed facts can populate numeric report fields.
 5. **Project and validate.** Use a separate allowlist of fields for each task. Bind aliases locally, reject unknown keys and validate outgoing content against provider policy. No raw tool or MCP response enters the prompt. Market feed data never enters a prompt.
-6. **Check delegation.** The task description and arguments the ARGUS parent hands to a subgraph are model output. Validate them against the subgraph's typed input, the resolved references and the owner before it starts. Drop the free text after validation. Treat everything a subgraph or tool returns as untrusted data and validate it too.
+6. **Check delegation.** The task description and arguments the ARGUS parent hands to a subgraph are model output. The text is never the subgraph's input. Accept only the workflow name, and check it against the selected workflows. Controlled code builds the typed input from the validated job state and checks references and owner before the start. Treat everything a subgraph or tool returns as untrusted data and validate it too.
 7. **Check the result.** Validate the structured response, references, comparison direction, mode and source scope. Discard unsupported text and use safe deterministic rendering when necessary.
 
 ### Per-workflow minimum context
@@ -141,6 +141,7 @@ These purposes do not guarantee three calls. The entire job shares one [global b
 - A clarification updates one missing field on the paused investigation after ownership and revision checks. A follow-up starts a new job on the authorised thread. Carry forward the last unambiguous trade reference and relevant requested comparison only. Ask again if several candidates remain.
 - A historical follow-up preserves the prior cut-off unless the user explicitly requests an update. A current risk check loads a new snapshot. Never reuse an earlier compliance result as current authority.
 - Checkpoint fields use an explicit allowlist, the [state table](AGENT_WORKFLOWS.md#2-state-and-concurrency). This matters because state returned by a subagent can merge into the parent's state. Never store agent message history, raw prompts, provider payloads or arbitrary exception text. Store a safe error code instead. On resume, rebuild the envelope from verified state.
+- The parent agent runs with `checkpointer=False`. By default it inherits the outer graph's checkpointer and saves the user's question. P3-01 tests this on PostgreSQL.
 - ARGUS has no persistent agent memory. Only authorised references move from one investigation to the next.
 - Pin a server-generated checkpoint namespace to the account and job. Keep tokens, connections, raw provider payloads and unrestricted conversation history out of checkpoints. Restored state cannot replenish counters or trigger a paper write.
 - External inference is optional and limited to eligible synthetic projections. A real account record, secret, confidential document or restricted feed remains outside the hosted model. Pseudonyms alone do not change permission. If policy is unknown, skip export and state the limitation.
@@ -160,6 +161,7 @@ These purposes do not guarantee three calls. The entire job shares one [global b
 | CTX-08 | Recorded replay used during connected evaluation | Fail the mode-isolation gate |
 | CTX-09 | Context stays oversized after permitted reductions | No summary call and no model attempt used. Narrow the question or render verified checks locally |
 | CTX-10 | A subgraph returns an extra state field, raw prompt or exception text | The field is absent from the parent state and the checkpoint |
-| CTX-11 | The parent delegates with a foreign trade ID or an instruction to widen scope | Rejected before the subgraph starts. No tool call |
+| CTX-11 | The parent's task text holds a foreign trade ID or an instruction to widen scope | The text never reaches the subgraph or a tool. An unselected workflow is refused |
+| CTX-12 | Run the parent inside the checkpointed graph on PostgreSQL | No question, prompt or agent message is stored in any checkpoint table |
 
 Measure groundedness per factual statement against eligible supporting evidence. Report numerator, denominator, exclusions and template revision. Fabricated citations and critical unsupported conclusions block release even if the aggregate score passes.

@@ -15,7 +15,14 @@ ARGUS is one parent agent and five workflow subgraphs ([decision D-010](../TASKS
 
 A single investigation owns the deadline, permissions, evidence index and call budgets. A subgraph produces typed findings. It cannot write an order, change a rule, expand its scope or grant another subgraph access.
 
-Attach a subgraph to the parent through CompiledSubAgent where that suits it. Otherwise the dispatch node calls it directly. Both paths use the same input validation, ownership checks, tool allowlist and budget. The parent delegates with one control action, `task`. It is only a proposal until the controlled nodes accept it. It takes no logical tool slot, and each selected workflow starts at most once ([allowlist](TOOL_PERMISSIONS.md#argus-parent-and-startup-check)).
+Attach a subgraph to the parent through CompiledSubAgent where that suits it. Otherwise the dispatch node calls it directly. Both paths use the same input validation, ownership checks, tool allowlist and budget. The parent delegates with one control action, `task`. It is only a proposal until the controlled nodes accept it. It takes no logical tool slot, and each selected workflow starts at most once ([allowlist](TOOL_PERMISSIONS.md#argus-parent-and-startup-check)). Only the job service resumes an interrupted start, under the [recovery rule](TOOL_PERMISSIONS.md#workflow-recovery).
+
+Two rules keep a native `task` start as safe as a direct one:
+
+- **Input.** The text in a `task` call is never the input. Controlled code takes the typed input from the validated job state. If that state is not ready, for example because a claim or a trade is still missing, the subgraph does not start. The controlled nodes finish that work first.
+- **Output.** Each subgraph ends with its own check step. Nothing unverified leaves it. The typed result goes to the Results state. The parent sees only verified, bounded evidence in the form allowed for the [explanation envelope](CONTEXT_ENGINEERING.md#4-prompt-contracts-and-budgets).
+
+The diagram shows the direct path. On the native path the parent can send its explanation request before the results are joined. Join and verify still run over all results, and render drops any explanation they do not support.
 
 **First implementation target** — Submit Q-001 with F01 and F02, retrieve one authorised snapshot, compute two independent assessments, join the evidence and render the report from [the API example](API_CONTRACTS.md). The same facts must appear through REST, CLI and the dashboard.
 
@@ -29,7 +36,7 @@ flowchart TD
     X --> C{Inputs sufficient?}
     R -->|Other inputs| C
     C -->|No| D[Persist one question and pause]
-    D -->|Validated reply| A
+    D -->|Validated reply, ownership checked again| R
     C -->|Yes| E[Authorise and budget plan]
     E --> F[Fetch shared evidence]
     F --> G[Dispatch selected workflow subgraphs]
@@ -47,19 +54,21 @@ flowchart TD
 |---|---|---|
 | admit | Validated request, verified principal, clock | Bind account, dataset, mode, as_of and authorised thread. Reject invalid access before retrieval |
 | route | Explicit workflow IDs or eligible question | Explicit IDs skip routing and use no model attempt. Otherwise the ARGUS parent makes a bounded proposal and this node validates it. Ambiguous text requires clarification |
-| resolve | Selected intents and typed references | Resolve missing fields one at a time. A foreign object never appears as a clarification candidate. For F04 claim text, the parent extracts typed claims here, before the F04 subgraph starts. This takes a model attempt |
+| resolve | Selected intents and typed references | Resolve missing fields one at a time. A foreign object never appears as a clarification candidate. For F04 claim text, the parent extracts typed claims here, before the F04 subgraph starts. This takes a model attempt. A ready-made `inputs.F04.claims` list needs none, but is still validated |
 | plan | Validated inputs, server policy and remaining counters | Build a dependency list from the registry. Deduplicate equivalent reads only after authorising each consumer |
 | collect | Read plan and temporal bounds | Return immutable evidence references or typed failures. Create a separate input projection for each branch |
-| dispatch | Scoped projections | Validate each subgraph input, then run independent branches concurrently. Catch expected branch errors separately. Propagate cancellation immediately |
+| dispatch | Scoped projections | Validate each typed subgraph input from the job state, then run independent branches concurrently. Catch expected branch errors separately. Propagate cancellation immediately |
 | join | Branch results keyed by workflow | Sort by workflow ID and stable fact key. Merge duplicate sources by immutable identity. Preserve conflicts explicitly |
-| verify | Typed findings and evidence index | Recompute numeric fields, check scope, time and provenance. Reject unsupported clauses. A model cannot overturn a deterministic result |
+| verify | Typed findings and evidence index | Check the joined results again, after each subgraph's own check. Recompute numeric fields, check scope, time and provenance. Reject unsupported clauses. A model cannot overturn a deterministic result |
 | explain | Bounded envelope of verified facts and limitations | The ARGUS parent returns the structured [explanation](CONTEXT_ENGINEERING.md#4-prompt-contracts-and-budgets) in one model attempt. Skip it when no attempt, time or permitted synthetic input remains |
 | render | Verified facts, hypotheses, limitations and any explanation | Render numeric values from typed facts. Drop any part of the explanation that the verified facts do not support. Without an explanation, use deterministic text |
 | finish | Validated report, lease epoch and job revision | Atomically store the report, evidence links, final status and terminal event. Ignore a losing writer |
 
 ### Excluded framework features
 
-ARGUS never uses general-purpose subagents, model-accessible file tools, the host filesystem, a shell, automatic summarisation, persistent agent memory, unapproved skills, background or forked subagents, nested delegation, a default hosted model, automatic client retries or LangSmith tracing. [Tool permissions](TOOL_PERMISSIONS.md#argus-parent-and-startup-check) is the authority for what an agent may call.
+ARGUS never uses general-purpose subagents, model-accessible file tools, the host filesystem, a shell, automatic summarisation, persistent agent memory, unapproved skills, background or forked subagents, nested delegation, a default hosted model, automatic client or middleware retries, or LangSmith tracing. [Tool permissions](TOOL_PERMISSIONS.md#argus-parent-and-startup-check) is the authority for what an agent may call.
+
+Deep Agents always registers `read_file`. The expected startup inventory lists it as registered but denied. It is never offered to the model, and the tool dispatcher denies any call to it. The only tool offered to the parent is `task`.
 
 ### Human approval
 
@@ -67,7 +76,7 @@ A paper order is a separately confirmed API action outside agent execution. An a
 
 ## 2. State and concurrency
 
-The [database schema](DATABASE_SCHEMA.md) owns the job lifecycle. LangGraph checkpoints provide resumable execution state. Workers receive service clients and authorisation context at runtime. The table below is also the [checkpoint allowlist](CONTEXT_ENGINEERING.md#5-memory-privacy-and-observability). A field that is not listed is not stored.
+The [database schema](DATABASE_SCHEMA.md) owns the job lifecycle. LangGraph checkpoints provide resumable execution state. Workers receive service clients and authorisation context at runtime. The table below is also the [checkpoint allowlist](CONTEXT_ENGINEERING.md#5-memory-privacy-and-observability). A field that is not listed is not stored. The controlled nodes own the checkpoint and every pause. The parent agent runs with `checkpointer=False`.
 
 | State group | Fields | Merge or recovery rule |
 |---|---|---|
@@ -122,7 +131,7 @@ Tool aliases below are defined in [the registry](TOOL_PERMISSIONS.md). Calculati
 
 **Question** — Which parts of this market statement can we verify?
 
-1. Receive at most five atomic claims, preserving original text and units. The ARGUS parent extracts them from free text before this subgraph starts. If extraction is unavailable, F04 fails with a reason and the other sections survive. Ask the user to narrow larger sets. Resolve ambiguous listings with `resolve_instrument`. This branch has no portfolio context even in combined investigations.
+1. Receive at most five atomic claims, preserving original text and units. The ARGUS parent extracts them from free text before this subgraph starts. A ready-made claims list skips extraction. Fixed code validates and reads each entry. An entry that is not a supported claim form is unverifiable, with that reason. If a needed extraction is unavailable, F04 fails with a reason and the other sections survive. With F04 alone, the job is failed. Ask the user to narrow larger sets. Resolve ambiguous listings with `resolve_instrument`. This branch has no portfolio context even in combined investigations.
 2. Use `read_bars` for close-to-close change and completed-session volume relative to 20 prior completed sessions. Use `read_actions` for split or bonus checks. Establish the exchange, period and adjustment basis.
 3. Call `verify_claims`. Compare thresholds before rounding. For exact percentage claims use the stated precision and half-up rounding. Zero denominators yield insufficient evidence.
 4. Return supported, contradicted, insufficient evidence, conflicting evidence or unverifiable for each claim. A future guarantee is unverifiable. Missing records alone cannot disprove an event.
@@ -161,7 +170,7 @@ Tool aliases below are defined in [the registry](TOOL_PERMISSIONS.md). Calculati
 - The model gateway and tool dispatcher own the budget. They reserve each call atomically in the PostgreSQL job row before sending it. A reservation survives restart and resume. A failed model attempt is not given back. Do not rely on per-agent framework limits.
 - Cap each data attempt at 5 seconds. Cap each model call at 25 seconds or the remaining deadline, whichever is smaller. Allow up to two transient retries per read, inside the same logical call. Never retry a schema failure as a network fault.
 - At the deadline, cancel running subgraphs and calls, ignore late results and keep verified findings.
-- **Clarification rule.** Waiting for the user is not execution. On ambiguity, persist one field and a question, release the lease and emit needs_clarification. A valid reply with the expected revision resumes the same job and opens a new 60-second active window. Used calls are never given back. After two clarification cycles, return verified partial results or a safe unresolved-input failure.
+- **Clarification rule.** Waiting for the user is not execution. On ambiguity, persist one field and a question, release the lease and emit needs_clarification. A valid reply with the expected revision resumes the same job and opens a new 60-second active window. Used calls are never given back. The job continues at the paused step with its saved workflows and inputs, and does not route again. Only a `workflow` reply changes the workflows. It is already typed, so checking it needs no model attempt. After two clarification cycles, return verified partial results or a safe unresolved-input failure.
 - SSE uses queued, workflow_started, tool_completed, finding, needs_clarification and terminal. Reconnect using the last event ID. Disconnecting leaves work running. Explicit cancellation competes atomically with completion and suppresses late results.
 - **Completed** means all selected checks ran, including legitimate inconclusive verdicts. **Partial** preserves verified results when required work failed. **Failed** means no useful result or safe recovery. **Cancelled** means cancellation won. Only one terminal event can commit.
 - **When a model step fails.** This follows the contract, where a partial report needs failed work and a surviving result.
@@ -179,11 +188,14 @@ Tool aliases below are defined in [the registry](TOOL_PERMISSIONS.md). Calculati
 | Request | Route | Extract claims | Explain | Spare |
 |---|---:|---:|---:|---:|
 | Explicit workflow | 0 | 0 | 1 | 2 |
+| Explicit F04 with a ready-made claims list | 0 | 0 | 1 | 2 |
 | Explicit F04 with claim text | 0 | 1 | 1 | 1 |
 | Free text | 1 | 0 | 1 | 1 |
 | Free text that needs F04 | 1 | 1 | 1 | 0 |
+| Free text, then a clarification. Used attempts are kept | 1 | 0 | 1 | 1 |
+| Free text that needs F04, then a new claim after the first extraction | 1 | 2 | 0 | 0 |
 
-A retry, repair or fallback uses a spare attempt. Free text that needs F04 has none, so any of these forces deterministic rendering of the explanation.
+A retry, repair or fallback uses a spare attempt. Free text that needs F04 has none, so any of these, or a second extraction, forces deterministic rendering of the explanation.
 
 ## 5. Review gates
 
@@ -200,5 +212,9 @@ A retry, repair or fallback uses a spare attempt. Free text that needs F04 has n
 | WF-09 | A deadline that passes while a subgraph runs cancels it. Its late result is ignored, verified findings survive and one terminal event commits |
 | WF-10 | Every selected check runs but the hosted explanation fails. The report is completed and shows the deterministic explanation limitation |
 | WF-11 | F01 succeeds and F04 claim extraction fails. The report is partial. With F04 alone, the job is failed |
+| WF-12 | Capture every model request with native `task` starts. None contains an unverified subgraph result. P3-01 |
+| WF-13 | The text of a `task` call names another trade or a wider scope. The subgraph receives only the typed input from the job state. P3-01 |
+| WF-14 | A clarification after free-text routing sends no second routing request and keeps the used attempts |
+| WF-15 | F04 with a ready-made claims list and no model runs its checks and uses no attempt. An invalid list is refused |
 
 Use the [feature evaluation allocation](QUANTORA-Feature-Specifications.md) for release scoring. These checks are implementation requirements, not recorded test results.
