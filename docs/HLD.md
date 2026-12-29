@@ -54,8 +54,8 @@ Arrows show calls. Tools can read scoped evidence through domain interfaces. The
 
 | Mode or condition | Inputs and dependencies | User-visible behaviour |
 |---|---|---|
-| Offline review, `offline_replay`, default | Fixed fictional dataset, replay clock, local MCP fixture and recorded model responses. External clients and trace export disabled | Badge shows offline replay. Scripted cases and explicit checks run without keys. Unknown free text offers a workflow picker |
-| Connected evaluation, `connected_evaluation` | Explicitly enabled model on permitted synthetic context. Separately enabled read-only market adapters. External market sources are on hold in this mode until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes). | Show source, actual observation time, dataset and model revision. Track live-model quality separately |
+| Offline review, `offline_replay`, default | Fixed fictional dataset, replay clock, local MCP fixture and recorded model responses. External clients and trace export disabled | Badge shows offline replay. Scripted cases and explicit F01, F02, F03 and F05 checks run without keys. F04 uses its recorded or scripted extraction step. Unknown free text offers a workflow picker |
+| Connected evaluation, `connected_evaluation` | Explicitly enabled model on permitted synthetic context. Market read adapters are on hold in this mode and stay refused until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes). | Show source, actual observation time, dataset and model revision. Track live-model quality separately |
 | `personal_live`, future | The owner's private market data | A design term only. It is off and is not a contract value. It needs a reviewed contract change and separate activation |
 | Degraded, a condition and not a mode | A requested dependency or evidence item failed | Keep the original mode. Return verified sections with missing items and reasons. Never replace a real observation with a simulated one |
 
@@ -139,7 +139,7 @@ TradeGuard can explain a proposal in chat. For execution, the user opens a previ
 | Database unavailable | Readiness fails, reject new durable work with 503. Resolve uncertain writes by receipt lookup |
 | Redis unavailable | Bypass cache. Fail closed on quota-controlled admission if no safe limiter is available |
 | Provider timeout, stale data or conflict | Bound retries and mark affected findings unavailable. Block dependent paper entries |
-| Model unavailable | Explicit checks still run and return a deterministic explanation with a visible limitation. Unroutable requests receive a workflow picker. [Agent workflows](AGENT_WORKFLOWS.md#lifecycle-and-budgets) sets the status |
+| Model unavailable | Explicit F01, F02, F03 and F05 checks still run and return a deterministic explanation with a visible limitation. F04 fails with a reason. Unroutable requests receive a workflow picker. [Agent workflows](AGENT_WORKFLOWS.md#lifecycle-and-budgets) sets the status |
 | Stream disconnect | Work continues until cancellation or deadline. Reconnect or fetch status |
 | Process restart | Reclaim expired job leases within budget. Reconcile terminal state before resuming |
 | Telemetry outage | Keep local correlation and drop delayed exports without delaying the request |

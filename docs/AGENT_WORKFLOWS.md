@@ -20,9 +20,16 @@ Attach a subgraph to the parent through CompiledSubAgent where that suits it. Ot
 Two rules keep a native `task` start as safe as a direct one:
 
 - **Input.** The text in a `task` call is never the input. Controlled code takes the typed input from the validated job state. If that state is not ready, for example because a claim or a trade is still missing, the subgraph does not start. The controlled nodes finish that work first.
-- **Output.** Each subgraph ends with its own check step. Nothing unverified leaves it. The typed result goes to the Results state. The parent sees only verified, bounded evidence in the form allowed for the [explanation envelope](CONTEXT_ENGINEERING.md#4-prompt-contracts-and-budgets).
+- **Output.** Each subgraph ends with its own check step. Only its verified, bounded typed result leaves it, and that goes to the Results state. The parent's messages, which the model reads, get only an opaque acknowledgement such as "F01 finished", with no finding, amount or evidence.
 
-The diagram shows the direct path. On the native path the parent can send its explanation request before the results are joined. Join and verify still run over all results, and render drops any explanation they do not support.
+A completed workflow's result is saved in the investigation state before anything else runs, so it never runs again after a crash ([recovery rule](TOOL_PERMISSIONS.md#workflow-recovery)). P3-01 chooses and tests one of two forms:
+
+| Form | How it works |
+|---|---|
+| Stop after the proposal, recommended | The parent's turn ends when it has proposed workflows. The dispatch node starts the subgraphs and saves each result. This also keeps the explanation after join and verify |
+| Native start | The subgraph runs inside the parent's turn. Our own code saves its result as soon as its check passes. The turn ends after the acknowledgements, without another model request |
+
+In both forms, join, verify and explain run in the order below. No model request ever contains an unverified subgraph result.
 
 **First implementation target** — Submit Q-001 with F01 and F02, retrieve one authorised snapshot, compute two independent assessments, join the evidence and render the report from [the API example](API_CONTRACTS.md). The same facts must appear through REST, CLI and the dashboard.
 
@@ -54,8 +61,8 @@ flowchart TD
 |---|---|---|
 | admit | Validated request, verified principal, clock | Bind account, dataset, mode, as_of and authorised thread. Reject invalid access before retrieval |
 | route | Explicit workflow IDs or eligible question | Explicit IDs skip routing and use no model attempt. Otherwise the ARGUS parent makes a bounded proposal and this node validates it. Ambiguous text requires clarification |
-| resolve | Selected intents and typed references | Resolve missing fields one at a time. A foreign object never appears as a clarification candidate. For F04 claim text, the parent extracts typed claims here, before the F04 subgraph starts. This takes a model attempt. A ready-made `inputs.F04.claims` list needs none, but is still validated |
-| plan | Validated inputs, server policy and remaining counters | Build a dependency list from the registry. Deduplicate equivalent reads only after authorising each consumer |
+| resolve | Selected intents and typed references | Resolve missing fields one at a time. A foreign object never appears as a clarification candidate. For F04 claim text, the parent extracts typed claims here, before the F04 subgraph starts. This takes a model attempt. An `inputs.F04.claims` list skips only the splitting. Its entries are plain text, so interpreting them takes the same single attempt |
+| plan | Validated inputs, server policy and remaining counters | Build a dependency list from the registry. The tool dispatcher removes duplicate reads, only after authorising each consumer |
 | collect | Read plan and temporal bounds | Return immutable evidence references or typed failures. Create a separate input projection for each branch |
 | dispatch | Scoped projections | Validate each typed subgraph input from the job state, then run independent branches concurrently. Catch expected branch errors separately. Propagate cancellation immediately |
 | join | Branch results keyed by workflow | Sort by workflow ID and stable fact key. Merge duplicate sources by immutable identity. Preserve conflicts explicitly |
@@ -131,7 +138,7 @@ Tool aliases below are defined in [the registry](TOOL_PERMISSIONS.md). Calculati
 
 **Question** — Which parts of this market statement can we verify?
 
-1. Receive at most five atomic claims, preserving original text and units. The ARGUS parent extracts them from free text before this subgraph starts. A ready-made claims list skips extraction. Fixed code validates and reads each entry. An entry that is not a supported claim form is unverifiable, with that reason. If a needed extraction is unavailable, F04 fails with a reason and the other sections survive. With F04 alone, the job is failed. Ask the user to narrow larger sets. Resolve ambiguous listings with `resolve_instrument`. This branch has no portfolio context even in combined investigations.
+1. Receive at most five atomic claims, preserving original text and units. The ARGUS parent extracts them from free text before this subgraph starts. An `inputs.F04.claims` list skips only the splitting. Its entries still need that extraction. F04 has no path without a model unless a deterministic parser is approved later. Offline replay uses its recorded or scripted step. If extraction is unavailable, F04 fails with a reason and the other sections survive. With F04 alone, the job is failed. Ask the user to narrow larger sets. Resolve ambiguous listings with `resolve_instrument`. This branch has no portfolio context even in combined investigations.
 2. Use `read_bars` for close-to-close change and completed-session volume relative to 20 prior completed sessions. Use `read_actions` for split or bonus checks. Establish the exchange, period and adjustment basis.
 3. Call `verify_claims`. Compare thresholds before rounding. For exact percentage claims use the stated precision and half-up rounding. Zero denominators yield insufficient evidence.
 4. Return supported, contradicted, insufficient evidence, conflicting evidence or unverifiable for each claim. A future guarantee is unverifiable. Missing records alone cannot disprove an event.
@@ -167,7 +174,7 @@ Tool aliases below are defined in [the registry](TOOL_PERMISSIONS.md). Calculati
 
 - Commit queued status and event before returning 202. Workers claim jobs with fencing epochs. Use a 15-second lease and 5-second renewal as initial tuning values. Restarting never replenishes budgets.
 - One global budget covers the parent and every subgraph ([D-011](../TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026)): **3 model attempts, 8 logical tool calls and 60 seconds of execution**. Every request sent to a model takes an attempt: first try, retry, repair, fallback or summary.
-- The model gateway and tool dispatcher own the budget. They reserve each call atomically in the PostgreSQL job row before sending it. A reservation survives restart and resume. A failed model attempt is not given back. Do not rely on per-agent framework limits.
+- The model gateway and tool dispatcher own the budget. They reserve each call atomically in the PostgreSQL job row before sending it. A reservation survives restart and resume. It stays used if the call fails or the worker stops, for model attempts and tool calls alike. Do not rely on per-agent framework limits.
 - Cap each data attempt at 5 seconds. Cap each model call at 25 seconds or the remaining deadline, whichever is smaller. Allow up to two transient retries per read, inside the same logical call. Never retry a schema failure as a network fault.
 - At the deadline, cancel running subgraphs and calls, ignore late results and keep verified findings.
 - **Clarification rule.** Waiting for the user is not execution. On ambiguity, persist one field and a question, release the lease and emit needs_clarification. A valid reply with the expected revision resumes the same job and opens a new 60-second active window. Used calls are never given back. The job continues at the paused step with its saved workflows and inputs, and does not route again. Only a `workflow` reply changes the workflows. It is already typed, so checking it needs no model attempt. After two clarification cycles, return verified partial results or a safe unresolved-input failure.
@@ -177,19 +184,18 @@ Tool aliases below are defined in [the registry](TOOL_PERMISSIONS.md). Calculati
 
 | What failed | Result |
 |---|---|
-| Only the hosted explanation. Every selected check ran | Completed, with a visible limitation that the explanation was generated deterministically |
+| Only the hosted explanation. Every selected check ran | Completed, with a visible limitation that the explanation was generated deterministically. Never record it as failed work of a workflow |
 | F04 claim extraction | F04 failed with a reason. The report is partial when another workflow survives, otherwise the job is failed |
 | Routing of free text | No workflow is selected, so no report is possible. Pause with needs_clarification and offer a workflow picker. After two cycles the job is failed |
 
-- With no model, preserve deterministic explicit checks and label degraded output. Connected evaluation never consumes a recorded answer.
+- With no model, explicit F01, F02, F03 and F05 checks still run. Label the output degraded. F04 fails with a reason. Connected evaluation never consumes a recorded answer.
 
 **Planned use of the 3 model attempts**
 
 | Request | Route | Extract claims | Explain | Spare |
 |---|---:|---:|---:|---:|
-| Explicit workflow | 0 | 0 | 1 | 2 |
-| Explicit F04 with a ready-made claims list | 0 | 0 | 1 | 2 |
-| Explicit F04 with claim text | 0 | 1 | 1 | 1 |
+| Explicit F01, F02, F03 or F05 | 0 | 0 | 1 | 2 |
+| Explicit F04, as claim text or as a claims list | 0 | 1 | 1 | 1 |
 | Free text | 1 | 0 | 1 | 1 |
 | Free text that needs F04 | 1 | 1 | 1 | 0 |
 | Free text, then a clarification. Used attempts are kept | 1 | 0 | 1 | 1 |
@@ -201,7 +207,7 @@ A retry, repair or fallback uses a spare attempt. Free text that needs F04 has n
 
 | Case | Required observation |
 |---|---|
-| WF-01 | Explicit F01 + F02 executes the four Q-001 calls once, in any valid branch completion order |
+| WF-01 | Explicit F01 + F02 executes the four Q-001 calls once, in any valid branch completion order. This applies to a run without interruption. The [recovery rule](TOOL_PERMISSIONS.md#workflow-recovery) covers the rest |
 | WF-02 | F04 alongside F01 sees no trade identifiers. An F04 timeout preserves verified F01 findings |
 | WF-03 | Concurrent branches cannot spend a ninth tool call. Preserve unresolved sections visibly |
 | WF-04 | A stale worker or a repeated cancel cannot create a second terminal event |
@@ -212,9 +218,9 @@ A retry, repair or fallback uses a spare attempt. Free text that needs F04 has n
 | WF-09 | A deadline that passes while a subgraph runs cancels it. Its late result is ignored, verified findings survive and one terminal event commits |
 | WF-10 | Every selected check runs but the hosted explanation fails. The report is completed and shows the deterministic explanation limitation |
 | WF-11 | F01 succeeds and F04 claim extraction fails. The report is partial. With F04 alone, the job is failed |
-| WF-12 | Capture every model request with native `task` starts. None contains an unverified subgraph result. P3-01 |
+| WF-12 | Capture every model request in the form P3-01 chose. None contains an unverified subgraph result. The explanation request comes only after join and verify |
 | WF-13 | The text of a `task` call names another trade or a wider scope. The subgraph receives only the typed input from the job state. P3-01 |
 | WF-14 | A clarification after free-text routing sends no second routing request and keeps the used attempts |
-| WF-15 | F04 with a ready-made claims list and no model runs its checks and uses no attempt. An invalid list is refused |
+| WF-15 | F04 with a claims list uses one extraction attempt for the whole list. With no model F04 fails with a reason, and explicit F01, F02, F03 and F05 still finish |
 
 Use the [feature evaluation allocation](QUANTORA-Feature-Specifications.md) for release scoring. These checks are implementation requirements, not recorded test results.
