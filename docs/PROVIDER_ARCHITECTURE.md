@@ -33,7 +33,7 @@ No status means that a provider works in this repository. See [provider validati
 - Never use `openrouter/free` automatic routing or a paid fallback.
 - A model never judges its own output. If GPT-OSS 120B writes an answer, it cannot judge that answer.
 - The judge runs in evaluation only, never inside an investigation.
-- When inference is unavailable, return the deterministic result and state the limitation.
+- When inference is unavailable, return the deterministic result of F01, F02, F03 and F05 and state the limitation. F04 always needs one model attempt to extract claims, so without a model it fails with a reason.
 - Set rate limits per provider. Two roles on one provider share its quota and its outage. Today that applies to the judge and the development fallback on Groq.
 
 **Deferred:** embeddings, reranking, vector databases, pgvector and Mistral.
@@ -70,7 +70,7 @@ Never merge incompatible sources or switch source without a label. Upstox read a
 
 The gateway is the only path to a model. It owns selection, reservation, timeout and redaction.
 
-1. **Explicit model.** Inject the configured model. If none is given, do not build the ARGUS parent and send no model request. Never accept a library default. The application still starts, and explicit deterministic checks still work. Offline replay uses its scripted model client.
+1. **Explicit model.** Inject the configured model. If none is given, do not build the ARGUS parent and send no model request. Never accept a library default. The application still starts, and explicit F01, F02, F03 and F05 still work. F04 fails with a reason. Offline replay uses its scripted model client.
 2. **Reserve first.** Before every attempt, take one of the 3 model attempts atomically in the PostgreSQL job row. Wait no longer than the remaining deadline. If the reservation fails, send nothing. If its result is unknown, count it as used and send nothing.
 3. **Count everything.** A first try, retry, repair, fallback or summary each takes one attempt. A failed attempt is not given back.
 4. **No hidden retries.** Set client and middleware retries to zero.
