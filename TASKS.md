@@ -68,7 +68,7 @@ This is an explicit exception to the PRD requirement for a frozen response contr
   acceptance: "F10. 100 cases, 55 pairs and all thresholds unchanged. D-1 to D-4 and D-9 testable. Judge informational until calibrated."
 - task: "P2-00-FIX"
   write_paths: ["backend/app/db/seed.py","backend/tests/db/test_seed.py","backend/tests/db/test_live.py for P105-C02-F4 only"]
-  acceptance: "Additive synthetic rows only. Existing rows, Q-001 and the reseed check unchanged. No migration. P105-C02-F4 fixed with the same assertions."
+  acceptance: "Additive synthetic rows only. Existing rows, Q-001 and the reseed check unchanged, except the two dataset content hashes, which must change with the content. No existing volume is reseeded or deleted. No migration. P105-C02-F4 fixed with the same assertions."
 - task: "P2-00-TYPES"
   write_paths: ["frontend/src/api/generated/"]
   acceptance: "P1-07 drift check passes. Generator output only, no hand edit."
@@ -836,7 +836,7 @@ CA and CB identify Claude Code Sessions A and B. R requires a fresh non-author. 
 | ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
 |---|---|---|---|---|---|---|---|---|---|
 | P3-01 | 6 | W07 | CA-01 | CB-R | A | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Build the Deep Agents parent over compiled LangGraph workflows, typed tool registry, context policy, fixture model, gateway and inactive OpenRouter, NVIDIA and Groq clients. Apply D-010, D-011 and criteria D-1, D-2, D-4 and D-9. |
-| P3-02 | 6 | W07 | CA-02 | CB-R | A | P2-07 | `backend/app/modules/investigations/`<br>`backend/app/worker/`<br>`backend/tests/investigations/` | F07, F09 | Implement job leases, PostgreSQL checkpoints, scoped clarification, cancellation and atomic report completion. Test resume without budget reset. |
+| P3-02 | 6 | W07 | CA-02 | CB-R | A | P2-07 | `backend/app/modules/investigations/`<br>`backend/app/worker/`<br>`backend/tests/investigations/` | F07, F09 | Implement job leases, PostgreSQL checkpoints, scoped clarification, cancellation and atomic report completion. Test resume without budget reset. Define where the result of one tool call inside an interrupted workflow is stored. Until then such a call takes a new reservation. |
 | P3-03 | 7 | W08 | CA-01 | CB-R | A | P3-01 | `backend/app/agents/autopsy/`<br>`backend/app/agents/guard/`<br>`backend/tests/autopsy/`<br>`backend/tests/guard/` | F01, F05 | Produce cited monetary findings and read-only proposal checks. No execution tool. |
 | P3-04 | 7 | W08 | CB-02 | CA-R | B | P3-01 | `backend/app/agents/drift/`<br>`backend/app/agents/psychology/`<br>`backend/tests/drift/`<br>`backend/tests/psychology/` | F02, F03 | Check rule versions, sample sufficiency and behavioural hypotheses. Reject unsupported causal claims. |
 | P3-05 | 6–7 | W07 | CB-01 | CA-R | B | P2-07 | `frontend/src/reports/`<br>`frontend/tests/reports/` | F08, F09 | Render report, evidence links and partial states. Recover saved report by ID. |
