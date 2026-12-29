@@ -103,9 +103,9 @@ The companion [QUANTORA-Feature-Specifications.md](./QUANTORA-Feature-Specificat
 
 ## 8. Fourteen-day delivery plan
 
-| Days | Codex workstream | Claude Code workstream | Independent checkpoint |
+| Days | Claude Code Session A | Claude Code Session B | Independent checkpoint |
 |---|---|---|---|
-| 1–2 | Provider probes, OpenAPI contracts, DB and CI | UI shell, fixture review and mock client | Freeze shared schemas and Q-001 expected values |
+| 1–2 | OpenAPI contracts, DB and CI | Offline provider probes, UI shell, fixture review and mock client | Freeze shared schemas and Q-001 expected values |
 | 3–5 | Auth, data adapters, risk and evidence interfaces | Paper ledger, simulator and dashboard against fixtures | Confirm one paper round trip and data isolation |
 | 6–8 | Orchestrator, F01, F05, checkpointing | F02, F03, charts and report components | Run Q-001 and cross-review numerical tests |
 | 9–10 | F04, SSE, provider failure paths | F07–F08 UI integration, evidence interactions | Run full journey and time-travel tests |
@@ -116,6 +116,6 @@ Write tests with each feature. Cut dedicated history, evaluation and trace scree
 
 ## 9. Coordination and approval
 
-Charlie owns scope and release decisions. Use isolated worktrees, separate branches, scoped files and one owner per shared contract or migration sequence. Before each task, read COMMON.md, assigned feature sections and the accepted contract revision. Each task report records decisions, changed interfaces, commit, tests and unresolved issues. One integration owner consolidates approved changes into COMMON.md and links the decision history. A fresh reviewer verifies the integrated diff and reruns acceptance cases. Review work is independent of implementation.
+Charlie owns scope and release decisions. From W02, CA-00 coordinates Session A and shared status. CB-00 runs Session B. ChatGPT supports planning and technical review. Follow the [dispatch](../TASKS.md#dispatch-log) for exact assignments and [review protocol](REVIEW_PROTOCOL.md) for independent evidence. Use isolated worktrees, separate branches, scoped files and one owner per shared contract or migration sequence. Before each task, read COMMON.md, assigned feature sections and the accepted contract revision. Each task report records decisions, changed interfaces, commit, tests and unresolved issues. One integration owner consolidates approved changes into COMMON.md and links the decision history. A fresh reviewer verifies the integrated diff and reruns acceptance cases. Review work is independent of implementation.
 
 **First milestone** — Demonstrate Q-001 through a seeded API response and matching ECharts view. Freeze the response shape before independent backend and UI work. The first connected smoke test must verify schema adherence and read-only tool selection before relying on the model.

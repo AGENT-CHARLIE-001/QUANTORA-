@@ -1,59 +1,24 @@
 # QUANTORA · Shared engineering context
 
-**Product owner** Charlie · **AI engine** ARGUS · **Coordination baseline** 23 December 2026  
-Applies to Codex, Claude Code, their delegated workers and reviewers. Read at task start, after a handoff and after synchronising a worktree. This file is the shared decision index. Git does not refresh another worker's checkout automatically.
+**26 December 2026 · Wave 02 merged · Wave 03 authorised for implementation and combined review**
 
-## W01 correction cycle 01 · 25 December 2026
+## Start here
 
-[Current dispatch](TASKS.md#dispatch-log) supersedes previous status. W02 and merge blocked. Keep historical Q-001 apart from the fresh INR 100000 account. API §5 rejects contradictory explicit commands with 422. Ambiguous free text may clarify.
+Charlie owns product scope, external activation and release. ChatGPT helps with planning and independent technical review. Two independent Claude Code sessions implement the project. CA-00 (new Session A) owns shared status and integration. CB-00 (existing Session B) owns its delegated work and sends evidence to CA-00. No former coordinator remains active.
 
-### Proposals pending approval
+QUANTORA helps a user investigate a simulated Indian equity trade, see the source for each calculation and check a proposed entry. ARGUS runs five bounded, read-only workflows. Paper execution requires a separate explicit user action. Start with the [PRD](docs/QUANTORA-PRD.md), [feature cases](docs/QUANTORA-Feature-Specifications.md) and [current dispatch](TASKS.md#dispatch-log).
 
-- C01-D1. Prefer bounded read-only market bars and volume projections with source, basis and availability for F08 over browser provider access. A new public route requires approval.
-- C01-D2. Pass authorised instrument selections to F05. Keep market lookup limited to F04. Seek approval for any public lookup.
-- C01-D3. Consider optional safe field paths and codes on 422 without echoed input or changes to generic errors.
-- C01-D4. Evaluate pinned openapi-typescript with npm drift checks against future exported schemas. Preserve decimal strings. No installation here.
-- C01-D5. Propose CC-01 for login and rule-editing views under future reservations, retaining backend validation.
-- C01-D6. Validate a single VITE_API_BASE_URL for HTTP and streams, loopback only locally, excluding credentials, query and fragment.
+| Reference | What to use it for |
+|---|---|
+| [Current main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/7b2cb68d83008ce3fe7e484d84f293a6429190a4) | Immutable W03 implementation base `7b2cb68d83008ce3fe7e484d84f293a6429190a4`. Adds the W02 schema, contract, draft OpenAPI and offline probes. No handler, login or live connection exists |
+| [W01 main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa) | Earlier W02 implementation base `0c60ce1a538f184bdd03b663e65d67829a104cfa`. W01 delivered infrastructure, typed contracts, the UI shell and 100 labelled cases. Runtime services and evaluation scores are still pending |
+| [W01 closure](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/c9eded6c1022234d9edd47393067c0f726d75e18) | Historical review and merge evidence |
+| [Prior dispatch](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/ee1f9b1574ce23b71583d443d9da591914a68493) | Superseded planning snapshot. Do not start from the old writer branches |
+| `docs/claude-w02-handoff` | Authoritative coordination branch. Read its CLAUDE.md, TASKS.md, COMMON.md and review protocol even when a feature checkout still contains W01 instructions |
 
-## Cycle 01 candidate handoff · 25 December 2026
+**D-004 · Charlie authorised the handover on 26 December.** CA-01 owns P1-05, CA-02 owns P1-06 and CB-02 owns P1-08. All three can begin together after individual checkout checks. Only CA-00 records acknowledgements. W03, merge, contract freeze and live access remain outside this dispatch. The old CX and CC labels below identify past work. Follow current assignments for any open follow-ups.
 
-[Current review register](TASKS.md#dispatch-log) supersedes historical status. P1-03 verified independently for the W01 shell only. Three Codex corrections await fresh CC-R verdicts. W02 and main merge remain blocked. No provider activation.
-
-- **CX02-C01-D1** proposes workflow_results keyed by F01–F05 alongside existing findings. Completed reports must account for selected work. The compact API §5 F01 + F02 success projection remains readable. Typed F01 timelines require ordered fill details and separate hypothetical outcomes. Missing stop retains gross −4500.00, unavailable plan comparisons, unknown F02 excess and risk, unavailable compliance and coverage 0/1. Partial requires failed work plus useful surviving results.
-- **CX02-C01-D2** adds existing_position and unresolved_position entry blocks and optional finding-event verdicts. Uncited notices are limited to non-factual outcomes. Bounded JSON arrays use minItems and maxItems. Strict consumers may reject new keys. CC-00 must acknowledge [the exact examples](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/56a73a3a6c9ddc7d7e69cad61770c64eec81de78/contracts/examples) and the corresponding model revision before freeze. Generated client and OpenAPI checks remain pending.
-- **P101-C01-D1** proposes digest-pinned HAProxy for local ingress only, leaving application and data networks internal. No connected mode is enabled. Future connected access needs separate explicit approval and configuration. CI mounts canonical examples read-only and keeps private services available through their checks. No change to dependency locks.
-- **P104-C01-D1** adds paired valid-owner controls and labels-v1.1 corrections for five IDs. Keep these fixture assertions separate from observed security results.
-
-## W01 CC-00 retest rulings
-
-Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superseded by CX02-C01-D1 (revision requested) and CX02-C01-D2 (accepted by CC-00 at 56a73a3a6c9ddc7d7e69cad61770c64eec81de78). No freeze or new routes.
-
-- R1. Missing stop alone yields completed with unknown risk and unavailable comparisons. A separate required failure with surviving results yields partial.
-- R3. Incomplete explicit F05 commands return 422. Ambiguous free text may clarify. Never guess missing proposal fields.
-- R5. With F05 selected, the outer instrument belongs to F05. Conflicting nested F05 IDs return 422. F04 retains its own symbol and listing resolution.
-- R6. Require workflow_results on new completed and partial reports. Preserve the printed API §5 compact success as a separate read-compatible projection. New producers must emit typed results. Consumers must retest before freeze.
-- R7. Use not_requested for an intentionally omitted hypothetical. Use unavailable with a reason for missing inputs. An unknown risk assessment has structured unavailable limit_excess, never a text amount.
-- C01-D3. Permit optional fields containing safe path and code pairs for validation failures. Omit when absent. No echoed values, raw validation errors or extra data on foreign 404. P2-01 owns runtime redaction.
-- C01-D4. Per CC-00 §10, both trial generators require a separate pinned TypeScript 5.9.3 package. CX-01 owns future tool isolation before P1-07. Keep app TypeScript 7.1.2 and verify generated types under strict mode. For openapi-typescript use --default-non-nullable=false. No tooling changes here.
-- P101-C01-F1 is tracked in [TASKS.md](TASKS.md#dispatch-log) before P2-04. W02 and main merge remain blocked.
-
-## W01 P1-02-C02 consumer handoff
-
-[Latest review candidate](TASKS.md#dispatch-log) 32ab94ebf29d4ed5eefce40f59bb79b231ed1c6d awaits fresh CC-R-02 and renewed CC-02 acknowledgement. Earlier decision history below remains for traceability. W02 and main merge remain blocked.
-
-- Revised CX02-C01-D1 requires workflow_results on completed and partial responses. Use CompactReport only to read the API §5 illustration. Missing stop preserves gross -4500.00 and 0/1 coverage. Unknown risk has a structured unavailable limit_excess with a reason. Intentional omission uses hypothetical_sale.state = not_requested. A timed-out F02 may be a failed section or carry failed_work with empty assessments and unavailable metrics alongside successful F01. Report proposal excess under workflow_results.F05.limit_excess separately from historical F02.
-- Source.details can carry NSE OHLCV with instrument_id, interval and adjustment_basis. Source.at is close time and available_at controls eligibility. Use aligned series for benchmarks. Invalid stops require a violation and unknown risk and projected loss with null actual values.
-- CX02-C01-D2 previously accepted. Optional workflow on finding events and C01-D3 allowlisted validation fields now need consumer checks. Omit fields on generic errors. See contracts/examples/validation-422.json. No change to public routes. Defer generation per the pinned TypeScript conditions below.
-
-## W01 independent verdicts · 25 December 2026
-
-[Current W01 register](TASKS.md#dispatch-log) supersedes earlier review states. All four component SHAs verified within scope. Only combined review is authorised. W02, contract freeze and merge to main remain blocked.
-
-- CX02-C01-D1. For holding_seconds, after_win and after_loss mean winning and losing trades. This satisfies CC-02’s stated naming condition without changing the wire keys. For next_entry_inr the groups still refer to the preceding trade.
-- CC-02 accepted CX02-C01-D2, C01-D3, typed bars, optional finding workflow, CompactReport and not_requested at 32ab94ebf29d4ed5eefce40f59bb79b231ed1c6d. CC-00 reported generation with TypeScript 5.9.3 and strict compilation with 7.1.2.
-- W01-D4. [API §5](docs/API_CONTRACTS.md#5-investigations-and-follow-ups) applies the F02 timeframe within the shared selection. An excluded trade creates no assessment obligation. Failure to assess an eligible trade cannot be hidden. P102-C02-F2 tracks the implementation gap.
-- W01-D5. Default hypothetical to enabled to preserve F01-A and the canonical request. Explicit false selects not_requested. Keep the compact illustration separate from the live fixture. Review these clarifications before freeze.
+**Carry forward** — Keep historical Q-001 separate from the fresh ₹1,00,000 simulator. Preserve unknown comparisons, typed workflow outcomes and distinct read compatibility for the compact API example. Explicit conflicting F05 references fail validation. Keep the 13 routes. Market bars, instrument selection and any additional public endpoints require a separate approved change. Before P1-07, CA-00 must arrange a scoped generator toolchain decision with CA-01 and CB-01. Preserve the app compiler and test generated types independently. Retain the remaining review conditions in [W01 evidence](TASKS.md#w01-authorised-merge--25-december-2026).
 
 ## Current position
 
@@ -61,10 +26,10 @@ Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superse
 |---|---|
 | Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
 | Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | Phase 1 W01 only. Offline implementation authorised. No merge or provider activation |
-| Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CX-00 coordinates W01 |
+| Phase | W02 merged. W03 combined candidate verified and awaiting external review, not merged. G1 pending, so Phase 1 is not complete. See the G1 record in [the register](TASKS.md#dispatch-log) |
+| Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CA-00 coordinates W02 |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
-| Active assignments | See [W01 dispatch](TASKS.md#dispatch-log) for exact reservations and review slots |
+| Dispatch | [Correction cycle](TASKS.md#w02-correction-cycle--authorised-by-charlie--26-december-2026) and [verified W02 tasks](TASKS.md#w02-transitions--ca-00) |
 
 ## Shared goal and constraints
 
@@ -93,7 +58,7 @@ A task narrows work within these contracts. A mock, generated file, chat summary
 
 ## Parallel execution
 
-The [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) maps the [task register](TASKS.md) to 16 waves. At kickoff CX-00 is the proposed integration coordinator. CC-00 directs Claude Code workers and sends their evidence to CX-00. Only the designated coordinator may change assignments, record decisions here or integrate authorised changes. Charlie retains scope and release authority.
+The [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) maps the [task register](TASKS.md) to 16 waves. CA-00 coordinates Session A and the register. CB-00 coordinates Session B and returns its handoffs to CA-00. Only the designated coordinator may change assignments, record decisions here or integrate authorised changes. Charlie retains scope and release authority.
 
 Exchange exact commit IDs through the task channel. Acknowledge the accepted revision before writing. Review each row in a fresh opposite-team session, then verify the combined candidate independently. A planned slot grants no write access. Queue excess work and keep every unreserved path read-only.
 
@@ -101,8 +66,8 @@ Exchange exact commit IDs through the task channel. Acknowledge the accepted rev
 
 | Area | Default lead | Boundary |
 |---|---|---|
-| API schema, Q-001 service, domain validation, backend tests | Codex | Publish versioned response examples before UI integration. No edits to the typed client or charts |
-| Typed client, ECharts, evidence drawer, UI and component tests | Claude Code | Consume the agreed examples. Report contract gaps to Codex. No backend or canonical fixture edits |
+| API schema, Q-001 service, domain validation, backend tests | Session A | Publish versioned response examples before UI integration. No edits to the typed client or charts |
+| Typed client, ECharts, evidence drawer, UI and component tests | Session B | Consume the agreed examples. Report contract gaps to CA-00. Backend work requires a separate reservation |
 | Other feature modules and tests | Named task owner | Assign exact directories and test paths first. Module ownership can rotate by phase |
 | Shared files and integration | One designated coordinator per phase | Own COMMON.md, task status, contract publication, merge order, CI and Compose. Delegate each shared path to only one writer at a time |
 | Alembic revisions | One named migration owner | Serialise revisions, check the current head and test upgrades. Do not create competing heads |
@@ -127,10 +92,83 @@ Default leads describe responsibility, not permission to edit an entire tree. Th
 | D-001 | Paper-only local build with five bounded workflows | Accepted | PRD and feature cases |
 | D-002 | Shared PostgreSQL authority, read-only graph tools and optional Langfuse Cloud | Accepted | HLD, database schema and security design |
 | D-003 | First split uses the Q-001 API and a shared UI fixture | Accepted | LLD and feature handoff |
+| D-005 | API rulings W02-P1 to W02-P6: generic 404 for foreign or unknown preview references and malformed path ids, 422 for bad required headers, nonempty cancel bodies and non-forward advances, and an origin-only client base URL | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#p1-06-verdict-and-follow-ups--cb-r-06--26-december-2026) |
+| D-006 | Rulings W02-P7 to W02-P16 with conditions: service-owned paper and job rules with database tests, restricted provisioning and verifier reads, mutable-row locking, complete F02 accounting, typed INR findings, session-open frequency rules, RATE_LIMITED and response safety limits | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#approved-rulings-and-conditions) |
+| D-007 | W02 merged by fast-forward to 7b2cb68d83008ce3fe7e484d84f293a6429190a4 after an external review, approve with conditions | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#dispatch-log) |
+| D-008 | W02-P17: a failed investigation stores a safe code, message and retryable flag, written atomically with the status by additive migration 0002. W03 decisions W03-D1 to W03-D8 apply it and set the type generator | W02-P17 accepted by Charlie. W03-D1 to D8 set by CA-00 within that authorisation | [Register](TASKS.md#dispatch-log) |
 
 For each new engineering decision, the task author records ID, alternatives, chosen behaviour, reason, affected consumers, risk, review status and commit in the handoff. The coordinator adds a dated summary and evidence link here after review. Mark superseded decisions with their successor. Never treat a proposed entry as accepted.
 
 **Q-001 agreement test** — 100 shares bought at ₹1,500 and sold at ₹1,455 yield gross P&L −₹4,500. The ₹1,480 stop implies ₹2,000 planned risk. The plan exceeded the ₹1,000 ceiling by ₹1,000. Realised loss exceeded the plan by ₹2,500. Keep these distinct and link E1, E2 and E3 to the right findings.
+
+## Archived W01 decisions and prior dispatch
+
+Earlier status and role instructions are historical. Preserve technical rulings and open issues until superseded.
+
+## W02 dispatch on hold · 25 December 2026
+
+[Planning records](TASKS.md#dispatch-log) pin all three future tasks to merged main 0c60ce1a538f184bdd03b663e65d67829a104cfa. No active W02 writer or reviewer, implementation branch, database work, probe run or provider activation. Wait for explicit user authorisation to start. Contract freeze is separate and remains undecided.
+
+## Current authority · 25 December 2026
+
+W01 merged at [0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa). The [register](TASKS.md#dispatch-log) records tree identity and independent evidence. Earlier W01 status entries below are historical. W02 planning only. Do not start implementation until explicitly instructed. Contract freeze remains a separate decision. No provider activation.
+
+## W01 correction cycle 01 · 25 December 2026
+
+[Current dispatch](TASKS.md#dispatch-log) supersedes previous status. W02 and merge blocked. Keep historical Q-001 apart from the fresh INR 100000 account. API §5 rejects contradictory explicit commands with 422. Ambiguous free text may clarify.
+
+### Proposals pending approval
+
+- C01-D1. Prefer bounded read-only market bars and volume projections with source, basis and availability for F08 over browser provider access. A new public route requires approval.
+- C01-D2. Pass authorised instrument selections to F05. Keep market lookup limited to F04. Seek approval for any public lookup.
+- C01-D3. Consider optional safe field paths and codes on 422 without echoed input or changes to generic errors.
+- C01-D4. Evaluate pinned openapi-typescript with npm drift checks against future exported schemas. Preserve decimal strings. No installation here.
+- C01-D5. Propose CC-01 for login and rule-editing views under future reservations, retaining backend validation.
+- C01-D6. (Amended by D-005: the value is origin-only, without /api/v1.) Validate a single VITE_API_BASE_URL for HTTP and streams, loopback only locally, excluding credentials, query and fragment.
+
+## Cycle 01 candidate handoff · 25 December 2026
+
+[Current review register](TASKS.md#dispatch-log) supersedes historical status. P1-03 verified independently for the W01 shell only. Three Codex corrections await fresh CC-R verdicts. W02 and main merge remain blocked. No provider activation.
+
+- **CX02-C01-D1** proposes workflow_results keyed by F01–F05 alongside existing findings. Completed reports must account for selected work. The compact API §5 F01 + F02 success projection remains readable. Typed F01 timelines require ordered fill details and separate hypothetical outcomes. Missing stop retains gross −4500.00, unavailable plan comparisons, unknown F02 excess and risk, unavailable compliance and coverage 0/1. Partial requires failed work plus useful surviving results.
+- **CX02-C01-D2** adds existing_position and unresolved_position entry blocks and optional finding-event verdicts. Uncited notices are limited to non-factual outcomes. Bounded JSON arrays use minItems and maxItems. Strict consumers may reject new keys. CC-00 must acknowledge [the exact examples](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/56a73a3a6c9ddc7d7e69cad61770c64eec81de78/contracts/examples) and the corresponding model revision before freeze. Generated client and OpenAPI checks remain pending.
+- **P101-C01-D1** proposes digest-pinned HAProxy for local ingress only, leaving application and data networks internal. No connected mode is enabled. Future connected access needs separate explicit approval and configuration. CI mounts canonical examples read-only and keeps private services available through their checks. No change to dependency locks.
+- **P104-C01-D1** adds paired valid-owner controls and labels-v1.1 corrections for five IDs. Keep these fixture assertions separate from observed security results.
+
+## W01 CC-00 retest rulings
+
+Supersedes earlier proposals where inconsistent. CX02-D1 and CX02-D2 are superseded by CX02-C01-D1 (revision requested) and CX02-C01-D2 (accepted by CC-00 at 56a73a3a6c9ddc7d7e69cad61770c64eec81de78). No freeze or new routes.
+
+- R1. Missing stop alone yields completed with unknown risk and unavailable comparisons. A separate required failure with surviving results yields partial.
+- R3. Incomplete explicit F05 commands return 422. Ambiguous free text may clarify. Never guess missing proposal fields.
+- R5. With F05 selected, the outer instrument belongs to F05. Conflicting nested F05 IDs return 422. F04 retains its own symbol and listing resolution.
+- R6. Require workflow_results on new completed and partial reports. Preserve the printed API §5 compact success as a separate read-compatible projection. New producers must emit typed results. Consumers must retest before freeze.
+- R7. Use not_requested for an intentionally omitted hypothetical. Use unavailable with a reason for missing inputs. An unknown risk assessment has structured unavailable limit_excess, never a text amount.
+- C01-D3. Permit optional fields containing safe path and code pairs for validation failures. Omit when absent. No echoed values, raw validation errors or extra data on foreign 404. P2-01 owns runtime redaction.
+- C01-D4. Per CC-00 §10, both trial generators require a separate pinned TypeScript 5.9.3 package. CX-01 owns future tool isolation before P1-07. Keep app TypeScript 7.1.2 and verify generated types under strict mode. For openapi-typescript use --default-non-nullable=false. No tooling changes here.
+- P101-C01-F1 is tracked in [TASKS.md](TASKS.md#dispatch-log) before P2-04. W02 and main merge remain blocked.
+
+## W01 P1-02-C02 consumer handoff
+
+[Latest review candidate](TASKS.md#dispatch-log) 32ab94ebf29d4ed5eefce40f59bb79b231ed1c6d awaits fresh CC-R-02 and renewed CC-02 acknowledgement. Earlier decision history below remains for traceability. W02 and main merge remain blocked.
+
+- Revised CX02-C01-D1 requires workflow_results on completed and partial responses. Use CompactReport only to read the API §5 illustration. Missing stop preserves gross -4500.00 and 0/1 coverage. Unknown risk has a structured unavailable limit_excess with a reason. Intentional omission uses hypothetical_sale.state = not_requested. (Amended by W02-P12: F02 names each unassessed eligible trade in unassessed or fails the whole section. Free-text failed_work does not account for a trade.) A timed-out F02 may be a failed section alongside successful F01. Report proposal excess under workflow_results.F05.limit_excess separately from historical F02.
+- Source.details can carry NSE OHLCV with instrument_id, interval and adjustment_basis. Source.at is close time and available_at controls eligibility. Use aligned series for benchmarks. Invalid stops require a violation and unknown risk and projected loss with null actual values.
+- CX02-C01-D2 previously accepted. Optional workflow on finding events and C01-D3 allowlisted validation fields now need consumer checks. Omit fields on generic errors. See contracts/examples/validation-422.json. No change to public routes. Defer generation per the pinned TypeScript conditions below.
+
+## W01 independent verdicts · 25 December 2026
+
+[Current W01 register](TASKS.md#dispatch-log) supersedes earlier review states. All four component SHAs verified within scope. Only combined review is authorised. W02, contract freeze and merge to main remain blocked.
+
+- CX02-C01-D1. For holding_seconds, after_win and after_loss mean winning and losing trades. This satisfies CC-02’s stated naming condition without changing the wire keys. For next_entry_inr the groups still refer to the preceding trade.
+- CC-02 accepted CX02-C01-D2, C01-D3, typed bars, optional finding workflow, CompactReport and not_requested at 32ab94ebf29d4ed5eefce40f59bb79b231ed1c6d. CC-00 reported generation with TypeScript 5.9.3 and strict compilation with 7.1.2.
+- W01-D4. [API §5](docs/API_CONTRACTS.md#5-investigations-and-follow-ups) applies the F02 timeframe within the shared selection. An excluded trade creates no assessment obligation. Failure to assess an eligible trade cannot be hidden. P102-C02-F2 tracks the implementation gap.
+- W01-D5. Default hypothetical to enabled to preserve F01-A and the canonical request. Explicit false selects not_requested. Keep the compact illustration separate from the live fixture. Review these clarifications before freeze.
+
+## W01 combined review · 25 December 2026
+
+**Current status** supersedes prior W01 handoffs. CX-R-W01 independently verified [feature/p1-w01-combined at 0c60ce1a538f184bdd03b663e65d67829a104cfa](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/0c60ce1a538f184bdd03b663e65d67829a104cfa) for Wave 01 only. Use that tree for the live examples and API documentation. [Results and open risks](TASKS.md#dispatch-log) include P101-C01-F1 and P102-C02-F1–F4. No main merge, W02, freeze, G1 or provider activation authorised.
+
 
 ## W01 coordination · 24 December 2026
 

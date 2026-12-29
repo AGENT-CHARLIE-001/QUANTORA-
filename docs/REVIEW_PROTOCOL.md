@@ -1,10 +1,10 @@
 # QUANTORA · Independent review and integration
 
-**Purpose** — Allow parallel delivery while testing one reproducible candidate. Applies to both coding systems and every subagent. See [shared context](../COMMON.md), [security controls](SECURITY.md) and [evaluation gates](EVALUATION_STRATEGY.md).
+**Purpose** — Allow parallel delivery while testing one reproducible candidate. Applies to both Claude Code sessions and every subagent. See [shared context](../COMMON.md), [security controls](SECURITY.md) and [evaluation gates](EVALUATION_STRATEGY.md).
 
 ## 1. Roles and state
 
-The coordinator assigns tasks, checks for overlapping paths and integrates changes. The author implements and supplies evidence. A fresh reviewer who did not author the change verifies it. A Codex author normally receives Claude Code review and vice versa. If both contributed, use a separate non-author session. The reviewer does not fix their own findings in the candidate. Charlie owns scope and release decisions.
+The coordinator assigns tasks, checks for overlapping paths and integrates changes. The author implements and supplies evidence. A fresh reviewer who did not author the change verifies it. CA authors receive fresh CB reviewers and CB authors receive fresh CA reviewers. W02 pairs are CA-01 → CB-R-05, CA-02 → CB-R-06 and CB-02 → CA-R-08. Use separate non-author contexts. A lead who authored a change cannot sign its review. A fresh combined reviewer must check interactions across candidates. ChatGPT can inspect published evidence and advise Charlie. The reviewer does not fix their own findings in the candidate. Charlie owns scope and release decisions.
 
 | State | Entry condition | Next owner |
 |---|---|---|
@@ -39,7 +39,7 @@ integration_order: "<dependency position>"
 
 Check parent directories as well as identical filenames when comparing scopes. A directory reservation covers its descendants. Include tests, generated files, migrations, manifests and lockfiles. Two writers may read the same document. Only the assigned owner may change it. Use isolated services for destructive fixture tests.
 
-**Example** — Codex receives the seeded Q-001 API and backend test paths. Claude Code receives the client and chart paths. The contract owner publishes the agreed mock and SHA once. If the client needs an extra field, log a request with sample input, desired output and compatibility impact. Keep using the current fixture for unaffected UI work. After review, publish one revised contract, regenerate affected clients and rerun both suites.
+**Example** — Session A receives the seeded Q-001 API and backend test paths. Session B receives the client and chart paths. The contract owner publishes the agreed mock and SHA once. If the client needs an extra field, log a request with sample input, desired output and compatibility impact. Keep using the current fixture for unaffected UI work. After review, publish one revised contract, regenerate affected clients and rerun both suites.
 
 ## 3. Author handoff
 
