@@ -73,6 +73,10 @@ For each bar, filter by dataset, source, basis and interval, then require both o
 
 **Dashboard reads** — `GET /market/instruments` and `GET /market/candles` are designed, not implemented. `ix_observations_as_of` serves both, so they need no new index or migration. Any query that wants a price must filter on `kind = 'quote'`. Once bars are stored, the newest observation is often a bar.
 
+**Daily bars** — A series has at most one 1d bar per Asia/Kolkata date, apart from later revisions of that bar. The table does not enforce this, because its unique key uses the exact close time. P2-02 must detect two different closes on one date, return 500 and never choose one.
+
+**Seeded datasets** — After P2-00-FIX, any change to the content of a seeded dataset needs a new dataset ID. `content_hash` covers its sessions and observations and a dataset row is immutable, so never change the content under an existing ID.
+
 ### Rules and paper trading
 
 | Table | Columns after primary key | Constraints and access paths |
@@ -176,7 +180,7 @@ Claim queued or lease-expired jobs with FOR UPDATE SKIP LOCKED. Commit a new lea
 
 A Redis restart cannot invalidate a receipt, alter a replay clock or become the source of a price used in confirmation. Cache failure and quota failure are separate conditions.
 
-**Cache contract** — Use one key namespace for all market data: `q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest}`. Percent-encode each ID, so that a colon inside one cannot imitate another key. The digest is SHA-256 over canonical JSON of the exchange, kind, interval, adjustment basis, time range, effective as_of, source revision policy and, for data limited to one account, the account. Look up a key only after authorising the account and its dataset. Never share private keys across accounts. Offline replay needs no cache, because PostgreSQL holds the rows. No cache entry may supply future data. Cache expiry is a performance setting. A fresh cache hit still needs a source-time check. Disable caching where retention is unapproved. Use the authoritative simulated quote revision inside order transactions.
+**Cache contract** — Use one key namespace for all market data: `q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest}`. Percent-encode each ID, so that a colon inside one cannot imitate another key. The digest is SHA-256 over canonical JSON of the dataset content_hash, exchange, kind, interval, adjustment basis, time range, effective as_of, source revision policy and, for data limited to one account, the account. Look up a key only after authorising the account and its dataset. Never share private keys across accounts. Offline replay needs no cache, because PostgreSQL holds the rows. No cache entry may supply future data. Cache expiry is a performance setting. A fresh cache hit still needs a source-time check. Disable caching where retention is unapproved. Use the authoritative simulated quote revision inside order transactions.
 
 **Redis limits, P2-01** — Set 256 MB with `noeviction`, a provisional value (I-2). Compose sets no limit today. Redis then refuses writes when full. A refused quota or stream write denies the request and never lifts a limit. A refused cache write only skips the cache. Redis has no password and is safe only while it stays unpublished on the private local network. Any other deployment needs the controls in [security §6](SECURITY.md#6-data-handling-and-operations) first.
 
