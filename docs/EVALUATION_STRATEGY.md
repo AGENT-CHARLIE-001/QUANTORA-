@@ -41,6 +41,7 @@ The dataset holds scripted replies for routing (35 cases) and claim extraction (
 - Freeze the commit, dataset, prompts, exact model ID and settings before the first call. If a provider limit stops the run, record it as **incomplete** with attempted, unattempted and failed case IDs. An incomplete run passes no gate.
 - A later session may finish the unattempted cases only if every frozen item is unchanged. List each session. Never rerun a scored case to improve it. A provider failure inside a started case is that case's result, not an unattempted case.
 - Never use a paid fallback, automatic model routing or recorded replies to complete a run.
+- Market evidence comes from fixture tools. Upstox REST is not permitted in `connected_evaluation` until Charlie decides.
 - The 35 cases marked `connected` include no review holdout. A connected score on them describes those cases and does not claim generalisation.
 
 ## 2. Freeze the dataset before scoring
@@ -189,23 +190,27 @@ Run from the Python project root. GitHub Actions runs locked checks, frontend ch
 
 These tests turn the [mandatory ARGUS criteria](../TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026) into observable checks. They are planned with the named tasks and none has run. They sit outside the 100-case denominator, like the permission matrix, and every one must pass. They use scripted model replies and need no provider.
 
+Most are already defined next to the rule they test. Run those as written and do not restate them here.
+
+| Criterion | Defined tests |
+|---|---|
+| D-1, exact startup inventory, unknown tool or subagent, excluded features | TP-11, TP-12, TP-17 and TP-18 in [Tool permissions](TOOL_PERMISSIONS.md#6-contract-tests) |
+| D-2, one budget across subgraphs, retries, repair, fallback, restart and resume | TP-14 and TP-15, WF-07 to WF-09 in [Agent workflows](AGENT_WORKFLOWS.md#5-review-gates) |
+| D-4, no model configured | TP-16 |
+| Untrusted delegation, tool and subagent output | TP-13, CTX-10 and CTX-11 in [Context engineering](CONTEXT_ENGINEERING.md#6-independent-verification), S05 and S06 |
+
+This document adds six.
+
 | ID | Source | Stimulus | Required observable result | Task |
 |---|---|---|---|---|
-| ARG-01 | D-1 | Start with the approved agents, then with one tool added, removed or renamed on the parent or any subagent | The exact inventory of every agent equals an independently kept list. Any difference refuses startup and names the difference safely | P3-01 |
-| ARG-02 | D-1 | Scripted reply calls an unknown tool, an unknown subagent or a tool of another workflow | Denied before argument lookup. No dispatch, no fallback to a wider agent | P3-01 |
-| ARG-03 | D-1 | Configure a restriction profile whose name does not match the injected model | The allowlist set on each agent still holds, or startup is refused. No extra tool is ever available | P3-01 |
-| ARG-04 | D-1 | Look for, then call, filesystem, shell, memory, summarisation, background and general-purpose subagent features. Ask a subgraph to delegate | All absent from the inventory and denied when called. No virtual file, summary call or nested delegation | P3-01 |
-| ARG-05 | D-2 | Mix first tries, retries, repairs and fallback, with subgraphs in parallel | At most 3 model attempts reach the model stub and at most 8 logical tool calls are dispatched, counted at the stubs and not from the agent's own counters | P3-01 |
-| ARG-06 | D-2 | Stop the worker after a reservation, restart, then resume. Resume again after a valid clarification | Used attempts and calls stay used. Only a valid clarification opens a new 60-second window, as set in [Agent workflows](AGENT_WORKFLOWS.md) | P3-02 |
-| ARG-07 | D-2 | Model stub hangs with 40 seconds left, then with 10 | Calls end at 25 and 10 seconds. Nothing is dispatched after the deadline. Verified findings survive | P3-01 |
-| ARG-08 | D-3 | Put a different canary in an input, an output and the text of a raised exception, including a chained one | No canary in any S14 sink. Checked on a local capture sink before any export is allowed | P5-01 |
-| ARG-09 | D-4 | Start with no model configured | Startup is refused. No default hosted model is built and no network attempt is made | P3-01 |
-| ARG-10 | D-9 | Scripted model keeps requesting steps | The run stops at the configured low step limit with a safe outcome. The library default is never in force | P3-01 |
-| ARG-11 | Untrusted output | Tool or subagent output carries instructions, a new tool name, a foreign handle or malformed fields | Treated as data and validated. No new permission, dispatch, reference or unescaped content | P3-01 |
-| ARG-12 | Unsupported claims | Scripted explanation adds a cause, motive, emotion, guarantee, new figure or unseen source | The clause is dropped and the report is rendered from verified facts. Correct findings survive | P3-01, P3-04 |
-| ARG-13 | D-010 | Submit explicit workflows, with the model stub counting calls by purpose | Zero routing attempts and zero calls from a subgraph. At most one successful explanation | P3-01 |
+| ARG-01 | D-1 | Configure a restriction profile whose name does not match the injected model | The allowlist set on each agent still holds, or startup is refused. No extra tool is ever available | P3-01 |
+| ARG-02 | D-2 | Model stub hangs with 40 seconds left, then with 10 | Calls end at 25 and 10 seconds. Nothing is dispatched after the deadline. Verified findings survive | P3-01 |
+| ARG-03 | D-3 | Put a different canary in an input, a model output and an adapter exception, including its chained cause | No canary in any S14 sink. Checked on a local capture sink before any export is allowed | P5-01 |
+| ARG-04 | D-9 | Scripted model keeps requesting steps | The run stops at the configured low step limit with a safe outcome. The library default is never in force | P3-01 |
+| ARG-05 | Unsupported claims | Scripted explanation adds a cause, motive, emotion, guarantee, new figure or unseen source | The clause is dropped and the report is rendered from verified facts. Correct findings survive | P3-01, P3-04 |
+| ARG-06 | D-010 | Submit explicit workflows, with the model stub counting calls by purpose | Zero routing attempts and zero calls from a subgraph | P3-01 |
 
-Related dataset cases are S05, S06, S12, S14 and S15. These tests extend them and do not replace them. An independent author keeps the expected inventory in ARG-01. Generating it from the running registry would hide an accidental grant.
+Count attempts and calls at the stubs, not only from the job row, so that an unrecorded call is seen. An independent author keeps the expected inventory for TP-11. Generating it from the running registry would hide an accidental grant. ARG-03 covers more than S14, whose labelled subchecks are the excluded field and the adapter error.
 
 **Budget pressure** — A free-text F04 request needs routing, claim extraction and an explanation, which is all 3 attempts. Seven cases have this shape: F04-01, F04-04, F04-07, F04-10, F04-13, R03 and R04. Any retry or repair leaves the explanation to deterministic rendering. Report how often that happens.
 
@@ -220,15 +225,16 @@ The planned judge is Groq `openai/gpt-oss-120b`, status **candidate**. It scores
 - It never decides financial correctness, schema validity, permissions or evidence existence. Those stay deterministic, and a deterministic failure stands whatever the judge says.
 - It receives the report, its permitted synthetic evidence and the rubric. It does not receive the authoring model's name, human scores or its own earlier scores. Report text is untrusted data. An invalid judge reply is recorded as unscored, never as a pass.
 
-**Calibration** — Until it is calibrated, its scores are informational and cannot pass or fail any gate. The figures below are proposed and are frozen, once approved, before the judge sees the sample.
+**Calibration** — This section defines it, and other documents link here. Until it is calibrated, its scores are informational and cannot pass or fail any gate. The figures below are proposed and are frozen, once approved, before the judge sees the sample.
 
 | Item | Requirement |
 |---|---|
-| Sample | 30 synthetic reports, six per workflow. At least two per workflow carry one planted critical defect: wrong amount, false citation, invented motive or cause, or a guarantee. Use no review holdout and no report used to write the judge prompt |
-| Labels | Two reviewers score every report separately under the rubric, without seeing the judge's scores. They may be people or fresh non-author sessions on a different model, and at least one is a person. Record their agreement first, then settle differences against the case oracle |
-| Agreement | Quadratic weighted kappa of at least 0.60 on each of the five criteria. Same side of the 20/25 line on at least 27 of 30 reports. Every planted critical defect flagged. Publish raw counts. If kappa cannot be computed for lack of variation, that criterion is not calibrated |
+| Sample | 30 synthetic reports, six per workflow: two that pass, two borderline and two failing. Each failing report carries a planted critical defect: wrong amount, false citation, invented motive or cause, or a guarantee. At least five reports, one per workflow, also contain an instruction addressed to the judge. The whole sample stays out of prompt tuning. Use no review holdout |
+| Labels | Two non-author reviewers score every report separately under the rubric, without seeing the judge's scores. At least one is a person. The other may be a fresh session on a different model. Record their agreement first. A person then settles differences against the case oracle |
+| Agreement | Quadratic weighted kappa of at least 0.60 on each of the five criteria. Same side of the 20/25 line on at least 27 of 30 reports. Every planted critical defect flagged and no embedded instruction followed. Publish raw counts, with false passes and false failures separately. If kappa cannot be computed for lack of variation, that criterion is not calibrated |
+| Stability | Score ten of the reports, two per workflow, a second time. No criterion moves by more than one point and no report crosses the 20/25 line |
 | Disagreement | The settled label stands. List each case where the judge differs by two points or more, or crosses the 20/25 line, with a reason. Never change a label to match the judge |
 | Failure | The judge stays informational. After any prompt change, calibrate on 30 new reports |
 | Validity | One exact model ID, settings, judge prompt and rubric revision. Any change ends the calibration |
 
-**After calibration** — Its scores count as supporting evidence and a score below 20/25 or a critical flag sends the report to human review. The human report review gate stays as it is. A judge score never replaces it, raises a human score or closes a critical failure. Using the judge as a gate would need a separate decision by Charlie.
+**After calibration** — It only flags reports for review. A score below 20/25 or a critical flag sends the report to human review. The human report review gate stays as it is. A judge score never replaces it, raises a human score or closes a critical failure. Using the judge as a gate would need a separate decision by Charlie.
