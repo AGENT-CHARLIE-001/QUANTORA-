@@ -37,7 +37,7 @@ acceptance_ids: ["<feature and test IDs>"]
 integration_order: "<dependency position>"
 ```
 
-**Contract changes.** The contract stays a draft until Charlie freezes it. Every change needs a published design approved by the opposite session before code, a new draft revision, regenerated artifacts, consumer regression tests and an independent review of the exact commit (D-009).
+**Contract changes.** The contract stays a draft until Charlie freezes it. Every change needs a published design approved by the opposite session before code, a new draft revision, updated examples, a regenerated OpenAPI file, regenerated frontend types, consumer regression tests and an independent review of the exact commit (D-009).
 
 Check parent directories as well as identical filenames when comparing scopes. A directory reservation covers its descendants. Include tests, generated files, migrations, manifests and lockfiles. Two writers may read the same document. Only the assigned owner may change it. Use isolated services for destructive fixture tests.
 

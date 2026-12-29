@@ -41,7 +41,7 @@ A reviewer must be able to reproduce the calculations and see the evidence and u
 - Use React, Vite, TypeScript, shadcn/ui, Tailwind and Apache ECharts. The UI displays authoritative amounts. Do not duplicate the financial engine in the browser.
 - Docker Compose runs the local stack. Use Structlog locally and optional masked Langfuse Cloud telemetry. Offline review has zero external calls. Keep connected evaluation distinct from recorded replay.
 - ARGUS only reads business data. No real trading, direct paper execution from chat, account synchronisation or paid provisioning. Paper commands require the documented user actions. Never upload private records, keys or raw traces.
-- Allow at most 3 model attempts, 8 logical tool calls and 60 seconds of execution per investigation, shared across every branch, retry, fallback and repair. One model call may take 25 seconds or the remaining deadline, whichever is smaller. No counter reset on resume. Respect original availability times and ownership at every read.
+- Allow at most 3 model attempts, 8 logical tool calls and 60 seconds of execution per investigation, shared across every branch, retry, fallback, repair and model-written summary. One model call may take 25 seconds or the remaining deadline, whichever is smaller. No counter reset on resume. Respect original availability times and ownership at every read.
 
 ## Which document decides?
 
@@ -94,6 +94,7 @@ Default leads describe responsibility, not permission to edit an entire tree. Th
 | D-001 | Paper-only local build with five bounded workflows | Accepted | PRD and feature cases |
 | D-002 | Shared PostgreSQL authority, read-only graph tools and optional Langfuse Cloud | Accepted | HLD, database schema and security design |
 | D-003 | First split uses the Q-001 API and a shared UI fixture | Accepted | LLD and feature handoff |
+| D-004 | Session A and Session B replace the earlier coordinators. CA-00 owns the register | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#dispatch-log) |
 | D-005 | API rulings W02-P1 to W02-P6: generic 404 for foreign or unknown preview references and malformed path ids, 422 for bad required headers, nonempty cancel bodies and non-forward advances, and an origin-only client base URL | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#p1-06-verdict-and-follow-ups--cb-r-06--26-december-2026) |
 | D-006 | Rulings W02-P7 to W02-P16 with conditions: service-owned paper and job rules with database tests, restricted provisioning and verifier reads, mutable-row locking, complete F02 accounting, typed INR findings, session-open frequency rules, RATE_LIMITED and response safety limits | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#approved-rulings-and-conditions) |
 | D-007 | W02 merged by fast-forward to 7b2cb68d83008ce3fe7e484d84f293a6429190a4 after an external review, approve with conditions | Accepted by Charlie, 26 December 2026 | [Register](TASKS.md#dispatch-log) |

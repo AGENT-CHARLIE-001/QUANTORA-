@@ -24,6 +24,8 @@ Charlie accepted the external technical review and authorised, in this order: th
 >
 > Standalone external provider feasibility has been established. Repository-level provider adapters remain unverified until their implementation and testing.
 
+**What "regenerated artifacts" covers:** a new draft revision, updated examples, the exported OpenAPI file, the generated frontend types, consumer regression tests and an independent review of the exact commit.
+
 This is an explicit exception to the PRD requirement for a frozen response contract before parallel work. The contract is **not** frozen. Earlier findings keep their owners and due points. Standalone feasibility means one-off checks outside the repository. It verifies no adapter, handler or agent.
 
 **Bases.** Code branches start at main 11a630daf425059f0e0e05c556aec6dbdf6bfd47. Documentation branches start at the coordination commit that publishes this section, named in W04-PREP-01.
@@ -45,29 +47,37 @@ This is an explicit exception to the PRD requirement for a frozen response contr
 ```yaml
 - task: "P2-00-COORD"
   write_paths: ["COMMON.md","TASKS.md","CLAUDE.md","AGENTS.md","docs/DEVELOPMENT_PLAN.md","docs/SUBAGENT_EXECUTION_PLAN.md","docs/REVIEW_PROTOCOL.md"]
+  acceptance: "G1 quoted exactly. D-009 to D-013 and every D, I and GAP finding has an owner and due point. No earlier finding lost. No path reserved twice."
 - task: "P2-00-DEPS"
   write_paths: ["backend/pyproject.toml","backend/uv.lock"]
   acceptance: "Two commits: fastapi==0.170.1, then deepagents==0.7.58. OpenAPI byte-identical. 650, 381, 287 and 7 tests, none skipped. Clean image rebuild. CI green."
 - task: "P2-00-PROV"
   write_paths: ["docs/PROVIDER_ARCHITECTURE.md","docs/PROVIDER_VALIDATION.md","docs/TOOL_PERMISSIONS.md","docs/SECURITY.md"]
+  acceptance: "D-010 to D-012 applied. D-1 to D-4 written as testable requirements. Standalone feasibility kept apart from repository readiness. F01-F05, S15, 55 permission pairs unchanged."
 - task: "P2-00-ARCH"
   write_paths: ["docs/QUANTORA-PRD.md","docs/HLD.md","docs/QUANTORA-Feature-Specifications.md","docs/AGENT_WORKFLOWS.md","docs/CONTEXT_ENGINEERING.md"]
+  acceptance: "D-5, GAP-L1 and GAP-L5 fixed. F01-F11 acceptance cases and Q-001 amounts kept. Statuses match the contract."
 - task: "P2-00-API"
   write_paths: ["docs/API_CONTRACTS.md","docs/LLD.md","backend/app/contracts/","backend/tests/contracts/","backend/scripts/export_openapi.py","contracts/openapi.json","contracts/examples/"]
-  acceptance: "Design published and approved by Session B before any file outside docs/ changes. New draft revision, 15 operations, not frozen. No handler."
+  acceptance: "Design published and approved by Session B before any file outside docs/ changes. New draft revision, 15 operations, not frozen. P102-C05-F2 model part and GAP-L1 fixed. No handler."
 - task: "P2-00-ENV"
   write_paths: ["docs/DATABASE_SCHEMA.md",".env.example"]
+  acceptance: "I-5 and GAP-L4 fixed. Names match the provider documents. No secret value. Every activation flag false."
 - task: "P2-00-EVAL"
   write_paths: ["docs/EVALUATION_STRATEGY.md","evals/rubric.md"]
+  acceptance: "F10. 100 cases, 55 pairs and all thresholds unchanged. D-1 to D-4 and D-9 testable. Judge informational until calibrated."
 - task: "P2-00-FIX"
-  write_paths: ["backend/app/db/seed.py","backend/tests/db/test_seed.py"]
-  acceptance: "Additive synthetic rows only. Existing rows, Q-001 and the reseed check unchanged. No migration."
+  write_paths: ["backend/app/db/seed.py","backend/tests/db/test_seed.py","backend/tests/db/test_live.py for P105-C02-F4 only"]
+  acceptance: "Additive synthetic rows only. Existing rows, Q-001 and the reseed check unchanged. No migration. P105-C02-F4 fixed with the same assertions."
 - task: "P2-00-TYPES"
   write_paths: ["frontend/src/api/generated/"]
-  acceptance: "Generator output only, no hand edit."
+  acceptance: "P1-07 drift check passes. Generator output only, no hand edit."
 - task: "P2-00-CLIENT"
   write_paths: ["frontend/src/api/ except generated/","frontend/tests/api/"]
-  acceptance: "Both operations typed and tested. No screen."
+  acceptance: "F08, Q-001. Both operations typed and tested. P107-F3, P107-F5, W03-COMB-F1 and the returned investigation ID check fixed with tests. No screen."
+- task: "P2-W04-PREP-COMB"
+  write_paths: []
+  acceptance: "Merge verified commits only, no other edit. Every gate passes on the combined tree. Fresh combined review. Not merged to main."
 ```
 
 No path appears twice. compose.yaml, CI, migrations, probes and frontend manifests are unreserved and read-only. At most three writers per session at once, each in its own worktree.
@@ -80,11 +90,11 @@ No path appears twice. compose.yaml, CI, migrations, probes and frontend manifes
 |---|---|---|
 | D-009 | G1 ruling and freeze exception, quoted above | Accepted by Charlie |
 | D-010 | FastAPI 0.170.1. Deep Agents 0.7.58 is the ARGUS parent, on LangGraph. F01–F05 are deterministic compiled LangGraph subgraphs with typed inputs and outputs, attached through CompiledSubAgent where suitable, and make no model calls of their own at first. The parent receives bounded evidence and writes the explanation through the model gateway. Explicit workflow selections skip routing. No nested delegation | Accepted by Charlie |
-| D-011 | Global budget per investigation: three model attempts, eight logical tool calls, 60 seconds execution. Each model call times out at 25 seconds or the remaining deadline, whichever is smaller. Every retry, fallback and repair takes a model reservation. Reservations are atomic and survive restart and resume. The model gateway and tool dispatcher own them | Accepted by Charlie |
+| D-011 | Global budget per investigation: three model attempts, eight logical tool calls, 60 seconds execution. Each model call times out at 25 seconds or the remaining deadline, whichever is smaller. Every retry, fallback, repair and model-written summary takes a model reservation. Reservations are atomic and survive restart and resume. The model gateway and tool dispatcher own them | Accepted by Charlie |
 | D-012 | Provider roles as set in docs/PROVIDER_ARCHITECTURE.md. All activation flags stay false. Mistral disabled. Deferred: embeddings, reranking, vector databases, pgvector, persistent agent memory, autonomous research, cloud deployment, real trading | Accepted by Charlie |
 | D-013 | Two read-only dashboard operations: GET /api/v1/market/instruments and GET /api/v1/market/candles. Resolves C01-D1 (server-provided bars, never browser access to a provider) and C01-D2 (instrument selection through a bounded route over the account's own dataset. F04 keeps its own claim resolution) | Accepted by Charlie. Exact design pending review |
 
-D-011 does not change the clarification rule in SECURITY section 5: waiting for the user is not execution, a valid clarification opens a new active window, and used calls are never given back. CB-01 states this once in AGENT_WORKFLOWS.
+D-011 does not change the clarification rule in SECURITY section 5: waiting for the user is not execution, a valid clarification opens a new active window, and used calls are never given back. CB-01 states this once in AGENT_WORKFLOWS. **Open question for Charlie, due before P3-01:** his ruling says 60 seconds total, so he should confirm that a clarification may open a new window.
 
 **Mandatory acceptance criteria for ARGUS runtime tasks (P3-01, P3-02, P5-01). Recorded now, not implemented now.**
 
@@ -114,6 +124,49 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | I-6 | Low | The app login can set cash without a matching ledger entry | Reconcile cash and ledger in the same transaction, with a test | P2-04 | P2-04 acceptance |
 | I-7 | Low | protobuf is absent and websockets is only indirect | Declare them only in the authorised streaming task | Future streaming task | Then |
 | I-8 | Low | 13 of Docker's large network ranges are in use | No global cleanup or pruning. Name each project and remove only your own | Everyone | Standing |
+
+**Session B gap findings, 29 December.** From W04-PREP-CB00-gap-findings.md. An item handled by a preparation task stays open until that task is verified. A documented design does not close a runtime item.
+
+| ID | Severity | Finding | State | Owner and due point |
+|---|---|---|---|---|
+| GAP-H1 | High | No live mode, route, network access or insert right exists for market data | Deferred. Blocks personal_live | CA-02 contract and CA-01 schema, in a future authorised streaming task |
+| GAP-H2 | High | No candle or instrument route for P2-06 | Open | Contract: CA-02, P2-00-API. Service: CA-02, P2-02. Route: CA-00, P2-07 |
+| GAP-H3 | High | The PRD required a frozen contract before parallel work | Resolved by D-009 | Charlie |
+| GAP-H4 | High | No document permitted OpenRouter or Groq, and no task names a real provider client | Open. Blocks activation | Documents: CB-02, P2-00-PROV. Inactive OpenRouter, NVIDIA and Groq clients: CA-01, P3-01. Judge client: CA-03, P5-03, needs an added path |
+| GAP-H5 | High | No framework limit covers the whole agent tree | Open, same as D-2 | P3-01, P3-02 |
+| GAP-H6 | High | Three attempts cannot feed several model-driven subagents | Accepted limitation. D-010 uses model-free workflows. Free-text F04 has no spare attempt | P3-01 |
+| GAP-H7 | High | Default Deep Agents tools break the tool rules | Open, same as D-1 | P3-01 |
+| GAP-M1 | Medium | CLAUDE.md named stale roles | Fixed here | CA-00, P2-00-COORD |
+| GAP-M2 | Medium | Findings due in W04 lay outside the W04 paths | Fixed here by the due-point changes below | CA-00, P2-00-COORD |
+| GAP-M3 | Medium | The G1 record said no connected call was made | Resolved by D-009 | CA-00 |
+| GAP-M4 | Medium | Free model quotas are too small for one full connected evaluation | Accepted limitation. Blocks a connected score | Rule: CA-03, P2-00-EVAL. Run: CA-00, P5-04 |
+| GAP-M5 | Medium | The judge is uncalibrated and its independence unproven | Open. Blocks use of its scores | Rule: CA-03, P2-00-EVAL. Calibration: CA-03, P5-03, needs an added path |
+| GAP-M6 | Medium | One fixed 15:30 close ignores the exchange closing auction | Open | Source: CA-02, P2-02. Use: CB-02, P2-04 |
+| GAP-M7 | Medium | Elapsed time must use a monotonic clock, apart from the clock offset in I-1 | Open | CA-01, P2-01. CA-02, P2-02. Future streaming task |
+| GAP-M8 | Medium | No numeric staleness limits exist | Open. Values need approval before use | CB-02 proposes, CA-02 applies, before P2-02 |
+| GAP-M9 | Medium | Rules for WebSocket reconnect, order, backpressure and TLS are missing | Open. Blocks streaming | Text: CB-02, P2-00-PROV. Code: future streaming task |
+| GAP-M10 | Medium | The probe gate expects UPSTOX_ACCESS_TOKEN and has no OpenRouter or Groq entry | Open. Blocks connected probes | CB-02, needs a reservation for backend/scripts/probes/ and backend/tests/probes/ before any connected probe |
+| GAP-M11 | Medium | Private-use market data must not reach learner or reviewer accounts | Open. Blocks personal_live | Text: CB-02, P2-00-PROV. Enforcement: CA-01, P2-01 and the future live task |
+| GAP-M12 | Medium | Built-in summarisation makes extra calls and saves history | Excluded by D-010. Enforcement open | P3-01 |
+| GAP-M13 | Medium | Default saved agent state conflicts with checkpoint privacy | Open | CA-02, P3-02 |
+| GAP-M14 | Medium | Built-in model profiles change behaviour per model, including added retries. Wider than D-1 | Open. Test the effective profile of each approved model | P3-01 |
+| GAP-M15 | Medium | Deep Agents is pre-1.0 | Accepted limitation, D-6 | CA-00 |
+| GAP-M16 | Medium | P3-01 reserves no dependency files | Pin: P2-00-DEPS. Any provider client package needs a further reservation | CA-01, before P3-01 |
+| GAP-L1 | Low | Codex named as owner in LLD §7 and the feature specification | Open | CA-02, P2-00-API. CB-01, P2-00-ARCH |
+| GAP-L2 | Low | D-004 absent from the COMMON.md decision table | Fixed here | CA-00, P2-00-COORD |
+| GAP-L3 | Low | README is a placeholder | Deferred | CB-01, P6-01 |
+| GAP-L4 | Low | W01 names in .env.example | Open | CA-01, P2-00-ENV |
+| GAP-L5 | Low | F02 and F03 wording in AGENT_WORKFLOWS. This replaces "unreserved" in W03-D8 | Open | CB-01, P2-00-ARCH |
+| GAP-L6 | Low | HEAD behaviour undocumented | Open | Text: CB-02, P2-00-PROV. Tests: CA-01, P2-01, D-7 |
+
+**Due points changed on 29 December.** The rows below keep their text. This table decides where they differ. No due point moved later.
+
+| Findings | Now due in | Reason |
+|---|---|---|
+| P105-C02-F4 | P2-00-FIX, CA-03 | It is the next change to backend/tests/db. test_live.py is now reserved there |
+| P107-F3, P107-F5, W03-COMB-F1 and the returned investigation ID check of P107-F1 | P2-00-CLIENT, CB-01 | Same files. P2-06 does not reserve the client. The stream part of P107-F1 stays with P4-03 |
+| P102-C05-F2, model part | P2-00-API, CA-02 | The contract models are reserved there. The logging part stays with CA-01 in P2-01 |
+| P105-C01R2-F1 to F3, P105-F6, I-2, I-3 | P2-01, CA-01, as its first commit | The P2-01 row now lists the database, migration and Compose paths. They take effect only when Charlie dispatches P2-01 |
 
 **W04 remains unauthorised.** Ownership for P2-01, P2-02, P2-03 and P2-06 is proposed in the P2 table and starts only on Charlie's dispatch.
 
@@ -165,6 +218,8 @@ CA-00 appends each transition here with task, owner, acknowledged base, coordina
 ```
 
 ### W03 dispatch · authorised by Charlie · 26 December 2026
+
+**Historical. Closed by the W03 merge of 29 December 2026.** Status words below describe that time. Open findings below still apply, with the due-point changes above.
 
 After an external technical review by ChatGPT, approve with conditions, Charlie authorised the W02 merge, W02-P17 with migration 0002, the W02-COMB-F1 contract corrections, the P108-C01R2-F1 probe correction, P1-07, isolated type-generation tooling and a combined W03 review branch. Excluded: merging W03 to main, W04, contract freeze, new public routes, provider activation, brokerage credentials, paid services and product scope changes.
 
@@ -370,6 +425,8 @@ G1 covers contract parsing only. Real HTTP behaviour, sign-in, CORS, streams, a 
 **Outstanding risks.** The contract may change types that CB-01 has already generated, so D6 forces a regeneration. The app login can read and change every account, so services must filter by owner. Financial limits that need account state or market prices belong to P2-04 and P2-05 tests.
 
 ### W02 correction cycle · authorised by Charlie · 26 December 2026
+
+**Historical. Closed by the W02 merge of 26 December 2026.** Status words below describe that time. Open findings below still apply, with the due-point changes above.
 
 Approves P1-05-C01, P1-02-C04, P1-08-C01, rulings W02-P7 to W02-P16 with the conditions below, and a combined review branch once all three candidates are independently verified. Excludes merge to main, W03, P1-07, contract freeze, provider activation, new public endpoints and unrelated architecture changes. The five verified W02 commits and their evidence stay unchanged. This section supersedes the proposed and awaiting-Charlie wording below.
 
@@ -756,7 +813,7 @@ CA and CB identify Claude Code Sessions A and B. R requires a fresh non-author. 
 
 | ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
 |---|---|---|---|---|---|---|---|---|---|
-| P2-01 | 3 | W04 | CA-01 | CB-R | A | P1-05, P1-06 | `backend/app/core/`<br>`backend/app/modules/access/`<br>`backend/tests/access/` | G2 | JWT, API keys, scopes, health, login, ownership, size, rate and time limits. Check safe error envelopes. Also W03-G2, I-2, I-3, D-7, D-8 and D-10. |
+| P2-01 | 3 | W04 | CA-01 | CB-R | A | P1-05, P1-06 | `backend/app/core/`<br>`backend/app/modules/access/`<br>`backend/tests/access/`<br>`backend/app/db/`<br>`backend/tests/db/`<br>`backend/alembic/`<br>`compose.yaml` | G2 | JWT, API keys, scopes, health, login, ownership, size, rate and time limits. Check safe error envelopes. Also W03-G2, I-2, I-3, D-7, D-8, D-10, P105-C01R2-F1 to F3, P105-F6 and the logging part of P102-C05-F2. |
 | P2-02 | 3 | W04 | CA-02 | CB-R | A | P1-04, P1-06 | `backend/app/modules/market/`<br>`backend/app/integrations/market/`<br>`backend/tests/market/` | F04, F05 | Fixture source and isolated Upstox and NSE MCP read ports. Reject stale or future inputs and test bounded retries. |
 | P2-03 | 3 | W04 | CA-03 | CB-R | A | P1-02, P1-04 | `backend/app/modules/analytics/`<br>`backend/app/modules/rules/`<br>`backend/tests/analytics/` | F01, F02, F03, F05 | Decimal reconstruction, comparisons, strategy checks and versioned risk rules. Test exact thresholds. |
 | P2-04 | 4 | W05 | CB-02 | CA-R | B | P1-05, P2-03 | `backend/app/modules/paper/`<br>`backend/tests/paper/` | F06, S09 | Implement portfolio, trades, preview, confirm and advance. Race keys, test rollback, expiry and intraday close versus delivery carry. Reconcile cash and ledger, I-6. |
@@ -768,7 +825,7 @@ CA and CB identify Claude Code Sessions A and B. R requires a fresh non-author. 
 
 | ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
 |---|---|---|---|---|---|---|---|---|---|
-| P3-01 | 6 | W07 | CA-01 | CB-R | A | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Build the Deep Agents parent over compiled LangGraph workflows, typed tool registry, context policy, fixture model and gateway. Apply D-010, D-011 and criteria D-1, D-2, D-4 and D-9. |
+| P3-01 | 6 | W07 | CA-01 | CB-R | A | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Build the Deep Agents parent over compiled LangGraph workflows, typed tool registry, context policy, fixture model, gateway and inactive OpenRouter, NVIDIA and Groq clients. Apply D-010, D-011 and criteria D-1, D-2, D-4 and D-9. |
 | P3-02 | 6 | W07 | CA-02 | CB-R | A | P2-07 | `backend/app/modules/investigations/`<br>`backend/app/worker/`<br>`backend/tests/investigations/` | F07, F09 | Implement job leases, PostgreSQL checkpoints, scoped clarification, cancellation and atomic report completion. Test resume without budget reset. |
 | P3-03 | 7 | W08 | CA-01 | CB-R | A | P3-01 | `backend/app/agents/autopsy/`<br>`backend/app/agents/guard/`<br>`backend/tests/autopsy/`<br>`backend/tests/guard/` | F01, F05 | Produce cited monetary findings and read-only proposal checks. No execution tool. |
 | P3-04 | 7 | W08 | CB-02 | CA-R | B | P3-01 | `backend/app/agents/drift/`<br>`backend/app/agents/psychology/`<br>`backend/tests/drift/`<br>`backend/tests/psychology/` | F02, F03 | Check rule versions, sample sufficiency and behavioural hypotheses. Reject unsupported causal claims. |
@@ -783,7 +840,7 @@ CA and CB identify Claude Code Sessions A and B. R requires a fresh non-author. 
 | P4-01 | 9 | W10 | CA-01 | CB-R | A | P3-07 | `backend/app/agents/claims/`<br>`backend/tests/claims/` | F04 | Verify market claims against eligible snapshots only. Exercise ambiguity, unavailable evidence and provider failure. |
 | P4-02 | 9 | W10 | CA-02 | CB-R | A | P3-07 | `backend/app/routes/`<br>`backend/tests/events/` | F07 | Implement authenticated SSE, replay and disconnect recovery. Test clarify and cancel races. |
 | P4-03 | 9 | W10 | CB-01 | CA-R | B | P3-07 | `frontend/src/chat/`<br>`frontend/src/api/`<br>`frontend/tests/chat/`<br>`frontend/tests/api/` | F07, F08 | Authenticated fetch stream, follow-ups, cancellation and visible partial outcomes. Prevent duplicate events. |
-| P4-04 | 10 | W11 | CA-00 | CB-R | I | P4-01, P4-02, P4-03 | `backend/app/main.py`<br>`frontend/src/shell/`<br>`backend/tests/integration/`<br>`contracts/openapi.json` | G4 | Register all five subgraphs and connect chat. Verify all 13 routes, generated types, multi-intent, restart and time cutoffs. |
+| P4-04 | 10 | W11 | CA-00 | CB-R | I | P4-01, P4-02, P4-03 | `backend/app/main.py`<br>`frontend/src/shell/`<br>`backend/tests/integration/`<br>`contracts/openapi.json` | G4 | Register all five subgraphs and connect chat. Verify all contract operations, generated types, multi-intent, restart and time cutoffs. |
 
 ## P5 · Reliability and evaluation
 
