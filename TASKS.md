@@ -168,6 +168,13 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | P102-C05-F2, model part | P2-00-API, CA-02 | The contract models are reserved there. The logging part stays with CA-01 in P2-01 |
 | P105-C01R2-F1 to F3, P105-F6, I-2, I-3 | P2-01, CA-01, as its first commit | The P2-01 row now lists the database, migration and Compose paths. They take effect only when Charlie dispatches P2-01 |
 
+**New findings from the preparation reviews that stay open.** All others were fixed in the candidates.
+
+| ID | Severity | Finding | Owner | Due |
+|---|---|---|---|---|
+| PROV-F13 | Low | TP-24 and the "Bounded return" bullet say output "reaches the parent". They must say that the typed output enters the results state and that the parent's messages get only an acknowledgement | CB-02 | Before P3-01 |
+| ENV-N1 | Low | NVIDIA, the NSE servers and Indian API have no enable flag, and NVIDIA has no timeout or retry name. Nothing reads them today | CA-01 with CB-02 | Before any of them is activated |
+
 **Open questions for Charlie.** None blocks the preparation work. The safer answer applies until he rules.
 
 | ID | Question | Until then | Needed before |
@@ -835,7 +842,7 @@ CA and CB identify Claude Code Sessions A and B. R requires a fresh non-author. 
 
 | ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
 |---|---|---|---|---|---|---|---|---|---|
-| P3-01 | 6 | W07 | CA-01 | CB-R | A | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Build the Deep Agents parent over compiled LangGraph workflows, typed tool registry, context policy, fixture model, gateway and inactive OpenRouter, NVIDIA and Groq clients. Apply D-010, D-011 and criteria D-1, D-2, D-4 and D-9. Test that a call to an unregistered tool name reaches the dispatcher and is denied. First needs a reviewed migration that stores workflow starts in the job record, owner CA-01, and GAP-M14. Save a completed workflow result before anything else runs. Preferred method: the parent stops after its proposal and controlled code starts the workflow. |
+| P3-01 | 6 | W07 | CA-01 | CB-R | A | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Build the Deep Agents parent over compiled LangGraph workflows, typed tool registry, context policy, fixture model, gateway and inactive OpenRouter, NVIDIA and Groq clients. Apply D-010, D-011 and criteria D-1, D-2, D-4 and D-9. Test that a call to an unregistered tool name reaches the dispatcher and is denied. First needs a reviewed migration that stores workflow starts and the pinned F05 account revision in the job record, owner CA-01, and GAP-M14. Save a completed workflow result before anything else runs. Preferred method: the parent stops after its proposal and controlled code starts the workflow. |
 | P3-02 | 6 | W07 | CA-02 | CB-R | A | P2-07 | `backend/app/modules/investigations/`<br>`backend/app/worker/`<br>`backend/tests/investigations/` | F07, F09 | Implement job leases, PostgreSQL checkpoints, scoped clarification, cancellation and atomic report completion. Test resume without budget reset. Define where the result of one tool call inside an interrupted workflow is stored. Until then such a call takes a new reservation. Decide what happens to queued jobs when the worker refuses to start. |
 | P3-03 | 7 | W08 | CA-01 | CB-R | A | P3-01 | `backend/app/agents/autopsy/`<br>`backend/app/agents/guard/`<br>`backend/tests/autopsy/`<br>`backend/tests/guard/` | F01, F05 | Produce cited monetary findings and read-only proposal checks. No execution tool. |
 | P3-04 | 7 | W08 | CB-02 | CA-R | B | P3-01 | `backend/app/agents/drift/`<br>`backend/app/agents/psychology/`<br>`backend/tests/drift/`<br>`backend/tests/psychology/` | F02, F03 | Check rule versions, sample sufficiency and behavioural hypotheses. Reject unsupported causal claims. |
