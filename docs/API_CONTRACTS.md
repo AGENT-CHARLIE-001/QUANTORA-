@@ -334,7 +334,7 @@ Only 422 VALIDATION_ERROR may include optional fields. See the [canonical valida
 | 429 | Code RATE_LIMITED, as in the [example](../contracts/examples/error-429.json). Respect Retry-After. Bound total waiting by the investigation deadline |
 | 500 / 503 | Unexpected failure or required dependency unavailable. Show trace ID. Reconcile uncertain writes before retry |
 
-A contradiction or insufficient evidence is a valid finding. After 202, provider failures belong in job status and events. One investigation has at most 60 active seconds per execution window, three model rounds and eight logical tools across branches. Keep remaining call budgets on clarification. Retry only transient reads, at most twice.
+A contradiction or insufficient evidence is a valid finding. After 202, provider failures belong in job status and events. One investigation has at most 60 active seconds per execution window, three model attempts and eight logical tools across branches. Keep remaining call budgets on clarification. Retry only transient reads, at most twice.
 
 ### Example calls for the planned client
 

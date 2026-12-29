@@ -19,8 +19,8 @@ Use a single FastAPI composition root. Construct clients and pools at lifespan s
 | modules/analytics | reconstruct, sma, compare_groups, evaluate_rules | Pure functions with typed evidence inputs |
 | modules/paper | preview, confirm, close_session, portfolio | Sole writer to paper accounts and ledger |
 | modules/investigations | submit, claim, emit, finish, cancel, clarify | Owns job and report state transitions |
-| agents | graph, state, registry, subgraphs, prompts | Read-only business tools, bounded calls |
-| integrations | NVIDIA, HTTPX, MCP, fixture and telemetry clients | Each implements a narrow port. No raw provider responses in graph state |
+| agents | ARGUS parent, workflow subgraphs, state, registry, prompts | One Deep Agents parent over compiled LangGraph subgraphs. Read-only business tools, bounded calls |
+| integrations | Model gateway, HTTPX, MCP, fixture and telemetry clients | Each implements a narrow port. No raw provider responses in graph state |
 | cli | investigate, report, preview | Same API and authorisation as browser |
 | frontend/src, from repository root | API client, investigation view, portfolio, paper ticket, chart | Use typed response contracts and an authenticated fetch stream |
 
@@ -163,6 +163,8 @@ stateDiagram-v2
 
 **Execution state** — Persist job and thread references, mode, as_of, authorised trade IDs, workflow list, prompt version, source references, branch results, errors, deadline and remaining budgets. Rehydrate services and permissions on resume. Never serialise tokens, clients, raw provider responses or private reasoning. The job table governs lifecycle even if a checkpoint is ahead or behind.
 
+**Agent structure** — ARGUS is one Deep Agents parent with LangGraph as its runtime. F01–F05 are compiled, deterministic LangGraph subgraphs with typed inputs and outputs. They make no model calls and cannot delegate. The parent receives bounded evidence and writes the explanation through the model gateway.
+
 **Routing and joining** — An explicit workflow list skips classification. Otherwise validate the model's proposed intents against the five allowed IDs. Resolve ambiguities before retrieval. Fetch common inputs once. Run independent branches under a shared budget, capture per-branch errors, then join by workflow ID and stable evidence key. Preserve successful findings on a sibling failure. A failed branch may yield partial. A conclusive finding of insufficient evidence may still be a completed investigation.
 
 | Workflow | Allowed reads and deterministic operations | Key invariant |
@@ -183,7 +185,7 @@ stateDiagram-v2
 
 ## 6. Provider and failure contracts
 
-- **Budgets** — Three model rounds and eight logical tool calls across the entire investigation. Use atomic shared reservations before concurrent dispatch. One overall 60-second active deadline. Allow at most 5 seconds per data attempt and 25 seconds per model call, further capped by remaining time. At most two transient retries per logical read with jitter and Retry-After. Skip waits exceeding the deadline. No retries for invalid credentials, input errors or schema violations.
+- **Budgets** — Three model attempts and eight logical tool calls across the entire investigation. Every retry, repair and fallback request to a model uses one attempt. The model gateway and the tool dispatcher make atomic shared reservations in PostgreSQL before concurrent dispatch. One overall 60-second active deadline. Allow at most 5 seconds per data attempt and 25 seconds per model call, further capped by remaining time. At most two transient retries per logical read with jitter and Retry-After. Skip waits exceeding the deadline. No retries for invalid credentials, input errors or schema violations.
 - **MCP and REST** — Configure fixed server targets and typed read-only functions. Discover capabilities during an integration probe, pin approved tool names and schemas, and reject unexpected shapes. Validate symbol, interval, exchange, source timestamp, availability, currency and adjustment basis before use. Never merge incompatible sources. A missing integration must not prevent offline startup.
 - **Model** — Submit only explicitly permitted synthetic context. Apply a server-owned tool allowlist, validate Pydantic output, and resolve every evidence ID against the actual snapshot. Use typed facts for numeric rendering. An alternative model consumes the same shared budget. If both fail, return verified calculations or a workflow picker. No hidden fallback to replay.
 - **Tracing** — Structlog fields include request ID, trace ID, workflow, tool alias, elapsed time, retry number, outcome, evidence count and version IDs. Redact on ingestion. Mask before optional Langfuse export and test with canary secrets. Avoid unfiltered callback capture. If safe export fails, retain local metadata only.
