@@ -43,6 +43,8 @@ Scope names are exact. Local login and the simulation clock serve the local demo
 | POST | /investigations/{id}/clarify | investigations:run | 202 resumed |
 | POST | /investigations/{id}/cancel | investigations:run | 200 current state |
 
+Two more read-only operations for the dashboard are [designed, not implemented](#8-market-data-for-the-dashboard--designed-not-implemented). They join this table with revision 1.0.0-draft.6.
+
 A workflow must also have permission for every underlying read. F01, F02, F03 and F05 require portfolio:read. F04 never receives account tools. Chat cannot use paper:confirm, paper:advance or rules:write. Review diagnostics remain local artifacts or a separately authorised trace view.
 
 ## 3. Access and portfolio
@@ -351,3 +353,142 @@ quantora investigate --trade Q-001 --workflow F01,F02 --as-of 2026-12-15T12:00:0
 The CLI reads credentials from the environment. Proposed exit codes are 0 completed, 2 invalid request, 3 authentication or scope error, 4 incomplete or paused, 5 failed or cancelled. Emit machine-readable results to stdout and progress to stderr.
 
 **Integration checks** — Test both credentials, ownership on every read and stream, strict envelope validation, SSE replay, stale confirmation, concurrent keys, missing quotes, 429, timeouts and unavailable model. Match Q-001 across REST, CLI, UI and the offline runner. Verify the dashboard displays incomplete results without interpreting null as zero. A second engineer should compare generated OpenAPI to this contract before independent frontend and backend changes merge.
+
+## 8. Market data for the dashboard · designed, not implemented
+
+Proposed for revision 1.0.0-draft.6, which has 15 operations and is not frozen. Until the models are published, the export stays at draft.5 with 13 operations and no server or client may rely on this section. Both operations only read stored observations. No request to them ever contacts a market data provider, and neither does the browser.
+
+| Method | Path | operationId | Scope | Success |
+|---|---|---|---|---|
+| `GET` | /market/instruments | listInstruments | portfolio:read | 200 instruments of the account's dataset |
+| `GET` | /market/candles | listCandles | portfolio:read | 200 one series of closed bars |
+
+**Access** — The account, its dataset and its replay clock come from the credential. There is no account, dataset, provider, mode or basis parameter. The scope is the existing portfolio:read, because the answer depends on the account's dataset and clock. F04 does not use these routes and keeps its own claim resolution. No agent tool calls them.
+
+**Which instruments exist for an account** — An instrument is visible when the account's dataset holds at least one bar or quote for it, from the server's source for that dataset, with both observed and available times at or before replay_at. Everything else is not found: an unknown ID, an instrument that only another dataset covers, and one whose first observation is still in the replay future.
+
+### GET /market/instruments
+
+| Query | Rule |
+|---|---|
+| symbol_prefix | Optional, 1 to 32 characters without whitespace. Matches the start of the symbol literally and case-sensitively. `%` and `_` have no special meaning |
+
+Sort by symbol, then instrument_id, in code point order. Return at most 100 and no cursor. If more than 100 match, return 422 with path symbol_prefix and code out_of_range, so the caller types more characters and never receives a shortened list. No match is 200 with items []. The example is the whole answer for the Q-001 account.
+
+~~~json
+{
+  "dataset_id": "fixture-v1",
+  "replay_at": "2026-12-15T12:00:00+05:30",
+  "items": [
+    {"instrument_id": "sim_abc", "exchange": "NSE", "symbol": "ABC", "currency": "INR"}
+  ]
+}
+~~~
+
+### GET /market/candles
+
+| Query | Rule |
+|---|---|
+| instrument_id | Required |
+| interval | Required. `1m` or `1d`, spelled as stored in interval_code |
+| from_date, to_date | Required. Session dates in Asia/Kolkata, both inclusive. A bar belongs to the date on which it closes |
+| as_of | Optional, defaults to replay_at. A later instant is a 422. Send `Z`, or encode the plus sign of an offset as `%2B` |
+
+| Interval | Longest range, counting both dates | Bars in a full range |
+|---|---|---|
+| 1m | 2 calendar dates | 750 in two sessions of 09:15 to 15:30 |
+| 1d | 366 calendar dates | At most 366 |
+
+A longer range is a 422, never a shortened answer. No response holds more than 1,000 bars. Dates after as_of are allowed and simply add no bars.
+
+`GET /market/candles?instrument_id=sim_abc&interval=1d&from_date=2026-12-10&to_date=2026-12-15&as_of=2026-12-15T12:00:00%2B05:30`
+
+~~~json
+{
+  "instrument": {"instrument_id": "sim_abc", "exchange": "NSE", "symbol": "ABC", "currency": "INR"},
+  "dataset_id": "fixture-v1",
+  "interval": "1d",
+  "from_date": "2026-12-10",
+  "to_date": "2026-12-15",
+  "as_of": "2026-12-15T12:00:00+05:30",
+  "replay_at": "2026-12-15T12:00:00+05:30",
+  "series": {
+    "provider": "fixture-a",
+    "mode": "offline_replay",
+    "provenance": "synthetic",
+    "adjustment_basis": "comparable"
+  },
+  "bars": [
+    {"id": "b-fixture-v1-1d-20261210T1530", "at": "2026-12-10T15:30:00+05:30", "available_at": "2026-12-10T15:30:00+05:30", "open": "1474.00", "high": "1500.00", "low": "1468.00", "close": "1494.00", "volume": 419000},
+    {"id": "b-fixture-v1-1d-20261211T1530", "at": "2026-12-11T15:30:00+05:30", "available_at": "2026-12-11T15:30:00+05:30", "open": "1494.00", "high": "1500.00", "low": "1472.00", "close": "1478.00", "volume": 420000},
+    {"id": "b-fixture-v1-1d-20261214T1530", "at": "2026-12-14T15:30:00+05:30", "available_at": "2026-12-14T15:30:00+05:30", "open": "1478.00", "high": "1504.00", "low": "1472.00", "close": "1498.00", "volume": 421000}
+  ]
+}
+~~~
+
+There is no bar for 15 December, because at 12:00 that session has not closed.
+
+- **Clock.** Return a bar only if its close and its available_at are both at or before as_of. When a bar has several revisions, the one with the latest available_at not after as_of wins, then the greatest source_revision in code point order. An earlier as_of therefore gives the same answer whenever it is asked.
+- **Time.** `at` is the close and identifies the bar, as in Source.at. A 1m bar covers the minute up to and including `at`, so a fill at 10:15:00 belongs to the 1m bar that closes at 10:15. The open time is not stored and not sent. Compare instants, not their text.
+- **Bars.** Ascending by `at`, no two alike. Prices use Price and volume uses Count, in shares. `id` is the stored observation and fixes the exact revision.
+- **One series.** Every bar shares the provider, mode, provenance and adjustment basis in `series`. The server selects them. Bars from any other source are left out, never mixed in.
+- **Labels.** mode is offline_replay or connected_evaluation, and provenance is synthetic or permitted, meaning recorded data approved for use. **No value means live.** Show provenance beside the chart and call synthetic prices simulated. A future live source needs a new value and a new contract revision, so an older client refuses it instead of mislabelling it.
+
+| What the user should see | Response |
+|---|---|
+| Candles | series set, bars filled |
+| Empty: the series exists, but no bar closed in this range | 200, series set, bars [] |
+| Unavailable: no bar of this interval is visible at as_of on any date | 200, series null, bars [] |
+| No market data for this instrument in the dataset | 404 |
+| Service failure | 500 or 503 |
+
+**Gaps** — A missing bar is left out. Never fill, interpolate or carry a price forward. The contract cannot tell a minute without trades from missing data, so the client must not claim either. A 1d request does not build today's bar from 1m bars.
+
+### Errors, headers and limits
+
+Check in this order: credential, scope, parameters, as_of against the clock, then the instrument. A 422 therefore says nothing about whether an instrument exists.
+
+| Failure | Status and code | fields |
+|---|---|---|
+| No credential, an invalid one or two of them | 401 | None |
+| No portfolio:read | 403 | None |
+| Missing parameter | 422 VALIDATION_ERROR | Its name, required |
+| Malformed instrument_id or symbol_prefix, unknown interval | 422 VALIDATION_ERROR | Its name, invalid. A prefix over 32 characters is too_long |
+| Malformed or impossible date or instant | 422 VALIDATION_ERROR | Its name, invalid_format |
+| from_date after to_date | 422 VALIDATION_ERROR | to_date, conflict |
+| Range too long for the interval | 422 VALIDATION_ERROR | to_date, out_of_range |
+| as_of after replay_at | 422 VALIDATION_ERROR | as_of, out_of_range |
+| More than 100 instruments match | 422 VALIDATION_ERROR | symbol_prefix, out_of_range |
+| Unknown parameter, such as provider or account_id | 422 VALIDATION_ERROR | query, unexpected_field. The name is not repeated |
+| Unknown instrument, or one not visible to this account | 404 NOT_FOUND, always the same body | None |
+| A stored bar does not fit the wire types, or more than 1,000 bars are found | 500 | None. Never drop, round or shorten |
+| Database unavailable | 503 | None |
+
+A malformed ID in the query is a 422, as in a command body. Only an ID in the path turns into a 404. The new allowlisted paths are query, symbol_prefix and interval.
+
+~~~json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "Check the indicated fields.",
+  "retryable": false,
+  "trace_id": "tr_005",
+  "fields": [{"path": "as_of", "code": "out_of_range"}]
+}
+~~~
+
+- **Headers.** X-Request-ID and Cache-Control: no-store, as for all account data. No ETag. A server cache never changes this.
+- **HEAD.** The framework answers HEAD on every GET. It runs the same checks and returns the same status and headers without a body. It is not a separate operation and is not in the export.
+- **Rate.** No quota and no 429, as for GET /portfolio and GET /trades. The work is one indexed query with a fixed row limit and never spends a provider's quota. Adding a quota later is a contract change.
+- **Size.** The largest answer has 1,000 bars, about 0.2 MiB with the seeded IDs, against the client's safety limit of 16 MiB.
+
+### Alternatives rejected
+
+| Choice | Rejected | Reason |
+|---|---|---|
+| portfolio:read | A new market:read scope | The database checks api_keys.scopes against a fixed list, so a new scope needs a migration. No stored key or token needs to change |
+| Inclusive session dates | from and to instants | GET /trades already uses inclusive dates. No half-open edge at a bar close, and as_of gives the cut within a day |
+| 422 above 100 instruments | A cursor | A cursor must be bound to the principal, the filter and a moving clock. The seeded data has one instrument |
+| Source once per response | Reusing Source with Bar for each row | Rows could then disagree, and each would repeat the same identity |
+| Server selects the source | provider, mode or basis parameters | Only one of each exists. A caller must not steer provider selection |
+| 1m and 1d | 5m, 15m and others | Only these two are used by the fixtures. Another interval can be added in a later revision |
+| No open time | A calculated opens_at | It is not stored, and a calculated value would look like evidence |

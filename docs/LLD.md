@@ -15,7 +15,7 @@ Use a single FastAPI composition root. Construct clients and pools at lifespan s
 |---|---|---|
 | core | settings, Principal, Clock, transaction factory, error mapping | No feature imports or secrets in repr |
 | modules/access | authenticate, require_scope, resolve_owned | Identity comes from verified credentials |
-| modules/market | resolve, candles, actions, quote, snapshot | Normalise time and basis before caching |
+| modules/market | resolve, instruments, candles, actions, quote, snapshot | Normalise time and basis before caching. instruments and candles serve the dashboard and read stored rows only |
 | modules/analytics | reconstruct, sma, compare_groups, evaluate_rules | Pure functions with typed evidence inputs |
 | modules/paper | preview, confirm, close_session, portfolio | Sole writer to paper accounts and ledger |
 | modules/investigations | submit, claim, emit, finish, cancel, clarify | Owns job and report state transitions |
@@ -30,7 +30,7 @@ Use a single FastAPI composition root. Construct clients and pools at lifespan s
 
 Prefix all routes with `/api/v1`. Accept a verified bearer JWT or scoped API key. Reject ambiguous credentials. Validate signature algorithm, issuer, audience, expiry and subject. Store only key digests and support revocation. Resolve the principal before object access. Account identity comes only from that authenticated context, never from a request field. Apply owner filters in every business read and write, including thread lookups. A reviewer accesses only the synthetic review account and authorised aggregate diagnostics.
 
-The 13 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-inventory), which decides any difference.
+The 13 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-inventory), which decides any difference. Two more read-only routes, GET /market/instruments and GET /market/candles, are designed below and not implemented. They join the table with contract revision 1.0.0-draft.6.
 
 | Method and path | Operation | Success and important errors |
 |---|---|---|
@@ -65,6 +65,33 @@ The 13 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-invent
 
 **SSE** — Use authenticated fetch with AbortController. Never put tokens in URLs. Emit monotonically increasing per-investigation IDs, event type and JSON data. Use queued, workflow_started, tool_completed, finding, needs_clarification and terminal. Persist events before publishing. Send only safe progress and references. A terminal event carries the actual final status. Disconnect closes the stream, not the job. Reconnect from the last ID and deduplicate by ID. If the event window expired, fetch the report. Pause streaming on clarification.
 
+### Dashboard market reads · designed, not implemented
+
+[API contracts §8](API_CONTRACTS.md#8-market-data-for-the-dashboard--designed-not-implemented) decides the wire format. The [seed for these reads](#synthetic-candles-for-the-dashboard--p2-00-fix) is below.
+
+- **Ownership.** P2-02 implements both queries in modules/market. P2-07 registers the handlers. The handler passes the authorised account, never an ID from the request. These functions return stored rows only and call no adapter, so a dashboard request cannot reach a provider.
+- **Source policy.** One constant in modules/market names the source: provider fixture-a, mode offline_replay, basis comparable. Both queries filter on all three. When a second source is approved, map each dataset to one source there. Never choose by whichever rows exist.
+- **Clock.** Read account_id, dataset_id and replay_at once and use those values for the checks, the query and the response. A clock advance during the request then cannot mix two instants. Bind times as datetime values, not as text, because PostgreSQL refuses some offsets that the contract accepts.
+
+```sql
+SELECT DISTINCT ON (o.observed_at)
+       o.observation_id, o.observed_at, o.available_at, o.data
+FROM observations o
+WHERE o.dataset_id = :dataset AND o.instrument_id = :instrument
+  AND o.provider = :provider AND o.mode = :mode AND o.kind = 'bar'
+  AND o.interval_code = :interval AND o.basis = :basis
+  AND o.observed_at >= :from_start AND o.observed_at < :after_to
+  AND o.observed_at <= :as_of AND o.available_at <= :as_of
+ORDER BY o.observed_at DESC, o.available_at DESC, o.source_revision COLLATE "C" DESC
+LIMIT 1001;
+```
+
+- from_start is 00:00 in Asia/Kolkata on from_date. after_to is 00:00 on the day after to_date. Clamp both to the instant range of the contract, because the first and last dates have no such instant in UTC.
+- Reverse the rows for the response. Row 1,001 means corrupt data: log the dataset and instrument and return the generic 500.
+- ix_observations_as_of already serves this query: seven equal columns, then the two times in the order requested. No new index or migration. The visible-instrument check is an EXISTS on the same index for each instrument, ordered by symbol and instrument_id with COLLATE "C", with LIMIT 101 to detect too many.
+- When no bar is in range, a second lookup without the date limits decides between series set and series null.
+- Any query that wants a price must filter on kind. Once bars are stored, the newest observation is often not a quote. This applies to the paper service in P2-04.
+
 ## 3. Persistence and concurrent access
 
 Use PostgreSQL foreign keys and server-side ownership filters. The application role can read every account and dataset, so a foreign key does not prove ownership. Each service checks that the account belongs to the principal, and that a quote or observation belongs to the dataset of that account, before it reads, stores or cites the row. Cross-account and cross-dataset tests are due in P2-01, P2-04 and P2-05.
@@ -85,7 +112,7 @@ Use UTC timestamptz for instants and Asia/Kolkata for session dates. Keep the si
 
 Use JSONB for versioned rule configuration, validated findings and metadata. Store report evidence snapshots only where permitted. For restricted observations preserve permitted references and explain unavailable replay. Financial records remain separate from graph checkpoints and Redis. Run schema migrations once before API workers start. Test upgrades from an empty database and the previous accepted revision.
 
-**Cache contract** — Key permitted observations by schema version, provider, account scope if applicable, mode, dataset revision, exchange, instrument, interval, time range, as_of and adjustment basis. Never share private keys across accounts. No cache entry may supply future data. Cache expiry is a performance setting. A fresh cache hit still needs a source-time check. Disable caching where retention is unapproved. Use the authoritative simulated quote revision inside order transactions.
+**Cache contract** — Use one key namespace for all market data: `q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest}`. Percent-encode each ID, so that a colon inside one cannot imitate another key. The digest is SHA-256 over canonical JSON of the exchange, kind, interval, adjustment basis, time range, effective as_of, source revision policy and, for data limited to one account, the account. Look up a key only after authorising the account and its dataset. Never share private keys across accounts. Offline replay needs no cache, because PostgreSQL holds the rows. No cache entry may supply future data. Cache expiry is a performance setting. A fresh cache hit still needs a source-time check. Disable caching where retention is unapproved. Use the authoritative simulated quote revision inside order transactions.
 
 ## 4. Paper trading transaction
 
@@ -177,6 +204,52 @@ stateDiagram-v2
 **Release evidence.** Run Ruff, mypy, Pytest, frontend tests and the offline evaluation runner on the integrated commit. Fail on a newly broken critical case, forbidden tool call, fabricated evidence, real order, future leak, credential disclosure or failed gate. Record case IDs, failures, denominators, prompt/model/dataset revisions, tool counts and latency percentiles. A skipped live run is unverified. Preserve the approved baseline under independent review.
 
 **Parallel ownership.** Codex owns API schema and the Q-001 service. Claude Code owns the typed client, chart and evidence view against a shared mock. One coordinator updates COMMON.md and serialises migrations. Independent review reproduces Q-001, a missing-stop case and an inaccessible trade from the merged candidate. Record commit ID, commands, failures and fixes before release.
+
+### Synthetic candles for the dashboard · P2-00-FIX
+
+Add 1,546 bars to the seed. Every price is invented. Change no existing observation, session, account or trade, and add no migration. The instrument stays sim_abc.
+
+Common columns: provider fixture-a, mode offline_replay, kind bar, basis comparable, source_revision v1, available_at equal to observed_at. observation_id is `b-{dataset_id}-{interval}-{YYYYMMDD}T{HHMM}` with the close time in Asia/Kolkata. data holds open, high, low and close as strings with two decimals and volume as an integer. Calculate in whole paise. `//` rounds down, also below zero.
+
+**1m bars** — Minute n runs from 1 to 375 and closes at 09:15 plus n minutes. Between two anchors at minutes a and b with prices A and B, close(n) = A + (B − A) × (n − a) // (b − a) + ((37n mod 11) − 5) × w. At an anchor, close is exactly the anchor price. open(n) = close(n − 1), where close(0) is the anchor at minute 0. high = max(open, close) + p. low = min(open, close) − p. volume = 1000 + (53n mod 400).
+
+| Dataset | Session | Anchors, minute: price in ₹ | w, p in paise |
+|---|---|---|---|
+| fixture-v1 | 2026-12-15 | 0: 1490.00, 60: 1500.00, 147: 1455.00, 375: 1462.00 | 20, 50 |
+| simulator-v1 | 2026-12-15 | 0: 201.00, 45: 200.00, 75: 205.00, 375: 204.00 | 2, 5 |
+| simulator-v1 | 2026-12-16 | 0: 203.00, 375: 206.00 | 2, 5 |
+| simulator-v1 | 2026-12-17 | 0: 206.00, 375: 207.00 | 2, 5 |
+
+Minutes 60 and 147 of fixture-v1 are 10:15 and 11:42, the two Q-001 fills. The simulator anchors equal quotes q7 to q12. 18 December has a session but no bars, which gives an empty range.
+
+**1d bars** — One for each session, closing at 15:30: 16 November to 15 December for fixture-v1, and to 17 December for simulator-v1. k counts sessions from 1. A session that has 1m bars takes its first open, highest high, lowest low, last close and total volume from them. For the others, close(k) = B + ((5k mod 9) − 4) × s, open(k) = close(k − 1) with open(1) = B, high = max(open, close) + q, low = min(open, close) − q, volume = 400000 + 1000k.
+
+| Dataset | B in ₹ | s, q in paise | 1m bars | 1d bars |
+|---|---|---|---|---|
+| fixture-v1 | 1490.00 | 400, 600 | 375 | 22 |
+| simulator-v1 | 200.00 | 50, 80 | 1,125 | 24 |
+
+| Check row | open | high | low | close | volume |
+|---|---|---|---|---|---|
+| b-fixture-v1-1m-20261215T0916 | 1490.00 | 1490.50 | 1489.46 | 1489.96 | 1053 |
+| b-fixture-v1-1m-20261215T1015 | 1499.83 | 1500.50 | 1499.33 | 1500.00 | 1380 |
+| b-fixture-v1-1m-20261215T1142 | 1454.71 | 1455.50 | 1454.21 | 1455.00 | 1191 |
+| b-fixture-v1-1d-20261214T1530 | 1478.00 | 1504.00 | 1472.00 | 1498.00 | 421000 |
+| b-fixture-v1-1d-20261215T1530 | 1490.00 | 1500.60 | 1453.71 | 1462.00 | 449900 |
+| b-simulator-v1-1m-20261215T1000 | 199.92 | 200.05 | 199.87 | 200.00 | 1385 |
+| b-simulator-v1-1m-20261216T0916 | 203.00 | 203.05 | 202.93 | 202.98 | 1053 |
+| b-simulator-v1-1d-20261217T1530 | 206.00 | 207.13 | 205.87 | 207.00 | 449900 |
+
+Write one line per bar as `observation_id|dataset_id|interval|close time with +05:30 and seconds|open|high|low|close|volume`, sort the lines by code point, and end each with a line feed. The UTF-8 text has SHA-256 `e6b560315694fc6dc90eab3b0c3cbdbe8a1cf5bcad10e76dc7277c0a7dc890f6`.
+
+At the seeded clocks, the Q-001 account at 12:00 on 15 December sees 165 of its 1m bars and 21 of its 1d bars. The fresh account at 10:00 sees 45 and 21. The rest prove that later bars stay hidden.
+
+**Two conflicts to settle before P2-00-FIX.**
+
+1. datasets.content_hash covers every observation, so new bars change it in two existing rows. The seed then stops on a database filled by an earlier seed, because a dataset row is immutable. This is the intended protection, not a fault. Proposed: accept the two new hashes and recreate local volumes seeded earlier. Do not leave the bars out of the hash or update the row in place.
+2. An existing seed test reads the newest observation without filtering on kind. The bar that closes at 10:00 ties with quote q7. That test needs `kind = 'quote'`.
+
+The labelled evaluation cases carry their own records and do not read these rows.
 
 ### Engineering references
 
