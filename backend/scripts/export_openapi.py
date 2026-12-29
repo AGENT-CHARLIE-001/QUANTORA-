@@ -30,7 +30,7 @@ REF = "#/components/schemas/"
 
 INFO = {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.5",
+    "version": "1.0.0-draft.6",
     "description": (
         "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no "
         "handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\n"
@@ -105,6 +105,18 @@ OPERATIONS = {
         "cancelInvestigation",
         "Send no body. Repeating it on a terminal investigation preserves that state.",
     ),
+    "GET /market/instruments": (
+        "listInstruments",
+        "Instruments with stored market data in the account's dataset, by symbol then "
+        "instrument_id. Never shortened: more than 100 matches is a 422 on symbol_prefix.",
+    ),
+    "GET /market/candles": (
+        "listCandles",
+        "One series of closed bars, ascending by close, from stored observations only. No bar "
+        "closed or became available after as_of. A null series means that no bar of this "
+        "interval is visible at as_of. A series with no bars means that none closed in the "
+        "requested dates. Missing bars are left out and never filled. No value means live.",
+    ),
 }
 
 ERRORS = {
@@ -141,6 +153,10 @@ EXTRA_ERRORS: dict[str, dict[int, str]] = {
     },
     "clarifyInvestigation": {409: "expected_revision is obsolete."},
     "cancelInvestigation": {422: "The body is not empty."},
+    "listCandles": {
+        404: "Unknown instrument, or one without market data visible to this account. The cases "
+        "are indistinguishable."
+    },
 }
 
 # Reviewed statuses, stated apart from the derivation above so that losing one fails the export.
@@ -158,8 +174,11 @@ EXPECTED_ERRORS = {
     "streamInvestigationEvents": "401 403 404 409 422 429 500 503",
     "clarifyInvestigation": "401 403 404 409 413 422 500 503",
     "cancelInvestigation": "401 403 404 422 500 503",
+    "listInstruments": "401 403 422 500 503",
+    "listCandles": "401 403 404 422 500 503",
 }
 
+# By parameter name, or by operationId and name where one operation differs.
 PARAMETER_NOTES = {
     "as_of": "Defaults to the current replay instant. A future instant is a 422.",
     "from_date": "Inclusive, by entry session in Asia/Kolkata.",
@@ -169,6 +188,12 @@ PARAMETER_NOTES = {
     "A missing or invalid key is a 422.",
     "Last-Event-ID": "Last sequence received, 1 to 16 digits. Only later events are "
     "replayed. A malformed value is a 422.",
+    "listInstruments.symbol_prefix": "Start of the symbol, matched literally and "
+    "case-sensitively. An empty value is a 422. Omit the parameter for no filter.",
+    "listCandles.interval": "At most 2 dates for 1m and 366 for 1d. A longer range is a 422.",
+    "listCandles.from_date": "Inclusive, by the Asia/Kolkata date on which a bar closes.",
+    "listCandles.to_date": "Inclusive, by the Asia/Kolkata date on which a bar closes. Not "
+    "before from_date.",
 }
 
 SSE = (
@@ -198,6 +223,11 @@ EXAMPLE_USES: dict[str, tuple[str, int | None]] = {
     "validation-422": ("createInvestigation", 422),
     "error-409": ("createPaperOrder", 409),
     "error-429": ("createInvestigation", 429),
+    "market-instruments": ("listInstruments", 200),
+    "market-candles": ("listCandles", 200),
+    "market-candles-empty": ("listCandles", 200),
+    "market-candles-unavailable": ("listCandles", 200),
+    "market-candles-422": ("listCandles", 422),
 }
 
 # Pinned so that an amount cannot quietly become an integer.
@@ -213,7 +243,7 @@ def operation_key(route: Route) -> str:
     return f"{route.method} {route.path}"
 
 
-def parameters(model: type[BaseModel] | None, location: str) -> list[Json]:
+def parameters(model: type[BaseModel] | None, location: str, operation_id: str) -> list[Json]:
     if model is None:
         return []
     schema = model.model_json_schema()
@@ -224,8 +254,9 @@ def parameters(model: type[BaseModel] | None, location: str) -> list[Json]:
             continue
         required = name in schema.get("required", [])
         item = {"name": name, "in": location, "required": required, "schema": field}
-        if name in PARAMETER_NOTES:
-            item["description"] = PARAMETER_NOTES[name]
+        note = PARAMETER_NOTES.get(f"{operation_id}.{name}") or PARAMETER_NOTES.get(name)
+        if note:
+            item["description"] = note
         result.append(item)
     return result
 
@@ -280,9 +311,9 @@ def operation(route: Route, documented: list[str]) -> Json:
     if route.scope:
         result["description"] += f" Requires scope {route.scope}."
     if found := [
-        *parameters(route.params, "path"),
-        *parameters(route.query, "query"),
-        *parameters(route.headers, "header"),
+        *parameters(route.params, "path", operation_id),
+        *parameters(route.query, "query", operation_id),
+        *parameters(route.headers, "header", operation_id),
     ]:
         result["parameters"] = found
     if route.body:
@@ -394,8 +425,8 @@ def problems(document: Json) -> list[str]:
         for method, item in methods.items()
     }
 
-    if len(ROUTES) != 13 or set(operations) != {(r.method, PREFIX + r.path) for r in ROUTES}:
-        found.append("operations do not match the 13 routes")
+    if len(ROUTES) != 15 or set(operations) != {(r.method, PREFIX + r.path) for r in ROUTES}:
+        found.append("operations do not match the 15 routes")
     if set(OPERATIONS) != {operation_key(r) for r in ROUTES}:
         found.append("OPERATIONS does not match ROUTES")
     ids = [item["operationId"] for item in operations.values()]

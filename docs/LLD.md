@@ -30,7 +30,7 @@ Use a single FastAPI composition root. Construct clients and pools at lifespan s
 
 Prefix all routes with `/api/v1`. Accept a verified bearer JWT or scoped API key. Reject ambiguous credentials. Validate signature algorithm, issuer, audience, expiry and subject. Store only key digests and support revocation. Resolve the principal before object access. Account identity comes only from that authenticated context, never from a request field. Apply owner filters in every business read and write, including thread lookups. A reviewer accesses only the synthetic review account and authorised aggregate diagnostics.
 
-The 13 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-inventory), which decides any difference. Two more read-only routes, GET /market/instruments and GET /market/candles, are designed below and not implemented. They join the table with contract revision 1.0.0-draft.6.
+The 15 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-inventory), which decides any difference.
 
 | Method and path | Operation | Success and important errors |
 |---|---|---|
@@ -46,6 +46,8 @@ The 13 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-invent
 | POST /paper/previews | Instrument, side, quantity, segment and entry stop | 200 with rule outcomes. Only a complete eligible order receives an executable ID |
 | POST /paper/orders | Confirmed preview ID plus Idempotency-Key header | 201 receipt or exact prior receipt. 409 on conflict or stale preview |
 | POST /paper/advance | Move the simulation clock forward with expected revision and Idempotency-Key header | 200 with closed and unresolved trades. 409 on a stale revision |
+| GET /market/instruments | Optional symbol_prefix | 200 with the instruments of the account's dataset. 422 above 100 matches |
+| GET /market/candles | Instrument, interval, session dates and optional as_of | 200 with one series of closed bars. 404 for an instrument that is not visible |
 | GET /health | Minimal readiness response | 200 or 503 without credentials, configuration or stack details |
 
 **Proposed scopes** — investigations:read, investigations:run, portfolio:read, rules:write, paper:preview, paper:confirm, paper:advance and diagnostics:read. No graph tool receives write scope. API keys cannot elevate themselves. Bind the CLI to the same principal as its key.
@@ -65,9 +67,9 @@ The 13 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-invent
 
 **SSE** — Use authenticated fetch with AbortController. Never put tokens in URLs. Emit monotonically increasing per-investigation IDs, event type and JSON data. Use queued, workflow_started, tool_completed, finding, needs_clarification and terminal. Persist events before publishing. Send only safe progress and references. A terminal event carries the actual final status. Disconnect closes the stream, not the job. Reconnect from the last ID and deduplicate by ID. If the event window expired, fetch the report. Pause streaming on clarification.
 
-### Dashboard market reads · designed, not implemented
+### Dashboard market reads
 
-[API contracts §8](API_CONTRACTS.md#8-market-data-for-the-dashboard--designed-not-implemented) decides the wire format. The [seed for these reads](#synthetic-candles-for-the-dashboard--p2-00-fix) is below.
+[API contracts §8](API_CONTRACTS.md#8-market-data-for-the-dashboard) decides the wire format. No handler or query exists yet. The [seed for these reads](#synthetic-candles-for-the-dashboard--p2-00-fix) is below.
 
 - **Ownership.** P2-02 implements both queries in modules/market. P2-07 registers the handlers. The handler passes the authorised account, never an ID from the request. These functions return stored rows only and call no adapter, so a dashboard request cannot reach a provider.
 - **Source policy.** One constant in modules/market names the source: provider fixture-a, mode offline_replay, basis comparable. Both queries filter on all three. When a second source is approved, map each dataset to one source there. Never choose by whichever rows exist.

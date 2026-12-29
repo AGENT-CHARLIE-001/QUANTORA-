@@ -42,8 +42,10 @@ Scope names are exact. Local login and the simulation clock serve the local demo
 | GET | /investigations/{id}/events | investigations:read | 200 text/event-stream |
 | POST | /investigations/{id}/clarify | investigations:run | 202 resumed |
 | POST | /investigations/{id}/cancel | investigations:run | 200 current state |
+| GET | /market/instruments | portfolio:read | 200 instruments of the account's dataset |
+| GET | /market/candles | portfolio:read | 200 one series of closed bars |
 
-Two more read-only operations for the dashboard are [designed, not implemented](#8-market-data-for-the-dashboard--designed-not-implemented). They join this table with revision 1.0.0-draft.6.
+No operation is implemented yet. Section 8 describes the [two market reads](#8-market-data-for-the-dashboard), added in revision 1.0.0-draft.6. The contract is not frozen.
 
 A workflow must also have permission for every underlying read. F01, F02, F03 and F05 require portfolio:read. F04 never receives account tools. Chat cannot use paper:confirm, paper:advance or rules:write. Review diagnostics remain local artifacts or a separately authorised trace view.
 
@@ -354,14 +356,9 @@ The CLI reads credentials from the environment. Proposed exit codes are 0 comple
 
 **Integration checks** — Test both credentials, ownership on every read and stream, strict envelope validation, SSE replay, stale confirmation, concurrent keys, missing quotes, 429, timeouts and unavailable model. Match Q-001 across REST, CLI, UI and the offline runner. Verify the dashboard displays incomplete results without interpreting null as zero. A second engineer should compare generated OpenAPI to this contract before independent frontend and backend changes merge.
 
-## 8. Market data for the dashboard · designed, not implemented
+## 8. Market data for the dashboard
 
-Proposed for revision 1.0.0-draft.6, which has 15 operations and is not frozen. Until the models are published, the export stays at draft.5 with 13 operations and no server or client may rely on this section. Both operations only read stored observations. No request to them ever contacts a market data provider, and neither does the browser.
-
-| Method | Path | operationId | Scope | Success |
-|---|---|---|---|---|
-| `GET` | /market/instruments | listInstruments | portfolio:read | 200 instruments of the account's dataset |
-| `GET` | /market/candles | listCandles | portfolio:read | 200 one series of closed bars |
+Published in revision 1.0.0-draft.6, which has 15 operations and is not frozen. No handler exists yet. Both operations only read stored observations. No request to them ever contacts a market data provider, and neither does the browser.
 
 **Access** — The account, its dataset and its replay clock come from the credential. There is no account, dataset, provider, mode or basis parameter. The scope is the existing portfolio:read, because the answer depends on the account's dataset and clock. F04 does not use these routes and keeps its own claim resolution. No agent tool calls them.
 
@@ -375,7 +372,7 @@ Proposed for revision 1.0.0-draft.6, which has 15 operations and is not frozen. 
 
 Sort by symbol, then instrument_id, in code point order. Return at most 100 and no cursor. If more than 100 match, return 422 with path symbol_prefix and code out_of_range, so the caller types more characters and never receives a shortened list. No match is 200 with items []. The example is the whole answer for the Q-001 account.
 
-~~~json
+```json
 {
   "dataset_id": "fixture-v1",
   "replay_at": "2026-12-15T12:00:00+05:30",
@@ -383,7 +380,7 @@ Sort by symbol, then instrument_id, in code point order. Return at most 100 and 
     {"instrument_id": "sim_abc", "exchange": "NSE", "symbol": "ABC", "currency": "INR"}
   ]
 }
-~~~
+```
 
 ### GET /market/candles
 
@@ -403,7 +400,7 @@ A longer range is a 422, never a shortened answer. No response holds more than 1
 
 `GET /market/candles?instrument_id=sim_abc&interval=1d&from_date=2026-12-10&to_date=2026-12-15&as_of=2026-12-15T12:00:00%2B05:30`
 
-~~~json
+```json
 {
   "instrument": {"instrument_id": "sim_abc", "exchange": "NSE", "symbol": "ABC", "currency": "INR"},
   "dataset_id": "fixture-v1",
@@ -424,7 +421,7 @@ A longer range is a 422, never a shortened answer. No response holds more than 1
     {"id": "b-fixture-v1-1d-20261214T1530", "at": "2026-12-14T15:30:00+05:30", "available_at": "2026-12-14T15:30:00+05:30", "open": "1478.00", "high": "1504.00", "low": "1472.00", "close": "1498.00", "volume": 421000}
   ]
 }
-~~~
+```
 
 There is no bar for 15 December, because at 12:00 that session has not closed.
 
@@ -470,9 +467,9 @@ Check in this order: credential, scope, parameters, as_of against the clock, the
 | A stored bar does not fit the wire types, two 1d bars share a date, or more than 1,000 bars are found | 500 | None. Never choose, drop, round or shorten |
 | Database unavailable | 503 | None |
 
-A malformed ID in the query is a 422, as in a command body. Only an ID in the path turns into a 404. The new allowlisted paths are query, symbol_prefix and interval. A principal without an account must not receive this 404. P2-01 settles that answer for all routes.
+A malformed ID in the query is a 422, as in a command body. Only an ID in the path turns into a 404. A principal without an account must not receive this 404. P2-01 settles that answer for all routes.
 
-~~~json
+```json
 {
   "code": "VALIDATION_ERROR",
   "message": "Check the indicated fields.",
@@ -480,7 +477,7 @@ A malformed ID in the query is a 422, as in a command body. Only an ID in the pa
   "trace_id": "tr_005",
   "fields": [{"path": "as_of", "code": "out_of_range"}]
 }
-~~~
+```
 
 - **Headers.** X-Request-ID and Cache-Control: no-store, as for all account data. No ETag. A server cache never changes this.
 - **HEAD.** If the server answers HEAD, it runs the same checks as GET and returns the same status and headers without a body. Otherwise it returns 405. HEAD is not a separate operation and is not in the export. P2-01 tests it on the locked framework version.

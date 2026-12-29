@@ -28,6 +28,7 @@ from .common import (
     Wire,
     Workflow,
     require_money,
+    require_price_range,
     session_date,
 )
 from .portfolio import Fill, require_fill_totals
@@ -316,11 +317,7 @@ class Bar(Wire):
 
     @model_validator(mode="after")
     def range_valid(self) -> Self:
-        if not all(
-            Decimal(self.low) <= Decimal(price) <= Decimal(self.high)
-            for price in (self.open, self.close)
-        ):
-            raise ValueError("open and close must lie within the candle range")
+        require_price_range(self.low, self.high, self.open, self.close)
         return self
 
 

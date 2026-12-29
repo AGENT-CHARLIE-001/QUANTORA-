@@ -207,6 +207,11 @@ def require_money(*lots: tuple[int, str]) -> None:
             raise ValueError("amount exceeds the supported money range")
 
 
+def require_price_range(low: str, high: str, *prices: str) -> None:
+    if not all(Decimal(low) <= Decimal(price) <= Decimal(high) for price in prices):
+        raise ValueError("open and close must lie within the candle range")
+
+
 class DateRange(Wire):
     from_date: Omit[Day] = None
     to_date: Omit[Day] = None
@@ -316,6 +321,7 @@ inputs.F03 inputs.F03.from_date inputs.F03.to_date inputs.F03.segment
 inputs.F04 inputs.F04.claim inputs.F04.claims inputs.F04.symbol
 inputs.F05 inputs.F05.instrument_id inputs.F05.entry inputs.F05.quantity
 inputs.F05.segment inputs.F05.stop
+query symbol_prefix interval
 Idempotency-Key Last-Event-ID
 """.split()
 )

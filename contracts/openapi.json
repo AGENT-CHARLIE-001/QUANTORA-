@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "QUANTORA API",
-    "version": "1.0.0-draft.5",
+    "version": "1.0.0-draft.6",
     "description": "DRAFT. This contract is not frozen, and handler-to-schema parity is pending because no handlers exist yet. Generated from the Pydantic wire models. Simulation only.\n\nPaths include /api/v1. Set the client base URL to the origin only and join it to a path or to stream_url without adding the prefix again.\n\nMoney is a decimal string in INR, never a JSON number. A required field that is null is known but unavailable, never zero. An optional field is omitted and never null. JSON bodies are limited to 64 KiB. Send exactly one credential, either a bearer JWT or X-API-Key. Supplying both is a 401. For these two schemes the names in each security requirement are the scopes the principal must hold.\n\nA payload that matches these schemas can still be rejected with 422. The server also rejects impossible dates such as 2026-02-30 and integers written with a decimal point, and enforces rules that relate several fields. JSON Schema cannot express those. Impossible times such as 2026-12-15T25:00:00Z, 24:00 and leap seconds fail both the pattern and the server check.\n\nInstants run from 0001-01-01T00:00:00Z to 9999-12-31T18:29:59.999999Z, so that each one converts to UTC and to Asia/Kolkata. Text cannot contain U+0000 or a lone surrogate. Where a payload carries both quantity and price, their product, and the purchases and proceeds of one trade, cannot exceed 99999999999999.999999.\n\nArray limits are safety bounds, not page sizes. They are 10,000 for cited sources, fills and positions, 2,000 for findings, sessions and text lists, and 100 for a trade selection or page. A producer that would exceed one reports failed work. It never truncates."
   },
   "x-contract-status": {
@@ -3636,6 +3636,527 @@
           }
         }
       }
+    },
+    "/api/v1/market/instruments": {
+      "get": {
+        "operationId": "listInstruments",
+        "description": "Instruments with stored market data in the account's dataset, by symbol then instrument_id. Never shortened: more than 100 matches is a 422 on symbol_prefix. Requires scope portfolio:read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "portfolio:read"
+            ]
+          },
+          {
+            "apiKeyAuth": [
+              "portfolio:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "symbol_prefix",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "maxLength": 32,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+              "title": "Symbol Prefix",
+              "type": "string"
+            },
+            "description": "Start of the symbol, matched literally and case-sensitively. An empty value is a 422. Omit the parameter for no filter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "title": "Cache-Control",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentList"
+                },
+                "examples": {
+                  "market-instruments": {
+                    "value": {
+                      "dataset_id": "fixture-v1",
+                      "replay_at": "2026-12-15T12:00:00+05:30",
+                      "items": [
+                        {
+                          "instrument_id": "sim_abc",
+                          "exchange": "NSE",
+                          "symbol": "ABC",
+                          "currency": "INR"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or ambiguous credential.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks a required scope.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input. Only code VALIDATION_ERROR may include the optional fields array.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure. Reconcile uncertain writes before retrying.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required dependency is unavailable. Reconcile uncertain writes before retrying.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/market/candles": {
+      "get": {
+        "operationId": "listCandles",
+        "description": "One series of closed bars, ascending by close, from stored observations only. No bar closed or became available after as_of. A null series means that no bar of this interval is visible at as_of. A series with no bars means that none closed in the requested dates. Missing bars are left out and never filled. No value means live. Requires scope portfolio:read.",
+        "security": [
+          {
+            "bearerAuth": [
+              "portfolio:read"
+            ]
+          },
+          {
+            "apiKeyAuth": [
+              "portfolio:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interval",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1m",
+                "1d"
+              ],
+              "title": "Interval",
+              "type": "string"
+            },
+            "description": "At most 2 dates for 1m and 366 for 1d. A longer range is a 422."
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "title": "From Date",
+              "type": "string"
+            },
+            "description": "Inclusive, by the Asia/Kolkata date on which a bar closes."
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "title": "To Date",
+              "type": "string"
+            },
+            "description": "Inclusive, by the Asia/Kolkata date on which a bar closes. Not before from_date."
+          },
+          {
+            "name": "instrument_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+              "title": "Instrument Id",
+              "type": "string"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+              "title": "As Of",
+              "type": "string"
+            },
+            "description": "Defaults to the current replay instant. A future instant is a 422."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "title": "Cache-Control",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Candles"
+                },
+                "examples": {
+                  "market-candles": {
+                    "value": {
+                      "instrument": {
+                        "instrument_id": "sim_abc",
+                        "exchange": "NSE",
+                        "symbol": "ABC",
+                        "currency": "INR"
+                      },
+                      "dataset_id": "fixture-v1",
+                      "interval": "1d",
+                      "from_date": "2026-12-10",
+                      "to_date": "2026-12-15",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "replay_at": "2026-12-15T12:00:00+05:30",
+                      "series": {
+                        "provider": "fixture-a",
+                        "mode": "offline_replay",
+                        "provenance": "synthetic",
+                        "adjustment_basis": "comparable"
+                      },
+                      "bars": [
+                        {
+                          "id": "b-fixture-v1-1d-20261210T1530",
+                          "at": "2026-12-10T15:30:00+05:30",
+                          "available_at": "2026-12-10T15:30:00+05:30",
+                          "open": "1474.00",
+                          "high": "1500.00",
+                          "low": "1468.00",
+                          "close": "1494.00",
+                          "volume": 419000
+                        },
+                        {
+                          "id": "b-fixture-v1-1d-20261211T1530",
+                          "at": "2026-12-11T15:30:00+05:30",
+                          "available_at": "2026-12-11T15:30:00+05:30",
+                          "open": "1494.00",
+                          "high": "1500.00",
+                          "low": "1472.00",
+                          "close": "1478.00",
+                          "volume": 420000
+                        },
+                        {
+                          "id": "b-fixture-v1-1d-20261214T1530",
+                          "at": "2026-12-14T15:30:00+05:30",
+                          "available_at": "2026-12-14T15:30:00+05:30",
+                          "open": "1478.00",
+                          "high": "1504.00",
+                          "low": "1472.00",
+                          "close": "1498.00",
+                          "volume": 421000
+                        }
+                      ]
+                    }
+                  },
+                  "market-candles-empty": {
+                    "value": {
+                      "instrument": {
+                        "instrument_id": "sim_abc",
+                        "exchange": "NSE",
+                        "symbol": "ABC",
+                        "currency": "INR"
+                      },
+                      "dataset_id": "fixture-v1",
+                      "interval": "1d",
+                      "from_date": "2026-12-12",
+                      "to_date": "2026-12-13",
+                      "as_of": "2026-12-15T12:00:00+05:30",
+                      "replay_at": "2026-12-15T12:00:00+05:30",
+                      "series": {
+                        "provider": "fixture-a",
+                        "mode": "offline_replay",
+                        "provenance": "synthetic",
+                        "adjustment_basis": "comparable"
+                      },
+                      "bars": []
+                    }
+                  },
+                  "market-candles-unavailable": {
+                    "value": {
+                      "instrument": {
+                        "instrument_id": "sim_abc",
+                        "exchange": "NSE",
+                        "symbol": "ABC",
+                        "currency": "INR"
+                      },
+                      "dataset_id": "fixture-v1",
+                      "interval": "1d",
+                      "from_date": "2026-11-16",
+                      "to_date": "2026-11-16",
+                      "as_of": "2026-11-16T12:00:00+05:30",
+                      "replay_at": "2026-12-15T12:00:00+05:30",
+                      "series": null,
+                      "bars": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or ambiguous credential.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks a required scope.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown instrument, or one without market data visible to this account. The cases are indistinguishable.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input. Only code VALIDATION_ERROR may include the optional fields array.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "market-candles-422": {
+                    "value": {
+                      "code": "VALIDATION_ERROR",
+                      "message": "Check the indicated fields.",
+                      "retryable": false,
+                      "trace_id": "tr_005",
+                      "fields": [
+                        {
+                          "path": "as_of",
+                          "code": "out_of_range"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure. Reconcile uncertain writes before retrying.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A required dependency is unavailable. Reconcile uncertain writes before retrying.",
+            "headers": {
+              "X-Request-ID": {
+                "required": true,
+                "schema": {
+                  "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+                  "title": "X-Request-Id",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4305,6 +4826,144 @@
           "status"
         ],
         "title": "Cancelled",
+        "type": "object"
+      },
+      "Candle": {
+        "additionalProperties": false,
+        "description": "A closed bar. at is its close, and id is the stored observation.",
+        "properties": {
+          "id": {
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "At",
+            "type": "string"
+          },
+          "available_at": {
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "Available At",
+            "type": "string"
+          },
+          "open": {
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "title": "Open",
+            "type": "string"
+          },
+          "high": {
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "title": "High",
+            "type": "string"
+          },
+          "low": {
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "title": "Low",
+            "type": "string"
+          },
+          "close": {
+            "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
+            "title": "Close",
+            "type": "string"
+          },
+          "volume": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Volume",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "available_at",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "title": "Candle",
+        "type": "object"
+      },
+      "Candles": {
+        "additionalProperties": false,
+        "description": "One series, ascending by close. A null series means that no bar is visible at as_of.",
+        "properties": {
+          "interval": {
+            "enum": [
+              "1m",
+              "1d"
+            ],
+            "title": "Interval",
+            "type": "string"
+          },
+          "from_date": {
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "From Date",
+            "type": "string"
+          },
+          "to_date": {
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "To Date",
+            "type": "string"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/Instrument"
+          },
+          "dataset_id": {
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "as_of": {
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "As Of",
+            "type": "string"
+          },
+          "replay_at": {
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "Replay At",
+            "type": "string"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Series"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/Candle"
+            },
+            "maxItems": 1000,
+            "title": "Bars",
+            "type": "array"
+          }
+        },
+        "required": [
+          "interval",
+          "from_date",
+          "to_date",
+          "instrument",
+          "dataset_id",
+          "as_of",
+          "replay_at",
+          "series",
+          "bars"
+        ],
+        "title": "Candles",
         "type": "object"
       },
       "Claim": {
@@ -5193,16 +5852,19 @@
               "inputs.F05.segment",
               "inputs.F05.stop",
               "instrument_id",
+              "interval",
               "limit",
               "login",
               "password",
               "preview_id",
               "quantity",
+              "query",
               "question",
               "segment",
               "side",
               "stop",
               "symbol",
+              "symbol_prefix",
               "thread_id",
               "to",
               "to_date",
@@ -5809,6 +6471,70 @@
           "value"
         ],
         "title": "InstantReply",
+        "type": "object"
+      },
+      "Instrument": {
+        "additionalProperties": false,
+        "properties": {
+          "instrument_id": {
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "exchange": {
+            "const": "NSE",
+            "title": "Exchange",
+            "type": "string"
+          },
+          "symbol": {
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Symbol",
+            "type": "string"
+          },
+          "currency": {
+            "const": "INR",
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "exchange",
+          "symbol",
+          "currency"
+        ],
+        "title": "Instrument",
+        "type": "object"
+      },
+      "InstrumentList": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "replay_at": {
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+            "title": "Replay At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Instrument"
+            },
+            "maxItems": 100,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "replay_at",
+          "items"
+        ],
+        "title": "InstrumentList",
         "type": "object"
       },
       "Investigation": {
@@ -7488,6 +8214,43 @@
           "value"
         ],
         "title": "SegmentReply",
+        "type": "object"
+      },
+      "Series": {
+        "additionalProperties": false,
+        "description": "The one source of every bar in a response. No value means live.",
+        "properties": {
+          "provider": {
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Provider",
+            "type": "string"
+          },
+          "mode": {
+            "const": "offline_replay",
+            "title": "Mode",
+            "type": "string"
+          },
+          "provenance": {
+            "enum": [
+              "synthetic",
+              "permitted"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "adjustment_basis": {
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Adjustment Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "mode",
+          "provenance",
+          "adjustment_basis"
+        ],
+        "title": "Series",
         "type": "object"
       },
       "Source": {

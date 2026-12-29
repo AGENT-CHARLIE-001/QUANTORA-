@@ -1,0 +1,12 @@
+{
+  "code": "VALIDATION_ERROR",
+  "message": "Check the indicated fields.",
+  "retryable": false,
+  "trace_id": "tr_005",
+  "fields": [
+    {
+      "path": "as_of",
+      "code": "out_of_range"
+    }
+  ]
+}

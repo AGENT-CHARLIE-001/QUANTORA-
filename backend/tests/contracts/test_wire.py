@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.contracts import common as c
 from app.contracts import investigations as jobs
+from app.contracts import market
 from app.contracts import paper as p
 from app.contracts import portfolio as a
 from app.contracts.events import Event
@@ -44,7 +45,7 @@ def reject(model: type[BaseModel], data: object) -> None:
 
 def test_inventory() -> None:
     rows = re.findall(r"^\| (GET|POST) \| (\S+) \| ([^|]+) \| (\d+)", DOC, re.M)
-    assert len(ROUTES) == len(rows) == 13
+    assert len(ROUTES) == len(rows) == 15
     assert PREFIX == "/api/v1"
     assert PORTFOLIO_WORKFLOWS == {"F01", "F02", "F03", "F05"}
     assert c.ERROR_STATUSES == (401, 403, 404, 409, 413, 422, 429, 500, 503)
@@ -77,6 +78,9 @@ def test_documented_payloads() -> None:
         jobs.InvestigationCommand,
         jobs.Accepted,
         jobs.CompactReport,
+        c.Error,
+        market.InstrumentList,
+        market.Candles,
         c.Error,
     ]
     for model, raw in zip(models, BLOCKS, strict=True):
