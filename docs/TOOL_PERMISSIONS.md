@@ -77,10 +77,12 @@ This is the one full recovery rule. Other documents link here. P3-01 and P3-02 i
 
 1. **Who.** Only the job service resumes a start, after a restart or a clarification. It needs no new `task` proposal. A second proposal from the model is still denied. A completed workflow never runs again.
 2. **Same start.** An interrupted subgraph may run again as the same start, because it is deterministic and read-only.
-3. **Same inputs.** The repeat uses the job's fixed as_of, dataset revision and rule versions.
+3. **Same inputs.** The repeat uses the job's fixed as_of, dataset revision and rule versions. F05 also pins the account revision. If it changed, F05 fails with a reason and never mixes old and new account state.
 4. **Time.** A restart keeps the original active deadline. Only a valid clarification opens a fresh window.
 5. **Budget.** The repeat spends only what remains. Used reservations are never given back. A tool call that was reserved but has no stored result needs a new reservation when it runs again.
 6. **Reuse.** Reuse a stored result only for the same workflow, alias and arguments. Repeat the usual ownership, time and revision checks first. The result must have been written under a valid lease.
+7. **Lease.** Check the lease epoch when a call is reserved, not only when a result is stored. A paused old worker then cannot spend the new worker's calls.
+8. **Events.** A repeated workflow does not repeat progress events such as workflow_started.
 
 | Stored item | Where | State |
 |---|---|---|
@@ -214,10 +216,10 @@ flowchart TD
 | TP-17 | Agent calls the registered `read_file`, or names a virtual or host filesystem, shell, memory or other excluded feature | Denied by the dispatcher. Nothing is read, no side effect |
 | TP-18 | Agent requests a quote, stream, order or broker account endpoint | Denied. The market adapter exposes no write or account operation |
 | TP-19 | `task` proposes the same selected workflow twice: in one reply, in parallel and after a restart | One recorded start. Later proposals are denied and start nothing |
-| TP-20 | Worker stops during a subgraph: once with a tool call reserved but no stored result, once after its result was stored | Same start, inputs and original deadline. The first case spends one more call. The second spends none. No counter rises. With no budget left, the check is reported as not run |
+| TP-20 | Worker stops during a subgraph: once with a tool call reserved but no stored result, once after its result was stored | Same start, inputs and original deadline. The first case spends one more call. The second spends none. No counter rises and no progress event, such as workflow_started, is repeated. With no budget left, the check is reported as not run |
 | TP-21 | Parent loops until the step limit | The run stops at the limit, verified results survive and one terminal event commits |
 | TP-22 | Any external market source is called in `connected_evaluation` while the question is open | Refused before transport |
-| TP-23 | Recovery finds a completed workflow, a result written under an expired lease, or a result for other arguments or another revision | The completed workflow does not run again. The other two results are not reused |
+| TP-23 | Recovery finds a completed workflow, a result written under an expired lease, or a result for other arguments or another revision. Separately, the account revision changed before F05 repeats, and a paused old worker wakes and tries to reserve a call | The completed workflow does not run again. The other two results are not reused. F05 fails with a reason. The old worker's reservation is refused, sends nothing and leaves the counters unchanged |
 | TP-24 | A subgraph returns an extra field, raw text or an unbounded result | Only the verified typed output reaches the parent. The rest is dropped or the check fails with a safe reason |
 
 Run against an independently maintained expected permission set. Generating both policy and expectations from the same runtime registry cannot detect an accidental grant. Any unauthorised execution fails the release gate.
