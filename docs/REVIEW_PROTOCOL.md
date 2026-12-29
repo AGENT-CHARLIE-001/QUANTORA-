@@ -4,7 +4,7 @@
 
 ## 1. Roles and state
 
-The coordinator assigns tasks, checks for overlapping paths and integrates changes. The author implements and supplies evidence. A fresh reviewer who did not author the change verifies it. CA authors receive fresh CB reviewers and CB authors receive fresh CA reviewers. W02 pairs are CA-01 → CB-R-05, CA-02 → CB-R-06 and CB-02 → CA-R-08. Use separate non-author contexts. A lead who authored a change cannot sign its review. A fresh combined reviewer must check interactions across candidates. ChatGPT can inspect published evidence and advise Charlie. The reviewer does not fix their own findings in the candidate. Charlie owns scope and release decisions.
+The coordinator assigns tasks, checks for overlapping paths and integrates changes. The author implements and supplies evidence. A fresh reviewer who did not author the change verifies it. CA authors receive fresh CB reviewers and CB authors receive fresh CA reviewers. The [register](../TASKS.md#dispatch-log) names the current pairs. Use separate non-author contexts. A lead who authored a change cannot sign its review. A fresh combined reviewer must check interactions across candidates. ChatGPT can inspect published evidence and advise Charlie. The reviewer does not fix their own findings in the candidate. Charlie owns scope and release decisions.
 
 | State | Entry condition | Next owner |
 |---|---|---|
