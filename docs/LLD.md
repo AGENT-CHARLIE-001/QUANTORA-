@@ -87,7 +87,7 @@ LIMIT 1001;
 ```
 
 - from_start is 00:00 in Asia/Kolkata on from_date. after_to is 00:00 on the day after to_date. Clamp both to the instant range of the contract, because the first and last dates have no such instant in UTC.
-- Reverse the rows for the response. Row 1,001 means corrupt data: log the dataset and instrument and return the generic 500.
+- Reverse the rows for the response. Row 1,001, or two 1d bars on one Asia/Kolkata date, means corrupt data: log the dataset and instrument and return the generic 500. Never choose one of the two. P2-02 tests both cases.
 - ix_observations_as_of already serves this query: seven equal columns, then the two times in the order requested. No new index or migration. The visible-instrument check is an EXISTS on the same index for each instrument, ordered by symbol and instrument_id with COLLATE "C", with LIMIT 101 to detect too many.
 - When no bar is in range, a second lookup without the date limits decides between series set and series null.
 - Any query that wants a price must filter on kind. Once bars are stored, the newest observation is often not a quote. This applies to the paper service in P2-04.
@@ -112,7 +112,7 @@ Use UTC timestamptz for instants and Asia/Kolkata for session dates. Keep the si
 
 Use JSONB for versioned rule configuration, validated findings and metadata. Store report evidence snapshots only where permitted. For restricted observations preserve permitted references and explain unavailable replay. Financial records remain separate from graph checkpoints and Redis. Run schema migrations once before API workers start. Test upgrades from an empty database and the previous accepted revision.
 
-**Cache contract** — Use one key namespace for all market data: `q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest}`. Percent-encode each ID, so that a colon inside one cannot imitate another key. The digest is SHA-256 over canonical JSON of the exchange, kind, interval, adjustment basis, time range, effective as_of, source revision policy and, for data limited to one account, the account. Look up a key only after authorising the account and its dataset. Never share private keys across accounts. Offline replay needs no cache, because PostgreSQL holds the rows. No cache entry may supply future data. Cache expiry is a performance setting. A fresh cache hit still needs a source-time check. Disable caching where retention is unapproved. Use the authoritative simulated quote revision inside order transactions.
+**Cache contract** — Use one key namespace for all market data: `q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest}`. Percent-encode each ID, so that a colon inside one cannot imitate another key. The digest is SHA-256 over canonical JSON of the dataset content_hash, exchange, kind, interval, adjustment basis, time range, effective as_of, source revision policy and, for data limited to one account, the account. Look up a key only after authorising the account and its dataset. Never share private keys across accounts. Offline replay needs no cache, because PostgreSQL holds the rows. No cache entry may supply future data. Cache expiry is a performance setting. A fresh cache hit still needs a source-time check. Disable caching where retention is unapproved. Use the authoritative simulated quote revision inside order transactions.
 
 ## 4. Paper trading transaction
 
@@ -185,7 +185,7 @@ stateDiagram-v2
 
 ## 6. Provider and failure contracts
 
-- **Budgets** — Three model attempts and eight logical tool calls across the entire investigation. Every retry, repair and fallback request to a model uses one attempt. The model gateway and the tool dispatcher make atomic shared reservations in PostgreSQL before concurrent dispatch. One overall 60-second active deadline. Allow at most 5 seconds per data attempt and 25 seconds per model call, further capped by remaining time. At most two transient retries per logical read with jitter and Retry-After. Skip waits exceeding the deadline. No retries for invalid credentials, input errors or schema violations.
+- **Budgets** — Three model attempts and eight logical tool calls across the entire investigation. Every retry, repair, fallback and model-written summary uses one attempt. The model gateway and the tool dispatcher make atomic shared reservations in PostgreSQL before concurrent dispatch. One overall 60-second active deadline. Allow at most 5 seconds per data attempt and 25 seconds per model call, further capped by remaining time. At most two transient retries per logical read with jitter and Retry-After. Skip waits exceeding the deadline. No retries for invalid credentials, input errors or schema violations.
 - **MCP and REST** — Configure fixed server targets and typed read-only functions. Discover capabilities during an integration probe, pin approved tool names and schemas, and reject unexpected shapes. Validate symbol, interval, exchange, source timestamp, availability, currency and adjustment basis before use. Never merge incompatible sources. A missing integration must not prevent offline startup.
 - **Model** — Submit only explicitly permitted synthetic context. Apply a server-owned tool allowlist, validate Pydantic output, and resolve every evidence ID against the actual snapshot. Use typed facts for numeric rendering. An alternative model consumes the same shared budget. If both fail, return verified calculations or a workflow picker. No hidden fallback to replay.
 - **Tracing** — Structlog fields include request ID, trace ID, workflow, tool alias, elapsed time, retry number, outcome, evidence count and version IDs. Redact on ingestion. Mask before optional Langfuse export and test with canary secrets. Avoid unfiltered callback capture. If safe export fails, retain local metadata only.
@@ -205,7 +205,7 @@ stateDiagram-v2
 
 **Release evidence.** Run Ruff, mypy, Pytest, frontend tests and the offline evaluation runner on the integrated commit. Fail on a newly broken critical case, forbidden tool call, fabricated evidence, real order, future leak, credential disclosure or failed gate. Record case IDs, failures, denominators, prompt/model/dataset revisions, tool counts and latency percentiles. A skipped live run is unverified. Preserve the approved baseline under independent review.
 
-**Parallel ownership.** Codex owns API schema and the Q-001 service. Claude Code owns the typed client, chart and evidence view against a shared mock. One coordinator updates COMMON.md and serialises migrations. Independent review reproduces Q-001, a missing-stop case and an inaccessible trade from the merged candidate. Record commit ID, commands, failures and fixes before release.
+**Parallel ownership.** The [task register](../TASKS.md) names the owner and reserved paths of every module. One coordinator updates COMMON.md and serialises migrations. Independent review reproduces Q-001, a missing-stop case and an inaccessible trade from the merged candidate. Record commit ID, commands, failures and fixes before release.
 
 ### Synthetic candles for the dashboard · P2-00-FIX
 
@@ -246,9 +246,9 @@ Write one line per bar as `observation_id|dataset_id|interval|close time with +0
 
 At the seeded clocks, the Q-001 account at 12:00 on 15 December sees 165 of its 1m bars and 21 of its 1d bars. The fresh account at 10:00 sees 45 and 21. The rest prove that later bars stay hidden.
 
-**Two conflicts to settle before P2-00-FIX.**
+**Two settled points for P2-00-FIX.**
 
-1. datasets.content_hash covers every observation, so new bars change it in two existing rows. The seed then stops on a database filled by an earlier seed, because a dataset row is immutable. This is the intended protection, not a fault. Proposed: accept the two new hashes and recreate local volumes seeded earlier. Do not leave the bars out of the hash or update the row in place.
+1. datasets.content_hash covers every observation, so new bars change it in two existing rows. The seed then stops on a database filled by an earlier seed, because a dataset row is immutable. This is the intended protection, not a fault. CA-00 accepted the two new hashes. An older local volume must be recreated with its owner's agreement. Do not leave the bars out of the hash or update the row in place. After this change, new content needs a new dataset ID.
 2. An existing seed test reads the newest observation without filtering on kind. The bar that closes at 10:00 ties with quote q7. That test needs `kind = 'quote'`.
 
 The labelled evaluation cases carry their own records and do not read these rows.

@@ -49,7 +49,7 @@ A workflow must also have permission for every underlying read. F01, F02, F03 an
 
 ## 3. Access and portfolio
 
-**GET /health** — Return `{"status":"ready"}` only if mandatory persistence and quota enforcement are ready. Return 503 with a generic unavailable code otherwise. Optional cloud adapters never block offline startup.
+**GET /health** — Return `{"status":"ready"}` only if mandatory persistence and quota enforcement are ready. Return 503 with a generic unavailable code otherwise. This includes the time while the investigation worker refuses to start, for example because its tool list differs from the approved one. POST /investigations then also returns 503 and creates no job. A missing model does not cause this. Optional cloud adapters never block offline startup.
 
 **POST /auth/token** — Input `{"login":"demo-learner","password":"<local-password>"}`. Verify the server-generated local credential. Return `{"access_token":"<jwt>","token_type":"Bearer","expires_in":900}`. Proposed 15-minute lifetime. Verify signature, approved algorithm, issuer, audience, expiry and subject. Login again after expiry. Return the same 401 for unknown user or bad password. No sign-up or refresh endpoint in v1.
 
@@ -319,7 +319,7 @@ For a pause, emit needs_clarification with field, question and revision, then cl
 
 ## 7. Errors, CLI and test gates
 
-Only 422 VALIDATION_ERROR may include optional fields. See the [canonical validation error](../contracts/examples/validation-422.json). Supply 1–32 entries with an allowlisted schema path and machine code. Omit fields when absent. Map unknown keys to a safe enclosing path. Never echo rejected values, arbitrary keys or raw exceptions. Header problems use the paths Idempotency-Key and Last-Event-ID. Missing and foreign resources retain the same generic 404. A malformed ID in the path returns that 404 too, never a 422.
+Only 422 VALIDATION_ERROR may include the optional fields array. See the [canonical validation error](../contracts/examples/validation-422.json). Supply 1–32 entries with an allowlisted schema path and machine code. Omit fields when absent. Map unknown keys to a safe enclosing path. On every route with query parameters, an unknown parameter is a 422 with path query and code unexpected_field, and a repeated parameter is a 422 with its own path and code duplicate, even when both values are equal. Never echo rejected values, arbitrary keys or raw exceptions. Header problems use the paths Idempotency-Key and Last-Event-ID. Missing and foreign resources retain the same generic 404. A malformed ID in the path returns that 404 too, never a 422.
 
 ```json
 {"code":"PREVIEW_STALE","message":"The replay price changed. Review a new preview before confirming.","retryable":false,"trace_id":"tr_001"}
@@ -371,7 +371,7 @@ Proposed for revision 1.0.0-draft.6, which has 15 operations and is not frozen. 
 
 | Query | Rule |
 |---|---|
-| symbol_prefix | Optional, 1 to 32 characters without whitespace. Matches the start of the symbol literally and case-sensitively. `%` and `_` have no special meaning |
+| symbol_prefix | Optional, 1 to 32 characters without whitespace. An empty value, `symbol_prefix=`, is a 422 and does not mean no filter. Omit the parameter instead. Matches the start of the symbol literally and case-sensitively. `%` and `_` have no special meaning |
 
 Sort by symbol, then instrument_id, in code point order. Return at most 100 and no cursor. If more than 100 match, return 422 with path symbol_prefix and code out_of_range, so the caller types more characters and never receives a shortened list. No match is 200 with items []. The example is the whole answer for the Q-001 account.
 
@@ -429,10 +429,11 @@ A longer range is a 422, never a shortened answer. No response holds more than 1
 There is no bar for 15 December, because at 12:00 that session has not closed.
 
 - **Clock.** Return a bar only if its close and its available_at are both at or before as_of. When a bar has several revisions, the one with the latest available_at not after as_of wins, then the greatest source_revision in code point order. An earlier as_of therefore gives the same answer whenever it is asked.
-- **Time.** `at` is the close and identifies the bar, as in Source.at. A 1m bar covers the minute up to and including `at`, so a fill at 10:15:00 belongs to the 1m bar that closes at 10:15. The open time is not stored and not sent. Compare instants, not their text.
-- **Bars.** Ascending by `at`, no two alike. Prices use Price and volume uses Count, in shares. `id` is the stored observation and fixes the exact revision.
+- **Time.** `at` is the close and identifies the bar, as in Source.at. A 1m bar covers the minute up to and including `at`, so a fill at 10:15:00 belongs to the bar that closes at 10:15. A fill at the exact opening instant of a session, such as 09:15:00, belongs to the first bar. A fill without a bar has no chart marker, but its table still shows it. P2-02 must convert a source with another minute convention to this one. The open time is not stored and not sent.
+- **Text of as_of.** Return it exactly as sent. When it was omitted, it equals replay_at. Compare instants, not their text.
+- **Bars.** Ascending by `at`, no two alike. For 1d there is at most one bar for each Asia/Kolkata date, whatever its closing time. No rule depends on a 15:30 close. Prices use Price and volume uses Count, in shares. `id` is the stored observation and fixes the exact revision.
 - **One series.** Every bar shares the provider, mode, provenance and adjustment basis in `series`. The server selects them. Bars from any other source are left out, never mixed in.
-- **Labels.** mode is offline_replay or connected_evaluation, and provenance is synthetic or permitted, meaning recorded data approved for use. **No value means live.** Show provenance beside the chart and call synthetic prices simulated. A future live source needs a new value and a new contract revision, so an older client refuses it instead of mislabelling it.
+- **Labels.** mode is always offline_replay, and provenance is synthetic or permitted, meaning recorded data approved for use. **No value means live.** Show provenance beside the chart and call synthetic prices simulated. A future live source needs a new value and a new contract revision, so an older client refuses it instead of mislabelling it.
 
 | What the user should see | Response |
 |---|---|
@@ -443,6 +444,10 @@ There is no bar for 15 December, because at 12:00 that session has not closed.
 | Service failure | 500 or 503 |
 
 **Gaps** — A missing bar is left out. Never fill, interpolate or carry a price forward. The contract cannot tell a minute without trades from missing data, so the client must not claim either. A 1d request does not build today's bar from 1m bars.
+
+**Stale or partial** — No field says that a series is stale or partial, and no age limit is approved. A weekend and a session whose bars are missing both give an empty range. The client shows the close of the last bar beside as_of and never calls a series current or complete.
+
+**404 in the client** — When the user comes from a trade they own, show this 404 as no market data. The trade and its amounts stay visible. For any other ID say not found, because the cases look the same.
 
 ### Errors, headers and limits
 
@@ -459,12 +464,13 @@ Check in this order: credential, scope, parameters, as_of against the clock, the
 | Range too long for the interval | 422 VALIDATION_ERROR | to_date, out_of_range |
 | as_of after replay_at | 422 VALIDATION_ERROR | as_of, out_of_range |
 | More than 100 instruments match | 422 VALIDATION_ERROR | symbol_prefix, out_of_range |
+| Repeated parameter, even with equal values | 422 VALIDATION_ERROR | Its name, duplicate |
 | Unknown parameter, such as provider or account_id | 422 VALIDATION_ERROR | query, unexpected_field. The name is not repeated |
 | Unknown instrument, or one not visible to this account | 404 NOT_FOUND, always the same body | None |
-| A stored bar does not fit the wire types, or more than 1,000 bars are found | 500 | None. Never drop, round or shorten |
+| A stored bar does not fit the wire types, two 1d bars share a date, or more than 1,000 bars are found | 500 | None. Never choose, drop, round or shorten |
 | Database unavailable | 503 | None |
 
-A malformed ID in the query is a 422, as in a command body. Only an ID in the path turns into a 404. The new allowlisted paths are query, symbol_prefix and interval.
+A malformed ID in the query is a 422, as in a command body. Only an ID in the path turns into a 404. The new allowlisted paths are query, symbol_prefix and interval. A principal without an account must not receive this 404. P2-01 settles that answer for all routes.
 
 ~~~json
 {
@@ -477,18 +483,6 @@ A malformed ID in the query is a 422, as in a command body. Only an ID in the pa
 ~~~
 
 - **Headers.** X-Request-ID and Cache-Control: no-store, as for all account data. No ETag. A server cache never changes this.
-- **HEAD.** The framework answers HEAD on every GET. It runs the same checks and returns the same status and headers without a body. It is not a separate operation and is not in the export.
-- **Rate.** No quota and no 429, as for GET /portfolio and GET /trades. The work is one indexed query with a fixed row limit and never spends a provider's quota. Adding a quota later is a contract change.
+- **HEAD.** If the server answers HEAD, it runs the same checks as GET and returns the same status and headers without a body. Otherwise it returns 405. HEAD is not a separate operation and is not in the export. P2-01 tests it on the locked framework version.
+- **Rate.** No quota and no 429, as for GET /portfolio and GET /trades. The work is a small fixed number of bounded queries and never spends a provider's quota. Adding a quota later is a contract change.
 - **Size.** The largest answer has 1,000 bars, about 0.2 MiB with the seeded IDs, against the client's safety limit of 16 MiB.
-
-### Alternatives rejected
-
-| Choice | Rejected | Reason |
-|---|---|---|
-| portfolio:read | A new market:read scope | The database checks api_keys.scopes against a fixed list, so a new scope needs a migration. No stored key or token needs to change |
-| Inclusive session dates | from and to instants | GET /trades already uses inclusive dates. No half-open edge at a bar close, and as_of gives the cut within a day |
-| 422 above 100 instruments | A cursor | A cursor must be bound to the principal, the filter and a moving clock. The seeded data has one instrument |
-| Source once per response | Reusing Source with Bar for each row | Rows could then disagree, and each would repeat the same identity |
-| Server selects the source | provider, mode or basis parameters | Only one of each exists. A caller must not steer provider selection |
-| 1m and 1d | 5m, 15m and others | Only these two are used by the fixtures. Another interval can be added in a later revision |
-| No open time | A calculated opens_at | It is not stored, and a calculated value would look like evidence |
