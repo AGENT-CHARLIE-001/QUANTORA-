@@ -1,25 +1,25 @@
 # QUANTORA · Claude Code session entry point
 
-**26 December 2026 · W02 only.** Verify your role from Charlie’s prompt. Read the current [dispatch](TASKS.md#dispatch-log), [shared context](COMMON.md), [review protocol](docs/REVIEW_PROTOCOL.md) and [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) on `docs/claude-w02-handoff`. Read relevant design and feature sections at the pinned code base. The archive preserves history. Earlier staffing instructions and holds have been replaced.
+**29 December 2026 · W04 preparation only.** Verify your role from Charlie’s prompt. Read the current [dispatch](TASKS.md#dispatch-log), [shared context](COMMON.md), [review protocol](docs/REVIEW_PROTOCOL.md) and [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) on `docs/claude-w04-prep`. Read relevant design and feature sections at the pinned base. The archive preserves history. Earlier staffing instructions and holds have been replaced.
 
 ## Bootstrap in either checkout
 
-1. Check the remote points to AGENT-CHARLIE-001/QUANTORA-. Run `git status --short --branch`, `git worktree list` and `git fetch origin`. Preserve existing changes. Use `git rev-parse origin/docs/claude-w02-handoff` to identify the coordination revision. Check intervening commits for later assignments.
-2. The code baseline is `0c60ce1a538f184bdd03b663e65d67829a104cfa`. Compare origin/main and the assigned remote feature tip to this SHA before first use. If the feature tip has advanced, inspect its history and confirm continuity with CA-00 before writing. Never reset or force-push.
-3. Keep coordination in its own checkout. Read instructions with `git show <handoff-sha>:TASKS.md` and the same syntax for other documents. Give each writer the exact dispatch record and pinned coordination revision. W01 instructions on old feature snapshots cannot assign new work.
-4. From a clean parent checkout create a distinct worktree per writer, for example `git worktree add --track -b feature/p1-05-ca01 ../w02-ca01 origin/feature/p1-05-ca01` for the first CA-01 checkout only. Reuse an existing assigned worktree after verifying it. Isolate Compose projects, ports, credentials, volumes, PostgreSQL databases and Redis prefixes.
+1. Check the remote points to AGENT-CHARLIE-001/QUANTORA-. Run `git status --short --branch`, `git worktree list` and `git fetch origin`. Preserve existing changes. Use `git rev-parse origin/docs/claude-w04-prep` to identify the coordination revision. Check intervening commits for later assignments.
+2. The code baseline is main `11a630daf425059f0e0e05c556aec6dbdf6bfd47`. Documentation branches start at the coordination commit named in the dispatch. If an assigned tip has advanced, inspect its history and confirm continuity with CA-00 before writing. Never reset or force-push.
+3. Keep coordination in its own checkout. Read instructions with `git show <coordination-sha>:TASKS.md` and the same syntax for other documents. Old instructions on feature snapshots cannot assign new work.
+4. Create a distinct worktree per writer under the shared QUANTORA-worktrees folder. Isolate Compose projects, ports, credentials, volumes, PostgreSQL databases and Redis prefixes. Never use the owner's real `.env` for a test.
 
-## Session A · CA-00 · New session
+## Session A · CA-00
 
-Own shared status only on the coordination branch. Launch CA-01 for P1-05 and CA-02 for P1-06 concurrently in their own worktrees. CA-01 alone writes migrations. CA-02 exports existing contracts. No changes to wire models or dependency locks. Session B runs P1-08 in parallel. Assign fresh CA-R-08 after its candidate arrives.
+Own shared status, integration and the coordination documents. Direct CA-01, CA-02 and CA-03 on their reserved paths only. Review Session B's documents and client work with fresh non-authors.
 
-## Session B · CB-00 · Existing frontend session
+## Session B · CB-00
 
-W01 frontend work is closed. Launch CB-02 for P1-08 only, with networking disabled and synthetic inputs. Report checkout acknowledgement and candidate SHA to CA-00 through Charlie. Assign fresh CB-R-05 and CB-R-06 independently as each candidate arrives. Do not begin P1-07.
+Direct CB-01 and CB-02 on their reserved paths only. Review Session A's work with fresh non-authors, including the contract design before any contract code. Keep review records outside the candidate.
 
 ## Completion
 
-Use the checks and handoff in the register. Publish only your assigned feature branch after inspecting the diff. Include exact SHA, paths, commands and exit codes, failures, skipped checks, risks, rollback and path release. Do not edit another worker’s branch. No merge, provider calls, credentials in logs, contract freeze or W03. A fresh reviewer verifies combined behaviour later.
+Exchange records in the QUANTORA-worktrees folder with the W03-CLOSE- and W04-PREP- prefixes. Include exact SHA, paths, commands and exit codes, failures, skipped checks, risks, rollback and path release. Do not edit another worker’s branch. No merge to main, W04 product work, provider calls, contract freeze or credentials in logs. A fresh reviewer verifies the combined candidate.
 
 ## Client implementation when assigned
 

@@ -1,6 +1,6 @@
 # QUANTORA · Subagent execution plan
 
-**Status — W01 merged, W02 ready for parallel pickup.** Use this guide with the [task register](../TASKS.md), [shared decisions](../COMMON.md), [delivery gates](DEVELOPMENT_PLAN.md) and [review protocol](REVIEW_PROTOCOL.md). The register controls exact write paths, dependencies and acceptance IDs. This plan schedules the work. A slot is a role that can be filled by a new session each wave.
+**Status, 29 December 2026 — W01 to W03 merged. W04 preparation active. W04 not dispatched.** Use this guide with the [task register](../TASKS.md), [shared decisions](../COMMON.md), [delivery gates](DEVELOPMENT_PLAN.md) and [review protocol](REVIEW_PROTOCOL.md). The register controls exact write paths, dependencies and acceptance IDs. This plan schedules the work. A slot is a role that can be filled by a new session each wave.
 
 ## Command and review
 
@@ -12,7 +12,7 @@
 | CA-02 | Wire contracts, market adapters, durable jobs and SSE | Owns examples during P1-02. A consumer requests revisions through CA-00 |
 | CA-03 | Evaluation data, analytics, CLI and evaluation runner | Derive labels from specifications before implementing calculations. A separate reviewer recalculates expected values and approves baseline changes |
 | CB-01 | Client, dashboard, reports, chat, UI tests and demo | Consume the reviewed contract. Never edit canonical examples |
-| CB-02 | Offline probes, simulator, strategy drift and trading psychology | Backend access limited to P1-08, P2-04 and P3-04 when assigned. No schema changes |
+| CB-02 | Provider documents, offline probes, simulator, strategy drift and trading psychology | Backend access limited to P1-08, P2-04 and P3-04 when assigned. No schema changes |
 | CB-03 | Optional independent scenario preparation | Read-only. Return test ideas to CB-00. No reserved implementation files |
 | CA-R / CB-R | Fresh Claude Code reviewer for the opposite team's row | Read-only candidate, fresh context per review. Queue reviews when busy |
 | Combined reviewer | Independent verification of the integrated candidate at each gate | Select a fresh session with no authorship of the combined change. Record verdict separately |
@@ -26,9 +26,10 @@ Tasks in one row can run concurrently after their own prerequisites are accepted
 | Wave | Day | Session A writers | Session B writers | Handoff |
 |---|---|---|---|---|
 | W01 | 1 | Historical CX team · P1-01, P1-02, P1-04 | Historical CC team · P1-03 | Merged at 0c60ce1. No remaining reservations |
-| W02 | 2 | CA-01 → P1-05<br>CA-02 → P1-06 | CB-02 → P1-08 | Publish schema and check migration head. Record probe eligibility. |
-| W03 | 2 | — | CB-01 → P1-07 | G1 · Parse success and denial examples. |
-| W04 | 3–4 | CA-01 → P2-01<br>CA-02 → P2-02<br>CA-03 → P2-03 | CB-01 → P2-06 | Agree on market and risk inputs. Dashboard can continue during W05. |
+| W02 | 2 | CA-01 → P1-05<br>CA-02 → P1-06 | CB-02 → P1-08 | Merged at 7b2cb68 |
+| W03 | 2 | CA-01, CA-02 and CA-03 corrections and generator | CB-01 → P1-07<br>CB-02 → P1-08-C02 | Merged at 11a630d. G1 closed under D-009, contract not frozen |
+| W04 preparation | — | CA-01 → P2-00-DEPS, P2-00-ENV<br>CA-02 → P2-00-API<br>CA-03 → P2-00-EVAL, P2-00-FIX, P2-00-TYPES | CB-02 → P2-00-PROV<br>CB-01 → P2-00-ARCH, P2-00-CLIENT | Combined preparation candidate reviewed, not merged |
+| W04 | 3–4 | CA-01 → P2-01<br>CA-02 → P2-02<br>CA-03 → P2-03 | CB-01 → P2-06 | Starts only on Charlie's dispatch. Agree on market and risk inputs. Dashboard can continue during W05. |
 | W05 | 4 | CA-01 → P2-05 | CB-02 → P2-04 | Verify owned retrieval and one financial effect per confirmation. |
 | W06 | 5 | CA-00 → P2-07 | — | G2 · Combine simulator and seeded Q-001. |
 | W07 | 6–7 | CA-01 → P3-01<br>CA-02 → P3-02<br>CA-03 → P3-06 | CB-01 → P3-05 | Publish graph interfaces. CLI and reports may continue during W08. |
@@ -58,7 +59,7 @@ flowchart TD
     D["P1-04 Evaluation labels"] --> G
 ```
 
-W02 has three ready tasks. CA-01 and CA-02 use separate worktrees while CB-02 prepares offline probes. Each can start on the pinned main commit without waiting for another W02 candidate. CB-R-05 and CB-R-06 review Session A. CA-R-08 reviews Session B. W03 waits for the accepted schema, explicit dispatch and the generator tooling decision. G1 remains pending.
+This diagram records Phase 1, now closed. The [register](../TASKS.md#dispatch-log) holds the W04 preparation order.
 
 ## Context to supply
 

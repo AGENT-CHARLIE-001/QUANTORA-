@@ -37,6 +37,8 @@ acceptance_ids: ["<feature and test IDs>"]
 integration_order: "<dependency position>"
 ```
 
+**Contract changes.** The contract stays a draft until Charlie freezes it. Every change needs a published design approved by the opposite session before code, a new draft revision, regenerated artifacts, consumer regression tests and an independent review of the exact commit (D-009).
+
 Check parent directories as well as identical filenames when comparing scopes. A directory reservation covers its descendants. Include tests, generated files, migrations, manifests and lockfiles. Two writers may read the same document. Only the assigned owner may change it. Use isolated services for destructive fixture tests.
 
 **Example** — Session A receives the seeded Q-001 API and backend test paths. Session B receives the client and chart paths. The contract owner publishes the agreed mock and SHA once. If the client needs an extra field, log a request with sample input, desired output and compatibility impact. Keep using the current fixture for unaffected UI work. After review, publish one revised contract, regenerate affected clients and rerun both suites.
