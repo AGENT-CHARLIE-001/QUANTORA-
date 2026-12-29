@@ -94,7 +94,7 @@ No path appears twice. compose.yaml, CI, migrations, probes and frontend manifes
 | D-012 | Provider roles as set in docs/PROVIDER_ARCHITECTURE.md. All activation flags stay false. Mistral disabled. Deferred: embeddings, reranking, vector databases, pgvector, persistent agent memory, autonomous research, cloud deployment, real trading | Accepted by Charlie |
 | D-013 | Two read-only dashboard operations: GET /api/v1/market/instruments and GET /api/v1/market/candles. Resolves C01-D1 (server-provided bars, never browser access to a provider) and C01-D2 (instrument selection through a bounded route over the account's own dataset. F04 keeps its own claim resolution) | Accepted by Charlie. Exact design pending review |
 
-D-011 does not change the clarification rule in SECURITY section 5: waiting for the user is not execution, a valid clarification opens a new active window, and used calls are never given back. CB-01 states this once in AGENT_WORKFLOWS. **Open question for Charlie, due before P3-01:** his ruling says 60 seconds total, so he should confirm that a clarification may open a new window.
+D-011 does not change the clarification rule in SECURITY section 5: waiting for the user is not execution, a valid clarification opens a new active window, and used calls are never given back. CB-01 states this once in AGENT_WORKFLOWS. His ruling says 60 seconds total, so this is open question Q-1 below.
 
 **Mandatory acceptance criteria for ARGUS runtime tasks (P3-01, P3-02, P5-01). Recorded now, not implemented now.**
 
@@ -145,7 +145,7 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | GAP-M7 | Medium | Elapsed time must use a monotonic clock, apart from the clock offset in I-1 | Open | CA-01, P2-01. CA-02, P2-02. Future streaming task |
 | GAP-M8 | Medium | No numeric staleness limits exist | Open. Values need approval before use | CB-02 proposes, CA-02 applies, before P2-02 |
 | GAP-M9 | Medium | Rules for WebSocket reconnect, order, backpressure and TLS are missing | Open. Blocks streaming | Text: CB-02, P2-00-PROV. Code: future streaming task |
-| GAP-M10 | Medium | The probe gate expects UPSTOX_ACCESS_TOKEN and has no OpenRouter or Groq entry | Open. Blocks connected probes | CB-02, needs a reservation for backend/scripts/probes/ and backend/tests/probes/ before any connected probe |
+| GAP-M10 | Medium | The probe gate expects UPSTOX_ACCESS_TOKEN, has one nse_mcp entry for two planned NSE servers and has no OpenRouter or Groq entry | Open. Blocks connected probes | CB-02, needs a reservation for backend/scripts/probes/ and backend/tests/probes/ before any connected probe |
 | GAP-M11 | Medium | Private-use market data must not reach learner or reviewer accounts | Open. Blocks personal_live | Text: CB-02, P2-00-PROV. Enforcement: CA-01, P2-01 and the future live task |
 | GAP-M12 | Medium | Built-in summarisation makes extra calls and saves history | Excluded by D-010. Enforcement open | P3-01 |
 | GAP-M13 | Medium | Default saved agent state conflicts with checkpoint privacy | Open | CA-02, P3-02 |
@@ -159,7 +159,7 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | GAP-L5 | Low | F02 and F03 wording in AGENT_WORKFLOWS. This replaces "unreserved" in W03-D8 | Open | CB-01, P2-00-ARCH |
 | GAP-L6 | Low | HEAD behaviour undocumented | Open | Text: CB-02, P2-00-PROV. Tests: CA-01, P2-01, D-7 |
 
-**Due points changed on 29 December.** The rows below keep their text. This table decides where they differ. No due point moved later.
+**Due points changed on 29 December.** The rows below keep their text. This table decides where they differ. No due point moved later, with one exception. P105-C01R2-F1 to F3 and P105-F6 were due before P2-01 and are now due in its first commit, because P2-01 is the first task that may edit those files.
 
 | Findings | Now due in | Reason |
 |---|---|---|
@@ -167,6 +167,16 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | P107-F3, P107-F5, W03-COMB-F1 and the returned investigation ID check of P107-F1 | P2-00-CLIENT, CB-01 | Same files. P2-06 does not reserve the client. The stream part of P107-F1 stays with P4-03 |
 | P102-C05-F2, model part | P2-00-API, CA-02 | The contract models are reserved there. The logging part stays with CA-01 in P2-01 |
 | P105-C01R2-F1 to F3, P105-F6, I-2, I-3 | P2-01, CA-01, as its first commit | The P2-01 row now lists the database, migration and Compose paths. They take effect only when Charlie dispatches P2-01 |
+
+**Open questions for Charlie.** None blocks the preparation work. The safer answer applies until he rules.
+
+| ID | Question | Until then | Needed before |
+|---|---|---|---|
+| Q-1 | May a valid clarification open a new 60-second window, or is 60 seconds the total for the whole investigation? | The accepted text stands. No runtime exists | P3-01 |
+| Q-2 | May Upstox REST be called in connected_evaluation, which is limited to synthetic inputs? | Not permitted | Any connected probe |
+| Q-3 | Confirm the status rule: completed with a stated limitation when only the written explanation is missing, partial only when a selected workflow failed or is incomplete. It follows the contract and corrects the feature specification | Contract rule applies | P3-01 |
+| Q-4 | Approve the judge calibration numbers in docs/EVALUATION_STRATEGY.md section 7 | Judge scores are informational | P5-03 |
+| Q-5 | Approve numeric staleness limits, once CB-02 proposes them (GAP-M8) | No value is assumed | P2-02 |
 
 **W04 remains unauthorised.** Ownership for P2-01, P2-02, P2-03 and P2-06 is proposed in the P2 table and starts only on Charlie's dispatch.
 
