@@ -74,7 +74,7 @@ This is an explicit exception to the PRD requirement for a frozen response contr
   acceptance: "P1-07 drift check passes. Generator output only, no hand edit."
 - task: "P2-00-CLIENT"
   write_paths: ["frontend/src/api/ except generated/","frontend/tests/api/"]
-  acceptance: "F08, Q-001. Both operations typed and tested. P107-F3, P107-F5, W03-COMB-F1 and the returned investigation ID check fixed with tests. No screen."
+  acceptance: "F08, Q-001. Both operations typed and tested. P107-F3, P107-F5, W03-COMB-F1 and the returned investigation ID check fixed with tests. A candles answer whose instrument, interval or dates differ from the request is refused. No screen."
 - task: "P2-W04-PREP-COMB"
   write_paths: []
   acceptance: "Merge verified commits only, no other edit. Every gate passes on the combined tree. Fresh combined review. Not merged to main."
@@ -823,12 +823,12 @@ CA and CB identify Claude Code Sessions A and B. R requires a fresh non-author. 
 
 | ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
 |---|---|---|---|---|---|---|---|---|---|
-| P2-01 | 3 | W04 | CA-01 | CB-R | A | P1-05, P1-06 | `backend/app/core/`<br>`backend/app/modules/access/`<br>`backend/tests/access/`<br>`backend/app/db/`<br>`backend/tests/db/`<br>`backend/alembic/`<br>`compose.yaml` | G2 | JWT, API keys, scopes, health, login, ownership, size, rate and time limits. Check safe error envelopes. Also W03-G2, I-2, I-3, D-7, D-8, D-10, P105-C01R2-F1 to F3, P105-F6 and the logging part of P102-C05-F2. |
+| P2-01 | 3 | W04 | CA-01 | CB-R | A | P1-05, P1-06 | `backend/app/core/`<br>`backend/app/modules/access/`<br>`backend/tests/access/`<br>`backend/app/db/`<br>`backend/tests/db/`<br>`backend/alembic/`<br>`compose.yaml` | G2 | JWT, API keys, scopes, health, login, ownership, size, rate and time limits. Check safe error envelopes. Define the answer for a principal without an account on every route. It must not be the 404 that GET /market/candles uses for no market data. Also W03-G2, I-2, I-3, D-7, D-8, D-10, P105-C01R2-F1 to F3, P105-F6 and the logging part of P102-C05-F2. |
 | P2-02 | 3 | W04 | CA-02 | CB-R | A | P1-04, P1-06 | `backend/app/modules/market/`<br>`backend/app/integrations/market/`<br>`backend/tests/market/` | F04, F05 | Fixture source and isolated Upstox and NSE MCP read ports. Reject stale or future inputs and test bounded retries. |
 | P2-03 | 3 | W04 | CA-03 | CB-R | A | P1-02, P1-04 | `backend/app/modules/analytics/`<br>`backend/app/modules/rules/`<br>`backend/tests/analytics/` | F01, F02, F03, F05 | Decimal reconstruction, comparisons, strategy checks and versioned risk rules. Test exact thresholds. |
 | P2-04 | 4 | W05 | CB-02 | CA-R | B | P1-05, P2-03 | `backend/app/modules/paper/`<br>`backend/tests/paper/` | F06, S09 | Implement portfolio, trades, preview, confirm and advance. Race keys, test rollback, expiry and intraday close versus delivery carry. Reconcile cash and ledger, I-6. |
 | P2-05 | 4 | W05 | CA-01 | CB-R | A | P2-01, P2-03 | `backend/app/modules/investigations/`<br>`backend/tests/investigations/` | Q-001, F09 | Seed a fixture-only investigation service with owned retrieval and evidence. Test missing stop and foreign 404. |
-| P2-06 | 3–4 | W04 | CB-01 | CA-R | B | P1-07 | `frontend/src/dashboard/`<br>`frontend/src/paper/`<br>`frontend/tests/dashboard/`<br>`frontend/tests/paper/` | F06, F08 | Render ECharts with table and evidence drawer. Require explicit confirmation and show stale preview errors. |
+| P2-06 | 3–4 | W04 | CB-01 | CA-R | B | P1-07 | `frontend/src/dashboard/`<br>`frontend/src/paper/`<br>`frontend/tests/dashboard/`<br>`frontend/tests/paper/` | F06, F08 | Render ECharts with table and evidence drawer. Require explicit confirmation and show stale preview errors. For candles, check for a null series first, and show unavailable, empty and simulated data differently. |
 | P2-07 | 5 | W06 | CA-00 | CB-R | I | P1-08, P2-02, P2-04, P2-05, P2-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G2 | Wire first slice and paper endpoints. Verify Q-001, cross-account denial and cash 100000 → 80000 → 100500. |
 
 ## P3 · Bounded workflows and reports
