@@ -38,3 +38,23 @@ export function fillEvidence({ sources }: Report, { fill_id, order_id }: Schemas
   )
   return source?.id ?? null
 }
+
+/** Whether the report examined this trade at all. */
+export function covers({ workflow_results: { F01, F02 } }: Report, tradeId: string) {
+  if (F01 && 'trade_id' in F01 && F01.trade_id === tradeId) return true
+  return !!F02 && 'assessments' in F02 && F02.assessments.some(({ trade_id }) => trade_id === tradeId)
+}
+
+/** Why an investigation has no report, in words. */
+export function unfinished(investigation: Exclude<Schemas['Investigation'], Report>) {
+  switch (investigation.status) {
+    case 'needs_clarification':
+      return 'The investigation is waiting for an answer.'
+    case 'failed':
+      return `The investigation failed. ${investigation.error.message} Trace ID ${investigation.error.trace_id}.`
+    case 'cancelled':
+      return 'The investigation was cancelled.'
+    default:
+      return 'The investigation has not finished. Refresh to read it again.'
+  }
+}
