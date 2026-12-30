@@ -23,6 +23,24 @@ All paths are relative to `/api/v1`. The exported paths and `stream_url` already
 - Return X-Request-ID on every response. A trace_id correlates an investigation or failed command with local logs. Never include private reasoning. Use Cache-Control: no-store for account data, credentials and streams.
 - The server controls mode. `offline_replay` uses seeded inputs and labelled recorded steps. `connected_evaluation` uses approved model calls on eligible synthetic data. Degradation preserves mode and adds limitations. No local model or real trading route exists.
 
+### Browser access
+
+The browser client runs on another origin than the API, so the API answers with CORS headers. P2-01 implements and tests this in a test app. P2-07 repeats the tests on the real app and in a browser.
+
+| Subject | Rule |
+|---|---|
+| Origin | Only the one origin in the server setting `ALLOWED_ORIGIN`, compared exactly with scheme, host and port. Compose sets `http://127.0.0.1:` plus UI_PORT, so `http://localhost` is another origin and is refused |
+| Wildcard | None. Never send `*` for origins, methods, headers or exposed headers, and never copy an unchecked Origin into the answer |
+| Methods | GET and POST |
+| Request headers | Authorization, X-API-Key, Content-Type, Idempotency-Key and Last-Event-ID. Accept, Accept-Language and Content-Language need no permission, and the server may list them too |
+| Exposed response headers | X-Request-ID and Retry-After |
+| Cookies | None. The client sends its credential in a header and uses `credentials: 'omit'`. Never send Access-Control-Allow-Credentials |
+
+- **Preflight.** This is an OPTIONS request with Origin and Access-Control-Request-Method. Answer it before authentication, quotas and handlers, because a browser sends no credential with it. An allowed one gets 200 with Access-Control-Allow-Origin, Access-Control-Allow-Methods and Access-Control-Allow-Headers as in the table. A refused origin, method or header gets 400. A refused origin never receives Access-Control-Allow-Origin. The body has no meaning and is not the error envelope. Preflight is not an operation and is not in the export.
+- **Other responses.** Every response to the allowed origin carries Access-Control-Allow-Origin and the exposed headers, including 401, 413, 422, 429, 500 and 503. Without them the browser hides the error, its trace_id and Retry-After from the client.
+- **Caching.** Send `Vary: Origin` whenever Access-Control-Allow-Origin is sent.
+- **Not access control.** A request from another origin, or without an Origin, gets no CORS permission but is otherwise handled as usual. Credentials, scopes and ownership still decide every request.
+
 ## 2. Endpoint inventory
 
 Scope names are exact. Local login and the simulation clock serve the local demo. The proposed replay permission is separate from paper confirmation.
@@ -479,7 +497,7 @@ A malformed ID in the query is a 422, as in a command body. Only an ID in the pa
 }
 ```
 
-- **Headers.** X-Request-ID and Cache-Control: no-store, as for all account data. No ETag. A server cache never changes this.
+- **Headers.** X-Request-ID and Cache-Control: no-store, as for all account data. [Browser access](#browser-access) applies. No ETag. A server cache never changes this.
 - **HEAD.** If the server answers HEAD, it runs the same checks as GET and returns the same status and headers without a body. Otherwise it returns 405. HEAD is not a separate operation and is not in the export. P2-01 tests it on the locked framework version.
 - **Rate.** No quota and no 429, as for GET /portfolio and GET /trades. The work is a small fixed number of bounded queries and never spends a provider's quota. Adding a quota later is a contract change.
 - **Size.** The largest answer has 1,000 bars, about 0.2 MiB with the seeded IDs, against the client's safety limit of 16 MiB. The contract sets no general limit for a response or an event frame yet.
