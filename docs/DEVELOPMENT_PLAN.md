@@ -1,6 +1,6 @@
 # QUANTORA · Fourteen-day development plan
 
-**Planning baseline · 23 December 2026** · Day 1 begins at implementation kickoff. These are targets. Track actual assignments and evidence in [TASKS.md](../TASKS.md). The [PRD](QUANTORA-PRD.md) defines scope and [COMMON.md](../COMMON.md) identifies which contract governs each decision.
+**Planning baseline · 23 December 2026** · W01 merged at 0c60ce1. W02 merged at 7b2cb68 and W03 at 11a630d. Phase 1 closed on 29 December 2026 as foundation complete, with the contract still a draft (D-009). Day numbers are relative to kickoff. These are targets. Track actual assignments and evidence in [TASKS.md](../TASKS.md). The [PRD](QUANTORA-PRD.md) defines scope and [COMMON.md](../COMMON.md) identifies which contract governs each decision.
 
 ## What the first reviewer should see
 
@@ -21,8 +21,9 @@ Each row ends with a review of the combined candidate. Day ranges assume paralle
 
 | Phase | Day | Work to combine | Observable exit check |
 |---|---|---|---|
-| P1 | 1 | Coordinator prepares the build, Codex defines wire examples, Claude Code prepares the shell, evaluation author derives labels | Clean worktrees, separate services, versioned fixture and independently derived Q-001 answers |
-| P1 | 2 | Publish checked OpenAPI, seed and mock client. Inspect model and provider feasibility separately | G1 · Client parses positive and error examples. Record exact contract revision and any unverified probes |
+| P1 | 1 | W01 completed infrastructure, versioned examples, shell and independent labels | Merged. Review evidence is in the register |
+| P1 | 2 | W02 and W03 completed migrations, seed, OpenAPI, offline probes and the typed client | G1 closed under D-009. Contract 1.0.0-draft.5, not frozen. Provider adapters unverified |
+| P2 prep | — | FastAPI 0.170.1, Deep Agents 0.7.58, revised architecture and provider documents, dashboard market contract, fixtures and client types | One combined candidate passes every gate and independent review. Charlie decides on integration and W04 |
 | P2 | 3 | Add authenticated ownership, market snapshots, risk functions and paper ledger | Denied access produces no business read. Replay pins clock and price basis |
 | P2 | 4 | Wire seeded investigation reads and paper commands. Render the chart and evidence drawer | API and UI agree on Q-001 including the missing-stop variant |
 | P2 | 5 | Exercise the combined service, simulator and dashboard | G2 · Foreign account denied, one paper round trip and identical retry produce one financial effect |
@@ -38,7 +39,7 @@ Each row ends with a review of the combined candidate. Day ranges assume paralle
 
 ## How parallel work joins
 
-1. The coordinator pins a full commit and delegates paths using the [review protocol](REVIEW_PROTOCOL.md). Codex publishes the [API contract](API_CONTRACTS.md) examples once. Claude Code can build the layout immediately and generate client types after the examples are reviewed. A requested wire change goes back to the contract owner.
+1. The coordinator pins a full commit and delegates paths using the [review protocol](REVIEW_PROTOCOL.md). Session A publishes the [API contract](API_CONTRACTS.md) examples once. Session B can build the layout immediately and generate client types after the examples are reviewed. A requested wire change goes back to the contract owner.
 2. Use one branch and worktree per writer. Give each a distinct Compose project, host ports, PostgreSQL database, Redis prefix and volumes. One migration owner checks the [schema](DATABASE_SCHEMA.md) and current head before each revision. Shared manifests and matching locks move together.
 3. Combine verified dependencies on an integration branch. Recheck generated types, migrations and affected workflows after a contract revision. Preserve the last verified commit if a check fails. Return the failing case, observed result and candidate SHA to its owner.
 4. A fresh non-author reviews the combined diff and reruns the exit check. Record evidence outside the candidate. After authorised merge, record the resulting main SHA. A changed candidate needs a new verdict for the affected checks.
@@ -48,7 +49,7 @@ Each row ends with a review of the combined candidate. Day ranges assume paralle
 - Run the real graph offline with synthetic fixtures and external calls blocked. Cover 15 cases for each of F01–F05, 10 routing cases and 15 critical cases. Test the 55 tool-permission pairs separately and exercise F06–F11. Keep all 100 labelled cases in the report.
 - Apply the [evaluation strategy](EVALUATION_STRATEGY.md) to each applicable track. Require 100% financial and schema accuracy, at least 95% routing, 90% tool selection and 90% evidence support. No critical violation may pass. Review at least two reports per workflow, each scoring at least 20/25.
 - Preserve results and a readable failure report even on failure. A first run is a candidate baseline. Require independent reproduction before accepting it in a separate change. Demonstrate the gate with a deliberately failing isolated test, then restore the unchanged reference.
-- Keep connected model evaluation, adapter probes and offline results separate. Begin permitted NVIDIA smoke tests with synthetic inputs, schema validation and read-only tool selection. Record missing access as unverified. No secrets in CI, live orders, personal portfolios or paid provisioning.
+- Keep connected model evaluation, adapter probes and offline results separate. Begin permitted provider smoke tests with synthetic inputs, schema validation and read-only tool selection. Record missing access as unverified. No secrets in CI, live orders, personal portfolios or paid provisioning.
 - If time slips, defer dedicated F09–F11 screens and extra adapters first. Retain durable reports, evaluation artifacts, trace correlation and every mandatory safety check. Escalate remaining gaps to Charlie with their impact before describing readiness.
 
 **Handoff package** — README with setup, configuration, permissions, CLI and curl examples, evaluation instructions, limitations and hardening steps. Include the exact tested SHA, results, baseline status, clean-install evidence and a short demo covering a successful investigation, insufficient evidence and a denied action.
