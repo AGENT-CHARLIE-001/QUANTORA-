@@ -40,7 +40,7 @@ This is an explicit exception to the PRD requirement for a frozen response contr
 | P2-00-ENV | CA-01 | CB-R, fresh | docs/p2-00-schema-env-ca01 | P2-00-DEPS submitted, P2-00-PROV terminology | queued |
 | P2-00-EVAL | CA-03 | CB-R, fresh | docs/p2-00-evaluation-ca03 | P2-00-PROV and P2-00-ARCH terminology | queued |
 | P2-00-FIX | CA-03 | CB-R, fresh | feature/p2-00-fixtures-ca03 | Approved P2-00-API design | queued |
-| P2-00-TYPES | CA-03 | CB-R, fresh | feature/p2-00-types-ca03 | Verified P2-00-API contract | queued |
+| P2-00-TYPES | CA-00, reassigned from CA-03 on 30 December, generator output only | CB-R, fresh | feature/p2-00-types-ca00 | P2-00-API at aa8597f. Regenerate if its review changes the export | active |
 | P2-00-CLIENT | CB-01 | CA-R, fresh | feature/p2-00-client-cb01 | P2-00-TYPES | queued |
 | P2-W04-PREP-COMB | CA-00 | CB-R with no earlier part in these tasks | feature/p2-w04-prep-combined | All of the above verified | queued |
 
@@ -178,6 +178,7 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | ARCH-F11 | Low | CTX-12 says no question is ever stored, but F04 keeps the original claim text, which can be the whole question | CB-01 | Before P3-01 |
 | ARCH-F12 | Low | A proposal is checked against the selected workflows, but free text has none until the route step accepts it | CB-01 | Before P3-01 |
 | PROV-F14 | Low | SECURITY line 47 still says orchestrator | CB-02 | Before P3-01 |
+| P200E-F4 | Low | The Groq SDK reads GROQ_BASE_URL itself and would add /openai/v1 twice. Nothing reads it today | CA-01 | Before Groq is activated |
 | ENV-N1 | Low | NVIDIA, the NSE servers and Indian API have no enable flag, and NVIDIA has no timeout or retry name. Nothing reads them today | CA-01 with CB-02 | Before any of them is activated |
 
 **Open questions for Charlie.** None blocks the preparation work. The safer answer applies until he rules.
