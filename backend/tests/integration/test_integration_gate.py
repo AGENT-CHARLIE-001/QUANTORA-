@@ -33,7 +33,6 @@ def counts(engine: Engine) -> dict[str, int | None]:
 async def test_application_reads_the_seed_as_the_restricted_role(app_engine: AsyncEngine) -> None:
     async with session_factory(app_engine)() as session:
         assert await session.scalar(text("SELECT current_user")) == "quantora_app"
-        assert await session.scalar(text("SELECT current_database()")) == os.environ["PGDATABASE"]
         seeded = select(func.count()).where(
             Observation.dataset_id.in_(["fixture-v1", "simulator-v1"])
         )
@@ -84,6 +83,8 @@ def test_setup_refuses_rows_it_does_not_own(setup_rows: SetupRows) -> None:
         setup_rows.add("principals")
 
 
+CANARY = "dummy-canary-password"
+OUTPUT_OPTIONS = [["-v"], ["-vv", "--tb=long", "--showlocals", "--full-trace"]]
 PASSING = "def test_it(): pass"
 FAILING = """
 def test_it(setup_rows):
@@ -141,12 +142,41 @@ def test_wrong_role_is_an_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
 def test_failed_login_never_prints_the_password(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, variable: str
 ) -> None:
-    monkeypatch.setenv(variable, "dummy-canary-password")
-    options = ("-vv", "--tb=long", "--showlocals", "--full-trace")
-    status, output = run_child(tmp_path, FAILING, *options)
+    monkeypatch.setenv(variable, CANARY)
+    status, output = run_child(tmp_path, FAILING, *OUTPUT_OPTIONS[-1])
     assert status == 1
     assert "password authentication failed for user" in output
-    assert "dummy-canary-password" not in output
+    assert CANARY not in output
+
+
+ENVIRONMENT = """
+import os
+def test_compare(): assert os.environ.get("QUANTORA_DISPOSABLE_DB") == "other"
+def test_missing(): os.environ["NOT_SET"]
+def test_local():
+    everything = os.environ
+    assert not everything
+"""
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [(ENVIRONMENT, "3 failed"), (FAILING, "Set QUANTORA_DISPOSABLE_DB to a throwaway")],
+    ids=["test", "fixture"],
+)
+@pytest.mark.parametrize("options", OUTPUT_OPTIONS, ids=" ".join)
+def test_failure_that_involves_the_environment_never_prints_it(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    source: str,
+    message: str,
+    options: list[str],
+) -> None:
+    monkeypatch.setenv("AAA_SECRET", CANARY)  # Sorted or not, long output is not cut before it.
+    monkeypatch.setenv("QUANTORA_DISPOSABLE_DB", "some_other_database")
+    status, output = run_child(tmp_path, source, *options)
+    assert status == 1 and message in output
+    assert CANARY not in output
 
 
 def test_failing_test_leaves_no_rows(setup_engine: Engine, tmp_path: Path) -> None:

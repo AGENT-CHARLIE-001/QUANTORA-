@@ -28,6 +28,7 @@ only for such an account. Leftover rows that still refer to a removed one make c
 QUANTORA_DISPOSABLE_DB must name the connected database, and QUANTORA_MIGRATOR_PASSWORD holds the
 setup password. CI also passes a random JWT_SIGNING_KEY. With QUANTORA_DB_TESTS_STRICT set, a skip
 or an expected failure fails the run. pytest itself fails when nothing is collected.
+Never put os.environ or a value read from it inside an assert.
 The commands are in .github/workflows/offline.yml, step "Check private services".
 """
 
@@ -50,6 +51,10 @@ from app.db.seed import ROWS as SEED
 from tests.db.world import Row, rows
 
 TABLES = Base.metadata.tables
+
+# A failing test that touches os.environ would otherwise print every password in it. Copies such as
+# dict(os.environ) are not covered, so never keep one in a test.
+setattr(type(os.environ), "__repr__", lambda _: "environ(values hidden)")  # noqa: B010
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
@@ -103,9 +108,11 @@ def setup_engine(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Engine]:
             patch.setenv("PGSERVICEFILE", str(service))
             with engine.connect() as connection:
                 database = connection.scalar(text("SELECT current_database()"))
-            assert os.environ.get("QUANTORA_DISPOSABLE_DB") == database, (
-                "setup_rows commits. Set QUANTORA_DISPOSABLE_DB to a throwaway database name"
-            )
+            if os.environ.get("QUANTORA_DISPOSABLE_DB") != database:
+                pytest.fail(
+                    "setup_rows commits. Set QUANTORA_DISPOSABLE_DB to a throwaway database name",
+                    pytrace=False,
+                )
             yield engine
     finally:
         service.unlink()
