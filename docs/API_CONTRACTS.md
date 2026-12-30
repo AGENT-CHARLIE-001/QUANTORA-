@@ -73,7 +73,7 @@ A workflow must also have permission for every underlying read. F01, F02, F03 an
 
 **POST /auth/token** — Input `{"login":"demo-learner","password":"<local-password>"}`. Verify the server-generated local credential. Return `{"access_token":"<jwt>","token_type":"Bearer","expires_in":900}`. Proposed 15-minute lifetime. Verify signature, approved algorithm, issuer, audience, expiry and subject. Login again after expiry. Return the same 401 for unknown user or bad password. No sign-up or refresh endpoint in v1.
 
-**GET /portfolio** — Optional as_of defaults to current replay_at. Reject a future replay instant with 422. Reconstruct historical balances from the ledger. Include current account revision for commands. For incomplete marks return null totals and identify missing instruments. All amounts below are before fees.
+**GET /portfolio** — Optional as_of defaults to current replay_at. Reject a future replay instant with 422. Reconstruct historical balances from the ledger. Include current account revision for commands. A position shows the latest mark visible at as_of with its mark_at, however old. The mark is null only when none is visible. For incomplete marks return null totals and identify missing instruments. All amounts below are before fees.
 
 ```json
 {
@@ -165,7 +165,7 @@ The following example starts with a separate fresh simulation account and fictio
 }
 ```
 
-Checks use pass, violation or unknown. A conforming exit checks ownership, quantity, session and fill price separately. Entry limits must not trap an existing position. Previews may store a short-lived snapshot but never mutate balances.
+Checks use pass, violation or unknown. A conforming exit checks ownership, quantity, session and fill price separately. Entry limits must not trap an existing position. The [freshness policy](PROVIDER_ARCHITECTURE.md#what-each-state-permits) decides when a price may be used, and what an entry, an exit and a confirmation return without one. Previews may store a short-lived snapshot but never mutate balances.
 
 **Amounts that do not fit** — The preview command has no price, so the contract cannot judge a large quantity. Once the quote is known, the service calculates quantity × price and every other amount that the checks or the receipt would carry, using exact decimals. If one exceeds 99999999999999.999999, return 422 VALIDATION_ERROR with `fields` containing path quantity and code out_of_range. Store nothing. This comes before the domain checks, so it is never a violation or an incomplete preview. At ₹200, a quantity of 499,999,999,999 fits and 500,000,000,000 does not. P2-04 tests both.
 
@@ -460,7 +460,7 @@ There is no bar for 15 December, because at 12:00 that session has not closed.
 
 **Gaps** — A missing bar is left out. Never fill, interpolate or carry a price forward. The contract cannot tell a minute without trades from missing data, so the client must not claim either. A 1d request does not build today's bar from 1m bars.
 
-**Stale or partial** — No field says that a series is stale or partial, and no age limit is approved. A weekend and a session whose bars are missing both give an empty range. The client shows the close of the last bar beside as_of and never calls a series current or complete.
+**Stale or partial** — No field says that a series is stale or partial. The server judges freshness by the [freshness policy](PROVIDER_ARCHITECTURE.md#freshness-policy), but its state names stay internal and never appear in a response. A weekend and a session whose bars are missing both give an empty range. The client shows the close of the last bar beside as_of and never calls a series current or complete.
 
 **404 in the client** — When the user comes from a trade they own, show this 404 as no market data. The trade and its amounts stay visible. For any other ID say not found, because the cases look the same.
 
