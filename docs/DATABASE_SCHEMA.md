@@ -1,7 +1,7 @@
 # QUANTORA · Database schema
 
-**ARGUS v1 · PostgreSQL · 23 December 2026**  
-Implementation contract for the local paper-trading release. Alembic revisions 0001 and 0002 apply the tables, keys and indexes below. The LangGraph checkpoint tables are not applied yet. Rules marked as service work are requirements, not schema.
+**ARGUS v1 · PostgreSQL · 29 December 2026**<br>
+Implementation contract for the local paper-trading release. Alembic revisions 0001 and 0002 apply the tables, keys and indexes below. The LangGraph checkpoint tables are not applied yet. No application code uses Redis yet. Rules marked as service work are requirements, not schema.
 
 [API contracts](API_CONTRACTS.md) · [Low-level design](LLD.md) · [High-level design](HLD.md) · [Feature cases](QUANTORA-Feature-Specifications.md)
 
@@ -71,6 +71,12 @@ erDiagram
 
 For each bar, filter by dataset, source, basis and interval, then require both observed_at and available_at ≤ the requested cut-off. Take the latest visible revision per bar before selecting the last 20. Tie-break deterministically by source_revision. An SMA history request cannot include the current unfinished candle.
 
+**Dashboard reads** — `GET /market/instruments` and `GET /market/candles` are designed, not implemented. `ix_observations_as_of` serves both, so they need no new index or migration. Any query that wants a price must filter on `kind = 'quote'`. Once bars are stored, the newest observation is often a bar.
+
+**Daily bars** — A series has at most one 1d bar per Asia/Kolkata date, apart from later revisions of that bar. The table does not enforce this, because its unique key uses the exact close time. P2-02 must detect two different closes on one date, return 500 and never choose one.
+
+**Seeded datasets** — After P2-00-FIX, any change to the content of a seeded dataset needs a new dataset ID. `content_hash` covers its sessions and observations and a dataset row is immutable, so never change the content under an existing ID.
+
 ### Rules and paper trading
 
 | Table | Columns after primary key | Constraints and access paths |
@@ -107,7 +113,7 @@ ON rule_versions (account_id, effective_at DESC);
 | reports · investigation_id | account_id id, schema_version TEXT, body json, mode TEXT | One immutable final report for completed or partial investigations. Body contains findings, per-workflow outcomes and limitations |
 | evidence · investigation_id + evidence_id TEXT | account_id id, observation_id id?, ref TEXT, source_at time, available_at time, purpose TEXT, snapshot json? | Unique IDs per report. Purpose decision or outcome. Snapshot only where permitted. Ref may identify a fill or plan |
 | tool_runs · run_id | account_id id, investigation_id id, logical_call_id id, attempt INT, alias TEXT, outcome TEXT, elapsed_ms INT, reason_code TEXT? | Unique investigation, logical call and attempt. Record all attempts, no raw arguments |
-| LangGraph checkpoint tables | Managed by the PostgreSQL checkpointer | Separate namespace and setup step. Map authorised job to internal checkpoint key. Never use client checkpoint IDs |
+| LangGraph checkpoint tables, not applied | Managed by the PostgreSQL checkpointer | Separate namespace and setup step. Map authorised job to internal checkpoint key. Never use client checkpoint IDs. See checkpoint storage below |
 
 Use the status and event enumerations in [API contracts](API_CONTRACTS.md). No direct updates to terminal jobs. Every source ID in a final report must belong to that investigation. Check references and source eligibility before committing report and terminal event together. Job state wins over a stale checkpoint.
 
@@ -115,14 +121,22 @@ Use the status and event enumerations in [API contracts](API_CONTRACTS.md). No d
 
 | Key | Rule |
 |---|---|
-| code | String of 1 to 64 characters, no whitespace or control characters, as in the contract Id |
+| code | String of 1 to 64 characters with no whitespace, U+0001 to U+001F or U+007F, as in the contract Id. The control characters U+0080 to U+009F are accepted, except U+0085, which counts as whitespace |
 | message | String of at most 500 characters with at least one that is not whitespace |
 | retryable | JSON boolean |
 
 - Characters are Unicode code points. JSON null, other types and missing or extra keys are rejected. Every other status keeps SQL NULL.
 - Set status, finished_at and error in one UPDATE. Status alone and error alone both violate the check, and a finished row rejects every later update, including a changed error.
 - The database cannot tell whether a message is safe. The service must choose from fixed messages and never store exception text, stack traces, provider responses, credentials or model reasoning. P2-05 and P3-02 must test this.
+- A refused write can still disclose text. When the check rejects `error`, the driver exception and the PostgreSQL log repeat about its first 64 bytes, even though the engine hides parameters. P2-05 and P3-02 log only the constraint name and SQLSTATE, and test a refused write with a canary.
 - Migration 0002 stops without changes if a failed job already exists, because it cannot know the reason. Its downgrade stops if any error is stored.
+
+**Checkpoint storage.** These are requirements for P3-01 and P3-02. No agent or checkpointer exists yet.
+
+- A checkpoint holds only the fields in the [state table](AGENT_WORKFLOWS.md#2-state-and-concurrency). Never store agent message history, prompts or provider payloads.
+- Set `checkpointer=False` explicitly on the Deep Agents parent. With the default setting it inherits the checkpointer of the surrounding graph and saves the user's question. P3-01 proves this on PostgreSQL.
+- [Workflow recovery](TOOL_PERMISSIONS.md#workflow-recovery) is the one recovery rule. The investigations table has no column for a started workflow or for the account revision that F05 pins. A reviewed migration must add both to the job record before P3-01, owner CA-01. It is not implemented.
+- The schema has no place for the result of one tool call inside an interrupted workflow. `tool_runs` records outcomes only and `evidence` is not linked to a call. P3-02 defines where it is kept. Until then, treat such a call as having no stored result.
 
 ## 4. Transactions and recovery
 
@@ -135,6 +149,8 @@ Use the status and event enumerations in [API contracts](API_CONTRACTS.md). No d
 
 **Reconciliation.** Opening cash plus all ledger deltas equals current cash. Fill totals equal order quantity. Entry quantity less exits equals open quantity. For historical portfolio queries use execution time, not the time a seed was imported. Mark an incomplete valuation explicitly.
 
+The database does not compare cash with the ledger, and the application role can change `accounts.cash` alone. P2-04 must check that both agree inside the transaction that changes them, roll back on a difference and test that case (I-6).
+
 ### Service and database boundary
 
 Keys, foreign keys, checks and triggers hold for every role. The paper and job rules below stay in a service transaction. The schema alone accepts a violation of each one, so the owning task must test each against PostgreSQL.
@@ -142,7 +158,7 @@ Keys, foreign keys, checks and triggers hold for every role. The paper and job r
 | Owner | Responsibility outside the schema |
 |---|---|
 | Every service, P2-01, P2-04 and P2-05 | Account ownership. There is no row-level security, so the application role can read and update every account's rows. Take the account from the authenticated context, never from the request, and put an owner check on every business read and write. Test across accounts |
-| Paper service P2-04, job service P2-05 | A cited quote or observation belongs to the authorised account's dataset. The foreign keys only prove that it exists. Test across datasets |
+| Access and reads P2-01, paper service P2-04, job service P2-05 | A cited quote or observation belongs to the authorised account's dataset. The foreign keys only prove that it exists. Test across datasets |
 | Paper service, P2-04 | One fill per simulated user order, tested first. Every order has its fill. Cash equals opening cash plus ledger. No order on a consumed preview. The preview price equals its quote. No backdated rule. open_qty never increases |
 | Job service, P2-05 and P3-02 | A failure is one UPDATE with a fixed safe message. Events in sequence and none after a terminal event. No evidence or report added to a finished job. Call counters never rise. The lease epoch never falls |
 | Setup role, P2-01 | Creates the reviewer, passwords and API keys. The application role cannot |
@@ -158,11 +174,17 @@ Claim queued or lease-expired jobs with FOR UPDATE SKIP LOCKED. Commit a new lea
 
 | Key family | Contents | Default policy |
 |---|---|---|
-| q:v1:market:{digest} | Digest covers provider, account scope, mode, dataset, exchange, instrument, interval, range, as_of, basis, kind and revision | Proposed TTL 10 seconds for permitted quotes, 15 minutes for immutable bars. Verify freshness independently. Bypass for unapproved data |
+| q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest} | Permitted market observations. See the cache contract below | Proposed TTL 10 seconds for permitted quotes, 15 minutes for immutable bars. Expiry never proves freshness. Bypass for unapproved data |
 | q:v1:limit:{principal}:{route}:{window} | Per-principal counters | Expire with quota window. Fail closed on unavailable enforcement |
 | q:v1:stream:{principal}:{connection} | SSE slot lease | Expiring lease renewed by heartbeat. Release on disconnect |
 
 A Redis restart cannot invalidate a receipt, alter a replay clock or become the source of a price used in confirmation. Cache failure and quota failure are separate conditions.
+
+**Cache contract** — Use one key namespace for all market data: `q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest}`. Percent-encode each ID, so that a colon inside one cannot imitate another key. The digest is SHA-256 over canonical JSON of the dataset content_hash, exchange, kind, interval, adjustment basis, time range, effective as_of, source revision policy and, for data limited to one account, the account. Look up a key only after authorising the account and its dataset. Never share private keys across accounts. Offline replay needs no cache, because PostgreSQL holds the rows. No cache entry may supply future data. Cache expiry is a performance setting. A fresh cache hit still needs a source-time check. Disable caching where retention is unapproved. Use the authoritative simulated quote revision inside order transactions.
+
+**Redis limits, P2-01** — Set 256 MB with `noeviction`, a provisional value (I-2). Compose sets no limit today. Redis then refuses writes when full. A refused quota or stream write denies the request and never lifts a limit. A refused cache write only skips the cache. Redis has no password and is safe only while it stays unpublished on the private local network. Any other deployment needs the controls in [security §6](SECURITY.md#6-data-handling-and-operations) first.
+
+**Database timeouts, P2-01** — The application engine sets none today (I-3). Required limits are 5 seconds to connect, 5 seconds to wait for a pooled connection, 3 seconds for a lock and 10 seconds for a statement. None may run past the remaining request or job deadline. PostgreSQL applies the lock and statement limits itself, so a frozen server also needs a limit in the client. Test with a frozen server.
 
 Use one Alembic migration owner. Create identity and market tables before paper tables, then jobs and evidence. Run checkpointer setup separately. Test empty upgrade and upgrade from the last accepted revision. Apply additive changes, backfill and validate before tightening constraints. Never run destructive rollback on a populated volume without a tested restore. Reset only the explicitly selected synthetic dataset and account.
 
