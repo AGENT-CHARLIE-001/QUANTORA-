@@ -147,6 +147,34 @@ async def test_a_quote_price_must_be_a_wire_price(price: object) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "change",
+    [{"ex_date": "2026-02-30"}, {"ex_date": "14/12/2026"}, {"type": " "}, {"ratio": 2}],
+)
+async def test_a_malformed_action_is_an_error_and_never_hidden(change: dict[str, Any]) -> None:
+    data = {"type": "split", "ex_date": "2026-12-14", "ratio": "2:1"} | change
+    row = m.Observation(
+        observation_id="a",
+        provider="fixture-a",
+        source_revision="v1",
+        observed_at=NOW,
+        available_at=NOW,
+        data=data,
+    )
+    day = NOW.date()
+    with pytest.raises(service.CorruptMarketData):
+        await service.list_actions(
+            fake([row]),
+            dataset_id="d",
+            instrument_id="sim_abc",
+            first=day,
+            last=day,
+            cutoff=NOW,
+            limit=5,
+        )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("count", [0, -1, 1000])
 async def test_recent_bars_has_a_bounded_count(count: int) -> None:
     with pytest.raises(ValueError, match="count"):

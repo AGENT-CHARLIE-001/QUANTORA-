@@ -169,6 +169,9 @@ def test_two_one_minute_bars_cannot_share_a_close() -> None:
 
 def test_a_bar_belongs_to_its_date_in_india() -> None:
     """P200A-S1. 18:30 UTC is midnight in India, so the UTC date is a day behind."""
+    late = {"at": "2026-12-10T19:00:00Z", "available_at": "2026-12-10T19:00:00Z"}
+    accept(mk.Candles, with_bars(late, from_date="2026-12-11", to_date="2026-12-11"))
+    reject(mk.Candles, with_bars(late, from_date="2026-12-10", to_date="2026-12-10"))
     before, midnight = "2026-12-14T18:29:59Z", "2026-12-14T18:30:00Z"
     fifteenth = {"from_date": "2026-12-15", "to_date": "2026-12-15"}
     accept(mk.Candles, minute_bars(before))

@@ -97,6 +97,13 @@ def test_stored_quote(now: datetime, newest: f.Stamp | None, state: str) -> None
     assert judge(now.astimezone(UTC), newest).state == state
 
 
+def test_one_quote_is_judged_at_the_clock_it_is_given() -> None:
+    """DOC-F3. An investigation passes its as_of, an order the current replay clock."""
+    as_of, replay_at = at("10:00:00"), at("12:00:00")
+    assert judge(as_of, Q["q7"]).state == "FRESH"
+    assert judge(replay_at, Q["q7"]).state == "STALE"
+
+
 def test_a_weekday_without_a_row_is_closed() -> None:
     """FR-103."""
     without = f.Calendar(s for s in CALENDAR.sessions if s.day != date(2026, 12, 15))
