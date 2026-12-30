@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, RootModel, model_validator
+from pydantic import Field, model_validator
 
 from .common import (
     MAX_LINES,
@@ -22,7 +22,9 @@ from .common import (
     Positive,
     Price,
     Question,
+    RootWire,
     Segment,
+    Tagged,
     Text,
     Unique,
     Wire,
@@ -247,7 +249,7 @@ class WorkflowReply(Reply):
 
 
 class ClarifyCommand(
-    RootModel[
+    RootWire[
         Annotated[
             ReferenceReply
             | DayReply
@@ -257,7 +259,7 @@ class ClarifyCommand(
             | SegmentReply
             | ClaimReply
             | WorkflowReply,
-            Field(discriminator="field"),
+            Tagged("field"),
         ]
     ]
 ):
@@ -725,8 +727,6 @@ def _visible(source: Source, instant: str) -> bool:
 
 
 class Investigation(
-    RootModel[
-        Annotated[Active | Paused | Failed | Cancelled | Report, Field(discriminator="status")]
-    ]
+    RootWire[Annotated[Active | Paused | Failed | Cancelled | Report, Tagged("status")]]
 ):
     pass

@@ -14,6 +14,7 @@ from pydantic import (
     Field,
     GetCoreSchemaHandler,
     GetJsonSchemaHandler,
+    RootModel,
     SecretStr,
     model_validator,
 )
@@ -47,6 +48,34 @@ class Wire(BaseModel):
 
 
 T = TypeVar("T")
+
+
+class RootWire[Root](RootModel[Root]):
+    """A union command or response. Validation errors hide the input, as in Wire."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+
+@dataclass(frozen=True, slots=True)
+class Tagged:
+    """Choose a union member by one field, without repeating a refused tag.
+
+    Pydantic's own message quotes the tag, even when the input is hidden.
+    """
+
+    field: str
+
+    def __get_pydantic_core_schema__(
+        self, source: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        schema = handler(Annotated[source, Field(discriminator=self.field)])
+        if schema["type"] != "tagged-union":
+            raise TypeError("a tagged union is required")
+        return {
+            **schema,
+            "custom_error_type": "invalid_tag",
+            "custom_error_message": f"{self.field} is missing or not supported",
+        }
 
 
 def _true(value: object) -> Literal[True]:

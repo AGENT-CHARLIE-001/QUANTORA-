@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
-from pydantic import BeforeValidator, Field, RootModel, model_validator
+from pydantic import BeforeValidator, Field, model_validator
 
 from .common import (
     MAX_RECORDS,
@@ -17,7 +17,9 @@ from .common import (
     NonNegativeMoney,
     Positive,
     Price,
+    RootWire,
     Segment,
+    Tagged,
     Wire,
     require_money,
 )
@@ -39,7 +41,7 @@ class Exit(PreviewFields):
     trade_id: Id
 
 
-class PreviewCommand(RootModel[Annotated[Entry | Exit, Field(discriminator="side")]]):
+class PreviewCommand(RootWire[Annotated[Entry | Exit, Tagged("side")]]):
     pass
 
 
@@ -94,9 +96,7 @@ class PositionBlock(Wire):
     threshold: Annotated[Literal[False], BeforeValidator(_false)]
 
 
-RuleCheck = Annotated[
-    AmountCheck | CountCheck | ExitCheck | PositionBlock, Field(discriminator="rule")
-]
+RuleCheck = Annotated[AmountCheck | CountCheck | ExitCheck | PositionBlock, Tagged("rule")]
 ENTRY_RULES = frozenset(
     {
         "stop_below_entry",

@@ -19,9 +19,10 @@ from app.contracts import investigations as jobs
 from app.contracts import paper as p
 from app.contracts import portfolio as a
 from app.contracts import results as r
+from app.contracts.events import Event
 from tests.contracts.test_corrections import MISSING, accept, guard
 from tests.contracts.test_openapi import DOCUMENT, valid
-from tests.contracts.test_wire import BLOCKS, BUY, F05, NOW, example, reject
+from tests.contracts.test_wire import BLOCKS, BUY, F05, NOW, ROOT, example, reject
 
 TOP = "99999999999999.999999"
 
@@ -338,3 +339,52 @@ def test_no_exported_pattern_backtracks_quadratically() -> None:
             began = time.process_time()
             assert not re.search(pattern, text)
             assert time.process_time() - began < 1, pattern
+
+
+def _shown(model: type[BaseModel], data: Any) -> str:
+    """Everything an exception says, except the keys in loc and the input that errors() returns."""
+    with pytest.raises(ValidationError) as caught:
+        model.model_validate_json(json.dumps(data))
+    errors = caught.value.errors()
+    return str(caught.value) + "".join(f"{e['msg']}{e.get('ctx')}" for e in errors)
+
+
+CANARY = "CANARY-7f"
+COMPLETED, F05_REPORT = (
+    example("completed"),
+    json.loads((ROOT / "contracts/examples/f05-violation.json").read_text(encoding="utf-8")),
+)
+UNKNOWN_RULE = copy.deepcopy(COMPLETED)
+UNKNOWN_RULE["workflow_results"]["F02"]["assessments"][0]["rules"][0]["rule"] = CANARY
+UNKNOWN_CHECK = copy.deepcopy(F05_REPORT)
+UNKNOWN_CHECK["workflow_results"]["F05"]["checks"][0]["rule"] = CANARY
+FRAME = {"id": 1, "event": "queued", "data": {"investigation_id": "inv"}}
+
+
+@pytest.mark.parametrize(
+    ("model", "data"),
+    [
+        (p.PreviewCommand, BUY | {"side": CANARY}),
+        (p.PreviewCommand, BUY | {"stop": CANARY}),
+        (p.PreviewCommand, {"instrument_id": CANARY}),
+        (p.PreviewCommand, CANARY),
+        (jobs.ClarifyCommand, {"expected_revision": 1, "field": CANARY, "value": "x"}),
+        (jobs.ClarifyCommand, {"expected_revision": 1, "field": "as_of", "value": CANARY}),
+        (jobs.ClarifyCommand, [CANARY]),
+        (jobs.Investigation, COMPLETED | {"status": CANARY}),
+        (jobs.Investigation, UNKNOWN_RULE),
+        (jobs.Investigation, UNKNOWN_CHECK),
+        (jobs.Investigation, CANARY),
+        (Event, FRAME | {"event": CANARY}),
+        (Event, FRAME | {"data": CANARY}),
+        (Event, CANARY),
+        (p.Preview, {"checks": [{"rule": CANARY}]}),
+    ],
+)
+def test_refused_values_are_absent_from_exception_text(model: type[BaseModel], data: Any) -> None:
+    assert CANARY not in _shown(model, data)
+
+
+def test_an_unknown_key_still_appears_in_exception_text() -> None:
+    """A known limit. The access layer must never log or return a validation exception as text."""
+    assert CANARY in _shown(p.PreviewCommand, BUY | {CANARY: 1})
