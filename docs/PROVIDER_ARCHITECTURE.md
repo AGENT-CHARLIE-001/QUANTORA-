@@ -140,8 +140,8 @@ Return a state together with its reason. The names are internal. No route, respo
 | Subject | Rule |
 |---|---|
 | Clock | Only the simulated clock counts. No PC clock, stream or publishing delay applies, and nothing ahead of the clock is tolerated |
-| Which instant | An investigation judges age and session at its as_of, the decision time, with only the rows available by then. as_of is never later than the replay clock. Paper previews and confirmations always use the current replay clock. An automatic close happens only when that clock crosses a session close, and judges its quote at that close |
-| Selection | First keep the rows whose observation time and `available_at` are both at or before the clock. Then judge the newest. Among revisions of one row, the latest visible `available_at` wins, then the greatest `source_revision` in code point order. Two revisions are not a conflict |
+| Which instant | An investigation, including F05 with an earlier as_of, judges age and session at its as_of, the decision time, with only the rows available by then. as_of is never later than the replay clock. Paper previews and confirmations always use the current replay clock. An automatic close happens only when that clock crosses a session close, and judges its quote at that close |
+| Selection | For bars and quotes. Corporate actions follow the [observation contract](DATABASE_SCHEMA.md#identity-and-market-time), where every visible row is returned. First keep the rows whose observation time and `available_at` are both at or before the clock. Then judge the newest. Among revisions of one row, the latest visible `available_at` wins, then the greatest `source_revision` in code point order. Two revisions are not a conflict |
 | Nothing visible | UNAVAILABLE. FUTURE_DATA is only for a row named directly, such as a cached one, that lies ahead of the clock |
 | Quote age | FRESH up to and including **60 s** after its observation time. Older is STALE |
 | Trading hours | They include the opening instant and exclude the closing instant, both from the stored session. At exactly the closing instant the market is closed |
