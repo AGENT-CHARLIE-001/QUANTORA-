@@ -223,6 +223,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/instruments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Instruments with stored market data in the account's dataset, by symbol then instrument_id. Never shortened: more than 100 matches is a 422 on symbol_prefix. Requires scope portfolio:read. */
+        get: operations["listInstruments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/market/candles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One series of closed bars, ascending by close, from stored observations only. No bar closed or became available after as_of. A null series means that no bar of this interval is visible at as_of. A series with no bars means that none closed in the requested dates. Missing bars are left out and never filled. No value means live. Requires scope portfolio:read. */
+        get: operations["listCandles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -466,6 +500,71 @@ export interface components {
              * @enum {string}
              */
             status: "cancelled";
+        };
+        /**
+         * Candle
+         * @description A closed bar. at is its close, and id is the stored observation.
+         */
+        Candle: {
+            /** Id */
+            id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Available At
+             * Format: date-time
+             */
+            available_at: string;
+            /** Open */
+            open: string;
+            /** High */
+            high: string;
+            /** Low */
+            low: string;
+            /** Close */
+            close: string;
+            /** Volume */
+            volume: number;
+        };
+        /**
+         * Candles
+         * @description One series, ascending by close. A null series means that no bar is visible at as_of.
+         */
+        Candles: {
+            /**
+             * Interval
+             * @enum {string}
+             */
+            interval: "1m" | "1d";
+            /**
+             * From Date
+             * Format: date
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             */
+            to_date: string;
+            instrument: components["schemas"]["Instrument"];
+            /** Dataset Id */
+            dataset_id: string;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Replay At
+             * Format: date-time
+             */
+            replay_at: string;
+            series: components["schemas"]["Series"] | null;
+            /** Bars */
+            bars: components["schemas"]["Candle"][];
         };
         /** Claim */
         Claim: {
@@ -746,7 +845,7 @@ export interface components {
              * Path
              * @enum {string}
              */
-            path: "Idempotency-Key" | "Last-Event-ID" | "as_of" | "body" | "config" | "config.earliest_entry_ist" | "config.max_entries" | "config.max_exposure_pct" | "config.max_projected_daily_loss" | "config.max_risk" | "config.require_above_sma20" | "confirmed" | "cursor" | "effective_at" | "expected_revision" | "expected_version" | "field" | "from_date" | "inputs" | "inputs.F01" | "inputs.F01.benchmark" | "inputs.F01.hypothetical" | "inputs.F02" | "inputs.F02.from_date" | "inputs.F02.rule_id" | "inputs.F02.to_date" | "inputs.F03" | "inputs.F03.from_date" | "inputs.F03.segment" | "inputs.F03.to_date" | "inputs.F04" | "inputs.F04.claim" | "inputs.F04.claims" | "inputs.F04.symbol" | "inputs.F05" | "inputs.F05.entry" | "inputs.F05.instrument_id" | "inputs.F05.quantity" | "inputs.F05.segment" | "inputs.F05.stop" | "instrument_id" | "limit" | "login" | "password" | "preview_id" | "quantity" | "question" | "segment" | "side" | "stop" | "symbol" | "thread_id" | "to" | "to_date" | "trade_id" | "trade_ids" | "value" | "workflows";
+            path: "Idempotency-Key" | "Last-Event-ID" | "as_of" | "body" | "config" | "config.earliest_entry_ist" | "config.max_entries" | "config.max_exposure_pct" | "config.max_projected_daily_loss" | "config.max_risk" | "config.require_above_sma20" | "confirmed" | "cursor" | "effective_at" | "expected_revision" | "expected_version" | "field" | "from_date" | "inputs" | "inputs.F01" | "inputs.F01.benchmark" | "inputs.F01.hypothetical" | "inputs.F02" | "inputs.F02.from_date" | "inputs.F02.rule_id" | "inputs.F02.to_date" | "inputs.F03" | "inputs.F03.from_date" | "inputs.F03.segment" | "inputs.F03.to_date" | "inputs.F04" | "inputs.F04.claim" | "inputs.F04.claims" | "inputs.F04.symbol" | "inputs.F05" | "inputs.F05.entry" | "inputs.F05.instrument_id" | "inputs.F05.quantity" | "inputs.F05.segment" | "inputs.F05.stop" | "instrument_id" | "interval" | "limit" | "login" | "password" | "preview_id" | "quantity" | "query" | "question" | "segment" | "side" | "stop" | "symbol" | "symbol_prefix" | "thread_id" | "to" | "to_date" | "trade_id" | "trade_ids" | "value" | "workflows";
             /**
              * Code
              * @enum {string}
@@ -951,6 +1050,35 @@ export interface components {
              * Format: date-time
              */
             value: string;
+        };
+        /** Instrument */
+        Instrument: {
+            /** Instrument Id */
+            instrument_id: string;
+            /**
+             * Exchange
+             * @constant
+             */
+            exchange: "NSE";
+            /** Symbol */
+            symbol: string;
+            /**
+             * Currency
+             * @constant
+             */
+            currency: "INR";
+        };
+        /** InstrumentList */
+        InstrumentList: {
+            /** Dataset Id */
+            dataset_id: string;
+            /**
+             * Replay At
+             * Format: date-time
+             */
+            replay_at: string;
+            /** Items */
+            items: components["schemas"]["Instrument"][];
         };
         /** Investigation */
         Investigation: components["schemas"]["Active"] | components["schemas"]["Paused"] | components["schemas"]["Failed"] | components["schemas"]["Cancelled"] | components["schemas"]["Report"];
@@ -1514,6 +1642,26 @@ export interface components {
              * @enum {string}
              */
             value: "intraday" | "delivery";
+        };
+        /**
+         * Series
+         * @description The one source of every bar in a response. No value means live.
+         */
+        Series: {
+            /** Provider */
+            provider: string;
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "offline_replay";
+            /**
+             * Provenance
+             * @enum {string}
+             */
+            provenance: "synthetic" | "permitted";
+            /** Adjustment Basis */
+            adjustment_basis: string;
         };
         /** Source */
         Source: {
@@ -2981,6 +3129,173 @@ export interface operations {
                 };
             };
             /** @description The body is not empty. */
+            422: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unexpected failure. Reconcile uncertain writes before retrying. */
+            500: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A required dependency is unavailable. Reconcile uncertain writes before retrying. */
+            503: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listInstruments: {
+        parameters: {
+            query?: {
+                /** @description Start of the symbol, matched literally and case-sensitively. An empty value is a 422. Omit the parameter for no filter. */
+                symbol_prefix?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "X-Request-ID": string;
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentList"];
+                };
+            };
+            /** @description Missing, invalid or ambiguous credential. */
+            401: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The credential lacks a required scope. */
+            403: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid input. Only code VALIDATION_ERROR may include the optional fields array. */
+            422: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unexpected failure. Reconcile uncertain writes before retrying. */
+            500: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A required dependency is unavailable. Reconcile uncertain writes before retrying. */
+            503: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCandles: {
+        parameters: {
+            query: {
+                /** @description At most 2 dates for 1m and 366 for 1d. A longer range is a 422. */
+                interval: "1m" | "1d";
+                /** @description Inclusive, by the Asia/Kolkata date on which a bar closes. */
+                from_date: string;
+                /** @description Inclusive, by the Asia/Kolkata date on which a bar closes. Not before from_date. */
+                to_date: string;
+                instrument_id: string;
+                /** @description Defaults to the current replay instant. A future instant is a 422. */
+                as_of?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "X-Request-ID": string;
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candles"];
+                };
+            };
+            /** @description Missing, invalid or ambiguous credential. */
+            401: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The credential lacks a required scope. */
+            403: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown instrument, or one without market data visible to this account. The cases are indistinguishable. */
+            404: {
+                headers: {
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid input. Only code VALIDATION_ERROR may include the optional fields array. */
             422: {
                 headers: {
                     "X-Request-ID": string;

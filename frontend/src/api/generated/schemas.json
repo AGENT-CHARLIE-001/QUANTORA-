@@ -3,7 +3,7 @@
     "additionalProperties": false,
     "properties": {
       "investigation_id": {
-        "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+        "pattern": "^[A-Za-z0-9_-]+$",
         "title": "Investigation Id",
         "type": "string"
       },
@@ -664,6 +664,144 @@
       "status"
     ],
     "title": "Cancelled",
+    "type": "object"
+  },
+  "Candle": {
+    "additionalProperties": false,
+    "description": "A closed bar. at is its close, and id is the stored observation.",
+    "properties": {
+      "id": {
+        "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+        "title": "Id",
+        "type": "string"
+      },
+      "at": {
+        "format": "date-time",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+        "title": "At",
+        "type": "string"
+      },
+      "available_at": {
+        "format": "date-time",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+        "title": "Available At",
+        "type": "string"
+      },
+      "open": {
+        "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
+        "title": "Open",
+        "type": "string"
+      },
+      "high": {
+        "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
+        "title": "High",
+        "type": "string"
+      },
+      "low": {
+        "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
+        "title": "Low",
+        "type": "string"
+      },
+      "close": {
+        "pattern": "^(?=.*[1-9])[0-9]{1,14}(\\.[0-9]{1,6})?$",
+        "title": "Close",
+        "type": "string"
+      },
+      "volume": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "title": "Volume",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "id",
+      "at",
+      "available_at",
+      "open",
+      "high",
+      "low",
+      "close",
+      "volume"
+    ],
+    "title": "Candle",
+    "type": "object"
+  },
+  "Candles": {
+    "additionalProperties": false,
+    "description": "One series, ascending by close. A null series means that no bar is visible at as_of.",
+    "properties": {
+      "interval": {
+        "enum": [
+          "1m",
+          "1d"
+        ],
+        "title": "Interval",
+        "type": "string"
+      },
+      "from_date": {
+        "format": "date",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "title": "From Date",
+        "type": "string"
+      },
+      "to_date": {
+        "format": "date",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "title": "To Date",
+        "type": "string"
+      },
+      "instrument": {
+        "$ref": "#/components/schemas/Instrument"
+      },
+      "dataset_id": {
+        "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+        "title": "Dataset Id",
+        "type": "string"
+      },
+      "as_of": {
+        "format": "date-time",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+        "title": "As Of",
+        "type": "string"
+      },
+      "replay_at": {
+        "format": "date-time",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+        "title": "Replay At",
+        "type": "string"
+      },
+      "series": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Series"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "bars": {
+        "items": {
+          "$ref": "#/components/schemas/Candle"
+        },
+        "maxItems": 1000,
+        "title": "Bars",
+        "type": "array"
+      }
+    },
+    "required": [
+      "interval",
+      "from_date",
+      "to_date",
+      "instrument",
+      "dataset_id",
+      "as_of",
+      "replay_at",
+      "series",
+      "bars"
+    ],
+    "title": "Candles",
     "type": "object"
   },
   "Claim": {
@@ -1552,16 +1690,19 @@
           "inputs.F05.segment",
           "inputs.F05.stop",
           "instrument_id",
+          "interval",
           "limit",
           "login",
           "password",
           "preview_id",
           "quantity",
+          "query",
           "question",
           "segment",
           "side",
           "stop",
           "symbol",
+          "symbol_prefix",
           "thread_id",
           "to",
           "to_date",
@@ -2168,6 +2309,70 @@
       "value"
     ],
     "title": "InstantReply",
+    "type": "object"
+  },
+  "Instrument": {
+    "additionalProperties": false,
+    "properties": {
+      "instrument_id": {
+        "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+        "title": "Instrument Id",
+        "type": "string"
+      },
+      "exchange": {
+        "const": "NSE",
+        "title": "Exchange",
+        "type": "string"
+      },
+      "symbol": {
+        "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+        "title": "Symbol",
+        "type": "string"
+      },
+      "currency": {
+        "const": "INR",
+        "title": "Currency",
+        "type": "string"
+      }
+    },
+    "required": [
+      "instrument_id",
+      "exchange",
+      "symbol",
+      "currency"
+    ],
+    "title": "Instrument",
+    "type": "object"
+  },
+  "InstrumentList": {
+    "additionalProperties": false,
+    "properties": {
+      "dataset_id": {
+        "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+        "title": "Dataset Id",
+        "type": "string"
+      },
+      "replay_at": {
+        "format": "date-time",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+        "title": "Replay At",
+        "type": "string"
+      },
+      "items": {
+        "items": {
+          "$ref": "#/components/schemas/Instrument"
+        },
+        "maxItems": 100,
+        "title": "Items",
+        "type": "array"
+      }
+    },
+    "required": [
+      "dataset_id",
+      "replay_at",
+      "items"
+    ],
+    "title": "InstrumentList",
     "type": "object"
   },
   "Investigation": {
@@ -3847,6 +4052,43 @@
       "value"
     ],
     "title": "SegmentReply",
+    "type": "object"
+  },
+  "Series": {
+    "additionalProperties": false,
+    "description": "The one source of every bar in a response. No value means live.",
+    "properties": {
+      "provider": {
+        "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+        "title": "Provider",
+        "type": "string"
+      },
+      "mode": {
+        "const": "offline_replay",
+        "title": "Mode",
+        "type": "string"
+      },
+      "provenance": {
+        "enum": [
+          "synthetic",
+          "permitted"
+        ],
+        "title": "Provenance",
+        "type": "string"
+      },
+      "adjustment_basis": {
+        "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$",
+        "title": "Adjustment Basis",
+        "type": "string"
+      }
+    },
+    "required": [
+      "provider",
+      "mode",
+      "provenance",
+      "adjustment_basis"
+    ],
+    "title": "Series",
     "type": "object"
   },
   "Source": {
