@@ -135,7 +135,7 @@ Use the status and event enumerations in [API contracts](API_CONTRACTS.md). No d
 
 - A checkpoint holds only the fields in the [state table](AGENT_WORKFLOWS.md#2-state-and-concurrency). Never store agent message history, prompts or provider payloads.
 - Set `checkpointer=False` explicitly on the Deep Agents parent. With the default setting it inherits the checkpointer of the surrounding graph and saves the user's question. P3-01 proves this on PostgreSQL.
-- [Workflow recovery](TOOL_PERMISSIONS.md#workflow-recovery) is the one recovery rule. The investigations table has no column for a started workflow. A reviewed migration must add that before P3-01.
+- [Workflow recovery](TOOL_PERMISSIONS.md#workflow-recovery) is the one recovery rule. The investigations table has no column for a started workflow or for the account revision that F05 pins. A reviewed migration must add both to the job record before P3-01, owner CA-01. It is not implemented.
 - The schema has no place for the result of one tool call inside an interrupted workflow. `tool_runs` records outcomes only and `evidence` is not linked to a call. P3-02 defines where it is kept. Until then, treat such a call as having no stored result.
 
 ## 4. Transactions and recovery
