@@ -1,6 +1,6 @@
 # QUANTORA · Implementation register
 
-**29 December 2026 · 8 of 33 tasks done · W03 merged to main · Phase 1 closed as foundation complete · W04 preparation active, W04 not started**
+**30 December 2026 · 8 of 33 tasks done · W03 merged to main · Phase 1 closed as foundation complete · W04 preparation active, W04 not started**
 
 ## Dispatch log
 
@@ -32,13 +32,13 @@ This is an explicit exception to the PRD requirement for a frozen response contr
 
 | Task | Owner | Reviewer | Branch | Depends on | State |
 |---|---|---|---|---|---|
-| P2-00-COORD | CA-00 | CB-R, fresh | docs/claude-w04-prep | W03 merge | verified at 8920c89d61f10916a9ae17a9de0fb0dc3b68c23f. Later register commits need a delta review |
+| P2-00-COORD | CA-00 | CB-R, fresh | docs/claude-w04-prep | W03 merge | verified at f29687e5015900627b84c1daa37c4b8e914bf1ff. This correction needs a delta review |
 | P2-00-DEPS | CA-01 | CB-R, fresh | feature/p2-00-deps-ca01 | W03 merge | verified at 20124614c8a04017565be2737cbc59ddea69d0b2 and 99f90f8cf529dbbbe3892e2ca58e44b7621ed4a0 |
 | P2-00-PROV | CB-02 | CA-R, fresh | docs/p2-00-providers-cb02 | — | verified at 9b838351bdc5c7f35c60ab2614ac78d09c0a4588 |
 | P2-00-ARCH | CB-01 | CA-R, fresh | docs/p2-00-architecture-cb01 | P2-00-PROV terminology | verified at 58f8c0e62de9c47cf3e5c53136060f4a2a59c9d5 |
 | P2-00-API | CA-02 | CB-R, fresh, design before code | feature/p2-00-contract-ca02 | — | verified at aa8597f9a3afeda6b3dd93957c40d0fca60a0983. Contract 1.0.0-draft.6, 15 operations, not frozen |
 | P2-00-ENV | CA-01 | CB-R, fresh | docs/p2-00-schema-env-ca01 | P2-00-DEPS submitted, P2-00-PROV terminology | verified at 321cec77c1e0cf06e2a44401f60361c7a1a8d1b7 |
-| P2-00-EVAL | CA-03 | CB-R, fresh | docs/p2-00-evaluation-ca03 | P2-00-PROV and P2-00-ARCH terminology | verified at 9e7c99ddc1127d05a48ba7fa1dbb46a9f31cb15f. 017ec1f62e44d1b3a62d5b90d606bc6a97516b27 fixes EVAL-F10 and F11, in review |
+| P2-00-EVAL | CA-03 | CB-R, fresh | docs/p2-00-evaluation-ca03 | P2-00-PROV and P2-00-ARCH terminology | verified at 017ec1f62e44d1b3a62d5b90d606bc6a97516b27 |
 | P2-00-FIX | CA-03 | CB-R, fresh | feature/p2-00-fixtures-ca03 | Approved P2-00-API design | 097cc6b1c65e9e2aa6a698d82be4dfdb62c8e397, in review |
 | P2-00-TYPES | CA-00, reassigned from CA-03 on 30 December, generator output only | CB-R, fresh | feature/p2-00-types-ca00 | P2-00-API at aa8597f. Regenerate if its review changes the export | verified at 019f48b5a40e5be08f8056d48c05600dd779e813 |
 | P2-00-CLIENT | CB-01 | CA-R, fresh | feature/p2-00-client-cb01 | P2-00-TYPES | 3b562b82ae561f997ae8dd8fd7e646972eab24f3, in review |
@@ -82,7 +82,7 @@ This is an explicit exception to the PRD requirement for a frozen response contr
 
 The verdict files in the shared QUANTORA-worktrees folder hold the evidence. A verified branch is read-only. Verdicts given after this commit are recorded there and in the combined review.
 
-**Owner's local configuration, 30 December.** After P2-00-ENV was verified, CA-00 changed seven OpenRouter model lines in the Git-ignored .env, as Charlie authorised. Every other line is byte-identical and every activation flag is false. The local Upstox limits, 15 seconds and 2 retries, differ from the approved 5 and 0. Charlie did not list them, so they stay until he decides, before any Upstox activation.
+**Owner's local configuration, 30 December.** After P2-00-ENV was verified, CA-00 changed seven OpenRouter model lines in the Git-ignored .env. Charlie had permitted this for CA-00 only and for this one task. It is not a standing permission, and no other session or agent may edit or read that file. Every other line is byte-identical and every activation flag is false. The Upstox limits there differ from the example, see Q-6. The documented cap for a data attempt is 5 seconds. Policy allows two transient read retries through the dispatcher, and 0 is only the template value for a client's own retries.
 
 No path appears twice. compose.yaml, CI, migrations, probes and frontend manifests are unreserved and read-only. At most three writers per session at once, each in its own worktree.
 
@@ -172,7 +172,7 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | P102-C05-F2, model part | P2-00-API, CA-02 | The contract models are reserved there. The logging part stays with CA-01 in P2-01 |
 | P105-C01R2-F1 to F3, P105-F6, I-2, I-3 | P2-01, CA-01, as its first commit | The P2-01 row now lists the database, migration and Compose paths. They take effect only when Charlie dispatches P2-01 |
 
-**New findings from the preparation reviews that stay open.** All others were fixed in the candidates.
+**New findings from the preparation reviews that stay open.** EVAL-F10 and F11 are closed at 017ec1f. P200D-F1 to F4 are P200-CBR-F1 to F4 in the dependency verdict.
 
 | ID | Severity | Finding | Owner | Due |
 |---|---|---|---|---|
@@ -182,25 +182,27 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | ARCH-F11 | Low | CTX-12 says no question is ever stored, but F04 keeps the original claim text, which can be the whole question | CB-01 | Before P3-01 |
 | ARCH-F12 | Low | A proposal is checked against the selected workflows, but free text has none until the route step accepts it | CB-01 | Before P3-01 |
 | PROV-F14 | Low | SECURITY line 47 still says orchestrator | CB-02 | Before P3-01 |
-| P200D-F1 | Low | HEAD now runs the checks and handler of every GET route. It answered 405 before. Extends D-7 | CA-01, CA-02 | P2-01, P4-02 for streams |
+| P200D-F1 | Low | FastAPI 0.170.1 answers HEAD on every GET route by running its dependencies and handler. It answered 405 before. A HEAD must run the same access checks and change nothing. On a stream route the handler runs but the generator does not, so anything only the generator releases would leak. Extends D-7 | CA-01. CA-02 for streams | P2-01, P4-02 |
 | P200D-F2 | Low | Single strict query parameters now accept more text forms. Current query models are unaffected. Extends D-8 | CA-01, CA-02 | P2-01, P2-02 |
-| P200D-F3 | Low | google-genai holds Tenacity at 9.1.4. Retry, server delay, jitter and cancellation worked in a probe | CA-01 | Next dependency change |
-| P200D-F4 | Low | Some locked releases were only hours or days old. Repeat the advisory check | CA-00 | Before release |
+| P200D-F3 | Low | google-genai holds Tenacity at 9.1.4, so 9.2 features are unavailable. Write against 9.1.4 and test Retry-After, jitter and cancellation | Writer of the first task that uses Tenacity | That task, at latest P2-02 |
+| P200D-F4 | Low | Some locked releases were only hours or days old. Repeat the advisory check. FastAPI 0.170.2 to 0.170.4 fix streaming annotations, so propose a reviewed pin change if streaming code meets those bugs | CA-00 for the check. CA-02 for streaming | Before release. P4-02 |
 | P200T-F1 | Low | The types drift check does not notice a changed contract example. The export check should. Tested on the combined candidate | CA-00 | P2-W04-PREP-COMB |
+| P200A-S2 | Low | The comment at backend/tests/contracts/test_market.py:101 says a repeated parameter can never pass silently. By default it does | CA-02, with P200A-S1 | P2-02 |
 | P200A-S1 | Low | No test covers two 1m bars with the same close, or a bar date taken in India time. The code is correct in both cases | CA-02 | P2-02 |
 | P200C-N1 | Low | Accepted.stream_url could name a different investigation from investigation_id | CB-01, with P107-F1 | P4-03 |
 | P200E-F4 | Low | The Groq SDK reads GROQ_BASE_URL itself and would add /openai/v1 twice. Nothing reads it today | CA-01 | Before Groq is activated |
 | ENV-N1 | Low | NVIDIA, the NSE servers and Indian API have no enable flag, and NVIDIA has no timeout or retry name. Nothing reads them today | CA-01 with CB-02 | Before any of them is activated |
 
-**Open questions for Charlie.** None blocks the preparation work. The safer answer applies until he rules.
+**Open questions for Charlie.** None blocks the preparation work. No code depends on an answer yet.
 
-| ID | Question | Until then | Needed before |
+| ID | Question | Text in force until he rules | Needed before |
 |---|---|---|---|
-| Q-1 | May a valid clarification open a new 60-second window, or is 60 seconds the total for the whole investigation? | The accepted text stands. No runtime exists | P3-01 |
-| Q-2 | May Upstox REST be called in connected_evaluation, which is limited to synthetic inputs? | Not permitted | Any connected probe |
-| Q-3 | Confirm the status rule: completed with a stated limitation when only the written explanation is missing, partial only when a selected workflow failed or is incomplete. It follows the contract and corrects the feature specification | Contract rule applies | P3-01 |
-| Q-4 | Approve the judge calibration numbers in docs/EVALUATION_STRATEGY.md section 7 | Judge scores are informational | P5-03 |
-| Q-5 | Approve numeric staleness limits, once CB-02 proposes them (GAP-M8) | No value is assumed | P2-02 |
+| Q-1 | When the user answers a clarification, does a new 60-second window start, or is 60 seconds the total for the whole investigation? | A new window starts. Used model attempts and tool calls are never given back. This is the looser answer | P3-01 |
+| Q-2 | connected_evaluation is a test mode that sends made-up inputs to real, separately enabled providers. May it also read Upstox REST or another external market source? | Not permitted for any external market source | Any connected probe |
+| Q-3 | All selected checks ran, but the written AI explanation is missing. Is the investigation completed with a stated limitation, or partial? | Completed with a limitation. The contract and the revised documents already apply it. Partial needs a workflow that failed or is incomplete | P3-01 |
+| Q-4 | Are the judge calibration numbers in docs/EVALUATION_STRATEGY.md section 7 accepted, and is the strict or the looser repeat rule used? | Judge scores are informational only. The strict rule is proposed | Any judge result |
+| Q-5 | Which age makes a price stale? CB-02 proposes values first (GAP-M8) | No value is assumed | P2-02 |
+| Q-6 | Should the Upstox timeout and retry settings in the owner's local file be aligned with the example? | They stay as the owner set them. Nothing reads them | Upstox activation |
 
 **W04 remains unauthorised.** Ownership for P2-01, P2-02, P2-03 and P2-06 is proposed in the P2 table and starts only on Charlie's dispatch.
 
@@ -847,20 +849,20 @@ CA and CB identify Claude Code Sessions A and B. R requires a fresh non-author. 
 
 | ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
 |---|---|---|---|---|---|---|---|---|---|
-| P2-01 | 3 | W04 | CA-01 | CB-R | A | P1-05, P1-06 | `backend/app/core/`<br>`backend/app/modules/access/`<br>`backend/tests/access/`<br>`backend/app/db/`<br>`backend/tests/db/`<br>`backend/alembic/`<br>`compose.yaml` | G2 | JWT, API keys, scopes, health, login, ownership, size, rate and time limits. Check safe error envelopes. Define the answer for a principal without an account on every route. It must not be the 404 that GET /market/candles uses for no market data. Also W03-G2, I-2, I-3, D-7, D-8, D-10, P105-C01R2-F1 to F3, P105-F6 and the logging part of P102-C05-F2: unknown keys stay in exception text and loc, and errors() returns the input, so none may be logged or returned. Error mapping knows the type invalid_tag. Repeated query parameters reach the model as a list. |
+| P2-01 | 3 | W04 | CA-01 | CB-R | A | P1-05, P1-06 | `backend/app/core/`<br>`backend/app/modules/access/`<br>`backend/tests/access/`<br>`backend/app/db/`<br>`backend/tests/db/`<br>`backend/alembic/`<br>`compose.yaml` | G2 | JWT, API keys, scopes, health, login, ownership, size, rate and time limits. Check safe error envelopes. Define the answer for a principal without an account on every route. It must not be the 404 that GET /market/candles uses for no market data. Also W03-G2, I-2, I-3, D-7, D-8, D-10, P105-C01R2-F1 to F3, P105-F6 and the logging part of P102-C05-F2: unknown keys stay in exception text and loc, and errors() returns the input, so none may be logged or returned. Error mapping knows the type invalid_tag. FastAPI keeps the last value of a repeated query parameter and answers 200, even with the draft.6 models. Refuse repeats in one shared check for every query route, with 422 and code duplicate, bind the whole query model, and test it through a real handler. |
 | P2-02 | 3 | W04 | CA-02 | CB-R | A | P1-04, P1-06 | `backend/app/modules/market/`<br>`backend/app/integrations/market/`<br>`backend/tests/market/` | F04, F05 | Fixture source and isolated Upstox and NSE MCP read ports. Reject stale or future inputs and test bounded retries. Serve the two market reads from stored rows only, under API_CONTRACTS section 8. |
 | P2-03 | 3 | W04 | CA-03 | CB-R | A | P1-02, P1-04 | `backend/app/modules/analytics/`<br>`backend/app/modules/rules/`<br>`backend/tests/analytics/` | F01, F02, F03, F05 | Decimal reconstruction, comparisons, strategy checks and versioned risk rules. Test exact thresholds. |
 | P2-04 | 4 | W05 | CB-02 | CA-R | B | P1-05, P2-03 | `backend/app/modules/paper/`<br>`backend/tests/paper/` | F06, S09 | Implement portfolio, trades, preview, confirm and advance. Race keys, test rollback, expiry and intraday close versus delivery carry. Reconcile cash and ledger, I-6. |
 | P2-05 | 4 | W05 | CA-01 | CB-R | A | P2-01, P2-03 | `backend/app/modules/investigations/`<br>`backend/tests/investigations/` | Q-001, F09 | Seed a fixture-only investigation service with owned retrieval and evidence. Test missing stop and foreign 404. |
 | P2-06 | 3–4 | W04 | CB-01 | CA-R | B | P1-07 | `frontend/src/dashboard/`<br>`frontend/src/paper/`<br>`frontend/tests/dashboard/`<br>`frontend/tests/paper/` | F06, F08 | Render ECharts with table and evidence drawer. Require explicit confirmation and show stale preview errors. Omit an empty symbol_prefix. For candles, check for a null series first, and show unavailable, empty and simulated data differently. |
-| P2-07 | 5 | W06 | CA-00 | CB-R | I | P1-08, P2-02, P2-04, P2-05, P2-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G2 | Wire first slice and paper endpoints. Register the two market reads, only on a client and types at draft.6 or later, and pass a repeated query parameter to the model as a list, so that it is refused. Verify Q-001, cross-account denial and cash 100000 → 80000 → 100500. |
+| P2-07 | 5 | W06 | CA-00 | CB-R | I | P1-08, P2-02, P2-04, P2-05, P2-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G2 | Wire first slice and paper endpoints. Register the two market reads, only on a client and types at draft.6 or later, behind the shared repeated-parameter check of P2-01. Verify Q-001, cross-account denial and cash 100000 → 80000 → 100500. |
 
 ## P3 · Bounded workflows and reports
 
 | ID | Day | Wave | Writer | Reviewer | Lead | After | Paths | Checks | Deliverable and acceptance |
 |---|---|---|---|---|---|---|---|---|---|
-| P3-01 | 6 | W07 | CA-01 | CB-R | A | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Build the Deep Agents parent over compiled LangGraph workflows, typed tool registry, context policy, fixture model, gateway and inactive OpenRouter, NVIDIA and Groq clients. Apply D-010, D-011 and criteria D-1, D-2, D-4 and D-9. Test that a call to an unregistered tool name reaches the dispatcher and is denied. First needs a reviewed migration that stores workflow starts and the pinned F05 account revision in the job record, owner CA-01, and GAP-M14. Save a completed workflow result before anything else runs. The parent stops after its proposal, controlled code starts the workflows, each workflow has its own graph node or an explicit save, and checkpoints use synchronous durability. Prove it on PostgreSQL. |
-| P3-02 | 6 | W07 | CA-02 | CB-R | A | P2-07 | `backend/app/modules/investigations/`<br>`backend/app/worker/`<br>`backend/tests/investigations/` | F07, F09 | Implement job leases, PostgreSQL checkpoints, scoped clarification, cancellation and atomic report completion. Test resume without budget reset. Define where the result of one tool call inside an interrupted workflow is stored. Until then such a call takes a new reservation. Decide what happens to queued jobs when the worker refuses to start. |
+| P3-01 | 6 | W07 | CA-01 | CB-R | A | P2-07 | `backend/app/agents/runtime/`<br>`backend/app/integrations/model/`<br>`backend/tests/runtime/` | G3 | Build the Deep Agents parent over compiled LangGraph workflows, typed tool registry, context policy, fixture model, gateway and inactive OpenRouter, NVIDIA and Groq clients. Apply D-010, D-011 and criteria D-1, D-2, D-4 and D-9. Test that a call to an unregistered tool name reaches the dispatcher and is denied. First needs P3-00-MIG, a separate reviewed migration task still to be dispatched: owner CA-01, paths backend/alembic/, backend/app/db/ and backend/tests/db/, storing workflow starts and the pinned F05 account revision in the job record. P3-01 also covers GAP-M14, ENV-N1 and P200E-F4. Provider SDKs read some key names by themselves, so build a client only behind its enable flag. Blank numbers fail in pydantic-settings unless empty values are ignored. Save a completed workflow result as soon as its check passes, and before any later step. The parent stops after its proposal, controlled code starts the workflows, each workflow has its own graph node or an explicit save, and checkpoints use synchronous durability. Prove it on PostgreSQL. |
+| P3-02 | 6 | W07 | CA-02 | CB-R | A | P2-07 | `backend/app/modules/investigations/`<br>`backend/app/worker/`<br>`backend/tests/investigations/` | F07, F09 | Implement job leases, PostgreSQL checkpoints, scoped clarification, cancellation and atomic report completion. Test resume without budget reset. Define where the result of one tool call inside an interrupted workflow is stored: owner-scoped, tied to the lease epoch and without raw arguments. Reuse a stored result only for the same workflow, alias and arguments, after ownership, time and revision checks and only if written under a valid lease. Until then such a call takes a new reservation, and the second case of TP-20 is not reported as passed. Decide what happens to queued jobs when the worker refuses to start. |
 | P3-03 | 7 | W08 | CA-01 | CB-R | A | P3-01 | `backend/app/agents/autopsy/`<br>`backend/app/agents/guard/`<br>`backend/tests/autopsy/`<br>`backend/tests/guard/` | F01, F05 | Produce cited monetary findings and read-only proposal checks. No execution tool. |
 | P3-04 | 7 | W08 | CB-02 | CA-R | B | P3-01 | `backend/app/agents/drift/`<br>`backend/app/agents/psychology/`<br>`backend/tests/drift/`<br>`backend/tests/psychology/` | F02, F03 | Check rule versions, sample sufficiency and behavioural hypotheses. Reject unsupported causal claims. |
 | P3-05 | 6–7 | W07 | CB-01 | CA-R | B | P2-07 | `frontend/src/reports/`<br>`frontend/tests/reports/` | F08, F09 | Render report, evidence links and partial states. Recover saved report by ID. |
