@@ -70,6 +70,10 @@ services:
       REDIS_URL: redis://redis:6379/0
       REDIS_PREFIX: ${REDIS_PREFIX:?Choose a worktree prefix}
       ALLOWED_ORIGIN: http://127.0.0.1:${UI_PORT:-5173}
+      # The backend refuses to start without it.
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-}
+      # Uvicorn must not take a client address from a forwarded header.
+      FORWARDED_ALLOW_IPS: ""
     depends_on:
       migrate:
         condition: service_completed_successfully

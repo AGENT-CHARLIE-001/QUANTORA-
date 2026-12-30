@@ -27,6 +27,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.contracts.common import MAX_JSON_BYTES, StreamHeaders, WriteHeaders
 from app.contracts.routes import PREFIX, ROUTES
+from app.core import logs
 from app.core.errors import (
     ApiError,
     Forbidden,
@@ -304,6 +305,7 @@ def build_app(
     allowed_origin: str, routers: list[APIRouter], lifespan: Lifespan | None = None
 ) -> ASGIApp:
     """The finished application. CORS is outermost, so a browser can read every error."""
+    logs.configure()
     app = FastAPI(
         openapi_url=None,
         docs_url=None,
