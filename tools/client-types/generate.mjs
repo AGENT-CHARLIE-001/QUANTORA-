@@ -3,7 +3,7 @@
 // schema.ts    TypeScript types from openapi-typescript. A property with a default stays optional.
 // schemas.json The contract's components.schemas object, unchanged, keyed by schema name.
 //              $ref values stay as "#/components/schemas/X", so X is the key to look up in this file.
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import openapiTS, { astToString } from "openapi-typescript";
 
@@ -65,15 +65,21 @@ export async function generate(root) {
   return files.map(({ path }) => path);
 }
 
-/** Returns one message per missing or changed output. Never writes. */
+/** Returns one message per missing, changed or extra output. Never writes. */
 export async function check(root) {
-  return (await render(root)).flatMap(([path, content]) => {
+  const files = await render(root);
+  const problems = files.flatMap(([path, content]) => {
     const actual = readIfPresent(join(root, path));
     if (!actual) return [`${path} is missing`];
     // Git may check the whole file out with CRLF. Any other difference is drift.
     const accepted = [content, content.replaceAll("\n", "\r\n")];
     return accepted.some((text) => actual.equals(Buffer.from(text))) ? [] : [`${path} is out of date`];
   });
+  const expected = files.map(([path]) => path);
+  const folder = join(root, OUTPUT_DIR);
+  const present = existsSync(folder) ? readdirSync(folder).sort() : [];
+  const extra = present.map((name) => `${OUTPUT_DIR}/${name}`).filter((path) => !expected.includes(path));
+  return [...problems, ...extra.map((path) => `${path} is not generated. Remove it`)];
 }
 
 if (import.meta.main) {
