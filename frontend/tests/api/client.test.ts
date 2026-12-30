@@ -350,6 +350,14 @@ describe('malformed responses', () => {
     expect(await failure(connect(reply).client.request('getHealth'))).toMatchObject({ kind: 'invalid_response', reason })
   })
 
+  test('a body cut inside a character is refused, even after complete JSON', async () => {
+    const cut = (text: string) => new TextEncoder().encode(text).slice(0, -1)
+    for (const text of ['{"status":"दाम', '{"status":"ready"}😀']) {
+      const { client } = connect(() => new Response(cut(text), { headers: { 'Content-Type': 'application/json' } }))
+      expect(await failure(client.request('getHealth'))).toMatchObject({ kind: 'invalid_response', reason: 'encoding' })
+    }
+  })
+
   test('a body over the limit is refused and closed', async () => {
     const piece = new Uint8Array(1024 * 1024).fill(32)
     const { body, state } = streamed(Array(MAX_RESPONSE_BYTES / piece.length + 1).fill(piece), null, 'hang')
