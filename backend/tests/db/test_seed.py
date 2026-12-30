@@ -1,5 +1,6 @@
 """Seeding twice changes nothing, and learner progress and credentials survive a rerun."""
 
+import hashlib
 from datetime import datetime
 from decimal import Decimal
 
@@ -10,6 +11,7 @@ from sqlalchemy import Connection, Engine, func, select, text
 
 from app.contracts.portfolio import RuleConfig
 from app.db import seed as module
+from app.db.models import Dataset, Observation
 from app.db.seed import seed
 from tests.db.world import ORDERED, UNRECONCILED, add, purge, rows
 
@@ -27,14 +29,19 @@ def snapshot(conn: Connection) -> Snapshot:
     }
 
 
-@pytest.fixture
-def seeded(conn: Connection) -> Connection:
-    """A first seed. Earlier copies of the seed accounts are removed inside the rollback."""
+def purge_seed(conn: Connection) -> None:
+    """Remove earlier copies of the seed accounts inside the rollback."""
     for account, principal, dataset in (
         ("acct_a", "learner-a", module.HISTORY),
         ("acct_demo", "demo-learner", module.SIMULATOR),
     ):
         purge(conn, {"account_id": account, "principal_id": principal, "dataset_id": dataset})
+
+
+@pytest.fixture
+def seeded(conn: Connection) -> Connection:
+    """A first seed."""
+    purge_seed(conn)
     seed(conn)
     return conn
 
@@ -91,7 +98,8 @@ def test_q001_is_historical_and_separate_from_the_simulator(seeded: Connection) 
     assert not seeded.scalar(text("SELECT count(*) FROM positions WHERE account_id = 'acct_demo'"))
     quote = seeded.execute(
         text("""SELECT data->>'price' AS price FROM observations
-            WHERE dataset_id = :dataset AND observed_at <= :at AND available_at <= :at
+            WHERE dataset_id = :dataset AND kind = 'quote'
+                AND observed_at <= :at AND available_at <= :at
             ORDER BY observed_at DESC LIMIT 1"""),
         {"dataset": demo.dataset_id, "at": demo.replay_at},
     ).one()
@@ -181,6 +189,109 @@ def test_missing_rows_are_restored_and_altered_ones_reported(seeded: Connection)
     seeded.execute(text("UPDATE fills SET price = 1456 WHERE fill_id = 'f2'"))
     with pytest.raises(RuntimeError, match="fills row differs"):
         seed(seeded)
+
+
+# LLD "Synthetic candles for the dashboard".
+CANDLES_SHA256 = "e6b560315694fc6dc90eab3b0c3cbdbe8a1cf5bcad10e76dc7277c0a7dc890f6"
+CHECK_ROWS = """
+b-fixture-v1-1m-20261215T0916 1490.00 1490.50 1489.46 1489.96 1053
+b-fixture-v1-1m-20261215T1015 1499.83 1500.50 1499.33 1500.00 1380
+b-fixture-v1-1m-20261215T1142 1454.71 1455.50 1454.21 1455.00 1191
+b-fixture-v1-1d-20261214T1530 1478.00 1504.00 1472.00 1498.00 421000
+b-fixture-v1-1d-20261215T1530 1490.00 1500.60 1453.71 1462.00 449900
+b-simulator-v1-1m-20261215T1000 199.92 200.05 199.87 200.00 1385
+b-simulator-v1-1m-20261216T0916 203.00 203.05 202.93 202.98 1053
+b-simulator-v1-1d-20261217T1530 206.00 207.13 205.87 207.00 449900
+"""
+
+
+def test_candles_match_the_documented_digest(seeded: Connection) -> None:
+    stored = seeded.execute(
+        text("""SELECT observation_id, dataset_id, interval_code, observed_at, data
+            FROM observations WHERE kind = 'bar' AND dataset_id IN ('fixture-v1', 'simulator-v1')
+            ORDER BY 1""")
+    ).all()
+    fields = ("open", "high", "low", "close", "volume")
+    by_id = {bar.observation_id: [str(bar.data[name]) for name in fields] for bar in stored}
+    for line in CHECK_ROWS.split("\n")[1:-1]:
+        key, *expected = line.split()
+        assert by_id[key] == expected, key
+    lines = sorted(
+        "|".join(
+            [
+                bar.observation_id,
+                bar.dataset_id,
+                bar.interval_code,
+                bar.observed_at.astimezone(module.IST).isoformat(),
+                *by_id[bar.observation_id],
+            ]
+        )
+        for bar in stored
+    )
+    digest = hashlib.sha256("".join(f"{line}\n" for line in lines).encode()).hexdigest()
+    assert (len(stored), digest) == (1546, CANDLES_SHA256)
+    for bar in stored:
+        opened, high, low, close = (Decimal(bar.data[name]) for name in fields[:4])
+        assert 0 < low <= min(opened, close) <= max(opened, close) <= high, bar.observation_id
+        assert type(bar.data["volume"]) is int
+
+
+def test_candles_are_counted_and_later_ones_stay_hidden(seeded: Connection) -> None:
+    counts = seeded.execute(
+        text("""SELECT a.account_id, o.interval_code, count(*),
+                count(*) FILTER (WHERE observed_at <= replay_at AND available_at <= replay_at),
+                bool_and(available_at = observed_at AND provider = 'fixture-a'
+                    AND mode = 'offline_replay' AND basis = 'comparable'
+                    AND source_revision = 'v1' AND instrument_id = 'sim_abc')
+            FROM observations o JOIN accounts a USING (dataset_id)
+            WHERE kind = 'bar' AND account_id IN ('acct_a', 'acct_demo')
+            GROUP BY 1, 2 ORDER BY 1, 2""")
+    ).all()
+    assert [tuple(row) for row in counts] == [
+        ("acct_a", "1d", 22, 21, True),
+        ("acct_a", "1m", 375, 165, True),
+        ("acct_demo", "1d", 24, 21, True),
+        ("acct_demo", "1m", 1125, 45, True),
+    ]
+
+
+def test_missing_candles_are_restored_and_altered_ones_reported(seeded: Connection) -> None:
+    before = snapshot(seeded)
+    seeded.execute(text("DELETE FROM observations WHERE observation_id LIKE 'b-%T1015'"))
+    assert snapshot(seeded) != before
+    seed(seeded)
+    assert snapshot(seeded) == before
+    seeded.execute(
+        text("""UPDATE observations SET data = jsonb_set(data, '{volume}', '1')
+            WHERE observation_id = 'b-fixture-v1-1m-20261215T1142'""")
+    )
+    with pytest.raises(RuntimeError, match="observations row differs"):
+        seed(seeded)
+
+
+def test_database_from_the_earlier_seed_is_refused_unchanged(
+    conn: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The seed at 11a630d had no bars. Its two content hashes are pinned here."""
+    earlier = {
+        module.HISTORY: "47d92ead9799a9bbb020b2c33306a314624b5b300070cdcc3bd599f9375d31cd",
+        module.SIMULATOR: "8f5acac2020667f9d77c40e562684ef456989d7a6f91107e287eb67ddb21c1f9",
+    }
+    quotes = [row for row in module.OBSERVATIONS if row["kind"] == "quote"]
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "OBSERVATIONS", quotes)
+        datasets = [module._dataset(name) for name in earlier]
+        # Equal hashes also prove that sessions and quotes did not change.
+        assert {row["dataset_id"]: row["content_hash"] for row in datasets} == earlier
+        replaced = {Dataset: datasets, Observation: quotes}
+        old = [(model, replaced.get(model, rows_)) for model, rows_ in module.ROWS]
+        patch.setattr(module, "ROWS", old)
+        purge_seed(conn)
+        seed(conn)
+    before = snapshot(conn)
+    with pytest.raises(RuntimeError, match="datasets row differs from this seed revision"):
+        seed(conn)
+    assert snapshot(conn) == before
 
 
 def test_seeded_credentials_are_random_and_unknown(seeded: Connection) -> None:

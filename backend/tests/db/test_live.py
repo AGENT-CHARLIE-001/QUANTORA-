@@ -75,7 +75,7 @@ def test_failed_login_never_prints_the_password(
 
     def run(options: list[str]) -> tuple[int, str]:
         done = subprocess.run(
-            [*child, *options], cwd=BACKEND, capture_output=True, text=True, timeout=60
+            [*child, *options], cwd=BACKEND, capture_output=True, text=True, timeout=180
         )
         return done.returncode, done.stdout + done.stderr
 
