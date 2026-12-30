@@ -57,12 +57,12 @@ Never merge incompatible sources or switch source without a label. Upstox read a
 | Mode | Inputs | External calls | Contract value today |
 |---|---|---|---|
 | `offline_replay` | Synthetic or approved replay datasets | None | Yes |
-| `connected_evaluation` | Explicitly authorised synthetic evaluation inputs. No actual private trading data | Only explicitly enabled model providers and telemetry. No market source for now, see below | Yes |
+| `connected_evaluation` | Explicitly authorised synthetic evaluation inputs. No actual private trading data | Only explicitly enabled model providers and telemetry. No market source, see D-015 below | Yes |
 | `personal_live` | The owner's private market data | Future, separately activated | **No. Design term only, disabled** |
 
 `personal_live` needs its own reviewed contract change.
 
-**Open question for Charlie: market sources in `connected_evaluation`.** Until Charlie decides, no external market source may be called in this mode. That covers Upstox REST, both NSE MCP servers and Indian API REST alike, because the mode is limited to synthetic inputs. Use synthetic fixtures for market data. This is a holding rule, not a permanent decision.
+**D-015, Charlie, 30 December 2026: no market source in `connected_evaluation`.** The mode is synthetic-data-only and no external market source may be called in it. That covers Upstox REST, both NSE MCP servers and Indian API REST alike, because the mode is limited to synthetic inputs. Use synthetic fixtures for market data.
 
 "Degraded" is a condition of a run, not a mode. Wave 04 covers offline replay and interface preparation only.
 

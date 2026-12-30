@@ -30,7 +30,7 @@ All paths below are relative to `/api/v1`. Use a bearer JWT or a scoped API key.
 
 [API contracts](API_CONTRACTS.md#2-endpoint-inventory) holds the full route list and decides any difference.
 
-**Planned for F08** — Two read-only operations, `GET /api/v1/market/instruments` and `GET /api/v1/market/candles`, are approved in principle (D-013). Their design is under review and no handler exists. [API contracts](API_CONTRACTS.md) will define their fields.
+**Planned for F08** — Two read-only operations, `GET /api/v1/market/instruments` and `GET /api/v1/market/candles`, are defined in [API contracts, section 8](API_CONTRACTS.md#8-market-data-for-the-dashboard) (D-013, contract draft.6). No handler exists yet.
 
 **Example request** — POST /investigations
 

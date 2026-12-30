@@ -55,7 +55,7 @@ Arrows show calls. Tools can read scoped evidence through domain interfaces. The
 | Mode or condition | Inputs and dependencies | User-visible behaviour |
 |---|---|---|
 | Offline review, `offline_replay`, default | Fixed fictional dataset, replay clock, local MCP fixture and recorded model responses. External clients and trace export disabled | Badge shows offline replay. Scripted cases and explicit F01, F02, F03 and F05 checks run without keys. F04 uses its recorded or scripted extraction step. Unknown free text offers a workflow picker |
-| Connected evaluation, `connected_evaluation` | Explicitly enabled model on permitted synthetic context. Market read adapters are on hold in this mode and stay refused until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes). | Show source, actual observation time, dataset and model revision. Track live-model quality separately |
+| Connected evaluation, `connected_evaluation` | Explicitly enabled model on permitted synthetic context. External market sources are disabled in this mode under [D-015](PROVIDER_ARCHITECTURE.md#4-modes). | Show source, actual observation time, dataset and model revision. Track live-model quality separately |
 | `personal_live`, future | The owner's private market data | A design term only. It is off and is not a contract value. It needs a reviewed contract change and separate activation |
 | Degraded, a condition and not a mode | A requested dependency or evidence item failed | Keep the original mode. Return verified sections with missing items and reasons. Never replace a real observation with a simulated one |
 

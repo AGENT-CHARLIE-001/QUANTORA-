@@ -53,9 +53,9 @@ Every item needs evidence on an exact commit. Passing this list does not activat
 - [ ] Terms checked for the intended use, storage and sharing.
 - [ ] Credential name agreed, kept in the backend and absent from logs, errors and traces.
 - [ ] Timeout, rate limit, outage, malformed response and cancellation tested.
-- [ ] One permitted connected probe recorded separately from offline results. For market sources this item is **on hold**.
+- [ ] One permitted connected probe recorded separately from offline results. For market sources this item is **disabled** (D-015).
 
-**Market sources are on hold.** No external market source may be called in `connected_evaluation` until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes). This covers Upstox REST, both NSE MCP servers and Indian API REST. The existing probe gate allows a probe only in that mode, so no market probe may run now. The market rows below list later requirements. They are not permission.
+**Market sources are disabled.** No external market source may be called in `connected_evaluation`, by Charlie's decision [D-015](PROVIDER_ARCHITECTURE.md#4-modes). This covers Upstox REST, both NSE MCP servers and Indian API REST. The existing probe gate allows a probe only in that mode, so no market probe may run now. The market rows below list later requirements. They are not permission.
 
 | Provider | Also required |
 |---|---|

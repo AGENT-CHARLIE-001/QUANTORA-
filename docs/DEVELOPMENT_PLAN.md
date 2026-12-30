@@ -1,6 +1,6 @@
 # QUANTORA · Fourteen-day development plan
 
-**Planning baseline · 23 December 2026** · W01 merged at 0c60ce1. W02 merged at 7b2cb68 and W03 at 11a630d. Phase 1 closed on 29 December 2026 as foundation complete, with the contract still a draft (D-009). Day numbers are relative to kickoff. These are targets. Track actual assignments and evidence in [TASKS.md](../TASKS.md). The [PRD](QUANTORA-PRD.md) defines scope and [COMMON.md](../COMMON.md) identifies which contract governs each decision.
+**Planning baseline · 23 December 2026** · W01 merged at 0c60ce1. W02 merged at 7b2cb68, W03 at 11a630d and W04 preparation at fe70c7f. Phase 1 closed on 29 December 2026 as foundation complete, with the contract still a draft (D-009). Day numbers are relative to kickoff. These are targets. Track actual assignments and evidence in [TASKS.md](../TASKS.md). The [PRD](QUANTORA-PRD.md) defines scope and [COMMON.md](../COMMON.md) identifies which contract governs each decision.
 
 ## What the first reviewer should see
 
@@ -23,7 +23,7 @@ Each row ends with a review of the combined candidate. Day ranges assume paralle
 |---|---|---|---|
 | P1 | 1 | W01 completed infrastructure, versioned examples, shell and independent labels | Merged. Review evidence is in the register |
 | P1 | 2 | W02 and W03 completed migrations, seed, OpenAPI, offline probes and the typed client | G1 closed under D-009. Contract 1.0.0-draft.5, not frozen. Provider adapters unverified |
-| P2 prep | — | FastAPI 0.170.1, Deep Agents 0.7.58, revised architecture and provider documents, dashboard market contract, fixtures and client types | One combined candidate passes every gate and independent review. Charlie decides on integration and W04 |
+| P2 prep | — | FastAPI 0.170.1, Deep Agents 0.7.58, revised architecture and provider documents, dashboard market contract, fixtures and client types | Merged at fe70c7f on 30 December 2026. Charlie decides on W04 |
 | P2 | 3 | Add authenticated ownership, market snapshots, risk functions and paper ledger | Denied access produces no business read. Replay pins clock and price basis |
 | P2 | 4 | Wire seeded investigation reads and paper commands. Render the chart and evidence drawer | API and UI agree on Q-001 including the missing-stop variant |
 | P2 | 5 | Exercise the combined service, simulator and dashboard | G2 · Foreign account denied, one paper round trip and identical retry produce one financial effect |

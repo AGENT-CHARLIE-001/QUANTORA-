@@ -1,11 +1,11 @@
 # QUANTORA · Claude Code session entry point
 
-**29 December 2026 · W04 preparation only.** Verify your role from Charlie’s prompt. Read the current [dispatch](TASKS.md#dispatch-log), [shared context](COMMON.md), [review protocol](docs/REVIEW_PROTOCOL.md) and [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) on `docs/claude-w04-prep`. Read relevant design and feature sections at the pinned base. The archive preserves history. Earlier staffing instructions and holds have been replaced.
+**30 December 2026 · W04 preparation merged. W04 proposed and on hold.** Verify your role from Charlie’s prompt. Read the current [dispatch](TASKS.md#dispatch-log), [shared context](COMMON.md), [review protocol](docs/REVIEW_PROTOCOL.md) and [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) on `docs/claude-w04-dispatch`. Read relevant design and feature sections at the pinned base. The archive preserves history. Earlier staffing instructions and holds have been replaced.
 
 ## Bootstrap in either checkout
 
-1. Check the remote points to AGENT-CHARLIE-001/QUANTORA-. Run `git status --short --branch`, `git worktree list` and `git fetch origin`. Preserve existing changes. Use `git rev-parse origin/docs/claude-w04-prep` to identify the coordination revision. Check intervening commits for later assignments.
-2. The code baseline is main `11a630daf425059f0e0e05c556aec6dbdf6bfd47`. Documentation branches start at the coordination commit named in the dispatch. If an assigned tip has advanced, inspect its history and confirm continuity with CA-00 before writing. Never reset or force-push.
+1. Check the remote points to AGENT-CHARLIE-001/QUANTORA-. Run `git status --short --branch`, `git worktree list` and `git fetch origin`. Preserve existing changes. Use `git rev-parse origin/docs/claude-w04-dispatch` to identify the coordination revision. Check intervening commits for later assignments.
+2. The code baseline is main `fe70c7f89d560b2b41dd668925e9b1150e0e521a`, unless the dispatch names a later one. Documentation branches start at the coordination commit named in the dispatch. If an assigned tip has advanced, inspect its history and confirm continuity with CA-00 before writing. Never reset or force-push.
 3. Keep coordination in its own checkout. Read instructions with `git show <coordination-sha>:TASKS.md` and the same syntax for other documents. Old instructions on feature snapshots cannot assign new work.
 4. Create a distinct worktree per writer under the shared QUANTORA-worktrees folder. Isolate Compose projects, ports, credentials, volumes, PostgreSQL databases and Redis prefixes. Never use the owner's real `.env` for a test.
 
@@ -19,7 +19,7 @@ Direct CB-01 and CB-02 on their reserved paths only. Review Session A's work wit
 
 ## Completion
 
-Exchange records in the QUANTORA-worktrees folder with the W03-CLOSE- and W04-PREP- prefixes. Include exact SHA, paths, commands and exit codes, failures, skipped checks, risks, rollback and path release. Do not edit another worker’s branch. No merge to main, W04 product work, provider calls, contract freeze or credentials in logs. A fresh reviewer verifies the combined candidate.
+Exchange records in the QUANTORA-worktrees folder with the W04- prefix. Include exact SHA, paths, commands and exit codes, failures, skipped checks, risks, rollback and path release. Do not edit another worker’s branch. No merge to main, W04 product work, provider calls, contract freeze or credentials in logs. A fresh reviewer verifies the combined candidate.
 
 ## Client implementation when assigned
 

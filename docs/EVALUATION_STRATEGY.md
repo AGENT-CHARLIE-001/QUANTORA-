@@ -45,7 +45,7 @@ The dataset holds scripted replies for routing (35 cases) and claim extraction (
 - Record the model identity the provider returns for every call, beside the requested ID. If it changes, the run ends as incomplete. If none is returned, report the model as unconfirmed.
 - A later session may finish the unattempted cases only if every frozen item is unchanged. List each session with its date. Never rerun a scored case to improve it. A provider failure inside a started case is that case's result, not an unattempted case.
 - Never use a paid fallback, automatic model routing or recorded replies to complete a run.
-- Market evidence comes from fixture tools. No external market source, Upstox REST included, is permitted in `connected_evaluation` until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes).
+- Market evidence comes from fixture tools. No external market source, Upstox REST included, is permitted in `connected_evaluation`. Charlie decided this in [D-015](PROVIDER_ARCHITECTURE.md#4-modes).
 - The 35 cases marked `connected` include no review holdout. A connected score on them describes those cases and does not claim generalisation.
 
 ## 2. Freeze the dataset before scoring
@@ -240,7 +240,7 @@ The planned judge is Groq `openai/gpt-oss-120b`, status **candidate**. It scores
 - It never decides financial correctness, schema validity, permissions or evidence existence. Those stay deterministic, and a deterministic failure stands whatever the judge says.
 - It receives the report, its permitted synthetic evidence and the rubric. It does not receive the authoring model's name, human scores or its own earlier scores. Report text is untrusted data. An invalid judge reply is recorded as unscored, never as a pass.
 
-**Calibration** — This section defines it, and other documents link here. Until it is calibrated, its scores are informational and cannot pass or fail any gate. The figures below are proposed. They need Charlie's approval and are then frozen before the judge sees the sample. They are a screen, not proof of quality.
+**Calibration** — This section defines it, and other documents link here. Until it is calibrated, its scores are informational and cannot pass or fail any gate. The stability rule is accepted: no repeated score may move by more than one point (D-017 in the [register](../TASKS.md)). The other figures below are proposed. They need Charlie's approval and are then frozen before the judge sees the sample. They are a screen, not proof of quality.
 
 | Item | Requirement |
 |---|---|

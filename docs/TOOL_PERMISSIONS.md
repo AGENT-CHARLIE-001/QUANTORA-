@@ -159,14 +159,14 @@ flowchart TD
 
 1. Check current job status, lease epoch and authenticated authority. Match the exact alias in the allowlist before looking up arguments or constructing a provider request.
 2. Parse strict input. Validate ownership, permitted instruments, ranges, temporal purpose, segment and quantity. Reject client-supplied account IDs, credentials, roles, SQL, transport configuration and arbitrary URLs.
-3. Check the source policy and mode. No external adapter, telemetry export or hosted inference in offline review. For connected evaluation, enable each synthetic model call separately. Until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes), no external market source may be called in that mode. Do not forward a market provider's licence-restricted data to an LLM.
+3. Check the source policy and mode. No external adapter, telemetry export or hosted inference in offline review. For connected evaluation, enable each synthetic model call separately. Under [D-015](PROVIDER_ARCHITECTURE.md#4-modes), no external market source may be called in that mode. Do not forward a market provider's licence-restricted data to an LLM.
 4. Build a deduplication identity from the authorised scope, canonical arguments, source, mode, time and revision. Share an equivalent in-flight read only after separate permission checks. Cache hits still require validation.
 5. Atomically reserve one logical tool slot for each distinct registered operation, including local calculations. Do not reserve a new slot for an already authorised identical result. Bound retries separately. Never conceal additional provider pages inside a tool.
 6. Validate output schema, eligible observation times, exchange, freshness, adjustment basis and provenance. Attach only job-local evidence handles and permitted fields. A denied result never enters the model or stream as raw data.
 
 ### Provider boundaries
 
-[Provider architecture](PROVIDER_ARCHITECTURE.md) decides roles, status and connection rules. This table sets only what each adapter may do once it is permitted. Every external market source is refused in `offline_replay`, and in `connected_evaluation` until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes).
+[Provider architecture](PROVIDER_ARCHITECTURE.md) decides roles, status and connection rules. This table sets only what each adapter may do once it is permitted. Every external market source is refused in `offline_replay`, and in `connected_evaluation` under [D-015](PROVIDER_ARCHITECTURE.md#4-modes).
 
 | Adapter | Allowed purpose | Denied or unavailable |
 |---|---|---|
