@@ -178,6 +178,11 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | ARCH-F11 | Low | CTX-12 says no question is ever stored, but F04 keeps the original claim text, which can be the whole question | CB-01 | Before P3-01 |
 | ARCH-F12 | Low | A proposal is checked against the selected workflows, but free text has none until the route step accepts it | CB-01 | Before P3-01 |
 | PROV-F14 | Low | SECURITY line 47 still says orchestrator | CB-02 | Before P3-01 |
+| P200D-F1 | Low | HEAD now runs the checks and handler of every GET route. It answered 405 before. Extends D-7 | CA-01, CA-02 | P2-01, P4-02 for streams |
+| P200D-F2 | Low | Single strict query parameters now accept more text forms. Current query models are unaffected. Extends D-8 | CA-01, CA-02 | P2-01, P2-02 |
+| P200D-F3 | Low | google-genai holds Tenacity at 9.1.4. Retry, server delay, jitter and cancellation worked in a probe | CA-01 | Next dependency change |
+| P200D-F4 | Low | Some locked releases were only hours or days old. Repeat the advisory check | CA-00 | Before release |
+| P200T-F1 | Low | The types drift check does not notice a changed contract example. The export check should. Tested on the combined candidate | CA-00 | P2-W04-PREP-COMB |
 | P200E-F4 | Low | The Groq SDK reads GROQ_BASE_URL itself and would add /openai/v1 twice. Nothing reads it today | CA-01 | Before Groq is activated |
 | ENV-N1 | Low | NVIDIA, the NSE servers and Indian API have no enable flag, and NVIDIA has no timeout or retry name. Nothing reads them today | CA-01 with CB-02 | Before any of them is activated |
 
