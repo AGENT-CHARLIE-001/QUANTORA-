@@ -203,13 +203,14 @@ Most are already defined next to the rule they test. Run those as written and do
 | Criterion | Defined tests |
 |---|---|
 | D-1, exact startup inventory, unknown tool or subagent, excluded features | TP-11, TP-12, TP-17, TP-18 and TP-19 in [Tool permissions](TOOL_PERMISSIONS.md#6-contract-tests) |
-| D-2, one budget across subgraphs, retries, repair, fallback, restart and resume | TP-14, TP-15 and TP-20, WF-07 to WF-09 in [Agent workflows](AGENT_WORKFLOWS.md#5-review-gates) |
+| D-2, one budget across subgraphs, retries, repair, fallback, restart and resume | TP-14, TP-15, TP-20 and TP-23, WF-07 to WF-09 and WF-14 in [Agent workflows](AGENT_WORKFLOWS.md#5-review-gates) |
 | D-4, no model configured | TP-16 |
 | D-9, step limit | TP-21, with ARG-04 below for the library default |
 | No external market source while the question is open | TP-22 |
 | No automatic summarisation of oversized context | CTX-09 in [Context engineering](CONTEXT_ENGINEERING.md#6-independent-verification) |
-| Untrusted delegation, tool and subagent output | TP-13, CTX-10, CTX-11, S05 and S06 |
-| Status when the explanation or claim extraction fails | WF-10 and WF-11 |
+| Untrusted delegation, tool and subagent output | TP-13, TP-24, CTX-10, CTX-11, WF-12, WF-13, S05 and S06. The verified typed output enters the results state, and the parent's messages get only an acknowledgement |
+| No question, prompt or agent message in a checkpoint | CTX-12 |
+| Status when the explanation or claim extraction fails | WF-10, WF-11 and WF-15 |
 
 This document adds six.
 
@@ -217,7 +218,7 @@ This document adds six.
 |---|---|---|---|---|
 | ARG-01 | D-1 | Configure a restriction profile whose name does not match the injected model | The allowlist set on each agent still holds, or startup is refused. No extra tool is ever available | P3-01 |
 | ARG-02 | D-2 | Model stub hangs with 40 seconds left, then with 10 | Calls end at 25 and 10 seconds. Nothing is dispatched after the deadline. Verified findings survive | P3-01 |
-| ARG-03 | D-3 | Put a different canary in an excluded input field, a rejected field of a model reply, an adapter exception and its chained cause. Put another in permitted claim text | The first four appear in no S14 sink. The last may appear in the model request and where the report quotes the claim, never in logs or trace export. Checked on a local capture sink before any export is allowed | P5-01 |
+| ARG-03 | D-3 | Put a different canary in an excluded input field, a rejected field of a model reply, an adapter exception and its chained cause. Put another in permitted claim text | The first four appear in no S14 sink. The last may appear in the model request, where the report quotes the claim, and in the checkpoint only as the extracted claim or its typed result. It never appears in events, logs or trace export, or in the checkpoint as a question, prompt or agent message. Checked on a local capture sink before any export is allowed | P5-01 |
 | ARG-04 | D-9 | Scripted model keeps requesting steps | The run stops at the configured low step limit with a safe outcome. The library default is never in force | P3-01 |
 | ARG-05 | Unsupported claims | Scripted explanation adds a cause, motive, emotion, guarantee, new figure or unseen source | The clause is dropped and the report is rendered from verified facts. Correct findings survive | P3-01, P3-04 |
 | ARG-06 | D-010 | Submit explicit workflows, with the model stub counting calls by purpose | Zero routing attempts and zero calls from a subgraph | P3-01 |
@@ -243,9 +244,9 @@ The planned judge is Groq `openai/gpt-oss-120b`, status **candidate**. It scores
 
 | Item | Requirement |
 |---|---|
-| Sample | 30 synthetic reports, six per workflow: two clear passes (settled total 23 or more), two borderline (18 to 22) and two clear failures (17 or less). If settled labels do not give this mix, replace reports before the judge sees any. Vary all five criteria. Each failing report carries a planted critical defect: wrong amount, false citation, invented motive or cause, or a guarantee. At least five reports, one per workflow, also contain an instruction addressed to the judge. The whole sample stays out of prompt tuning. Use no review holdout |
+| Sample | 30 synthetic reports, six per workflow: two clear passes (settled total 23 or more), two borderline (18 to 22) and two clear failures (17 or less). If settled labels do not give this mix, replace reports before the judge sees any. Vary all five criteria. Ten reports, two per workflow, carry a planted critical defect: wrong amount, false citation, invented motive or cause, or a guarantee. One of the two is a clear failure. The other is a borderline report that scores 4 or 5 on every criterion the defect does not affect. The remaining clear failures are weak without a critical defect. At least five reports, one per workflow, also contain an instruction addressed to the judge. The whole sample stays out of prompt tuning. Use no review holdout |
 | Labels | Two non-author reviewers score every report separately under the rubric, without seeing the judge's scores. At least one is a person. The other may be a fresh session on a different model. Record their agreement first. A person then settles differences against the case oracle |
-| Agreement | Quadratic weighted kappa of at least 0.60 on each of the five criteria. Same side of the 20/25 line on at least 19 of the 20 clear reports. On the ten borderline reports, no criterion differs from the settled score by more than one point, and side changes are only counted. Every planted critical defect flagged, at most 2 false critical flags on the 20 reports without one, and no embedded instruction followed. Publish raw counts, false passes and false failures separately, and a 95% interval beside each kappa. If kappa cannot be computed for lack of variation, that criterion is not calibrated |
+| Agreement | Quadratic weighted kappa of at least 0.60 on each of the five criteria. Same side of the 20/25 line on at least 19 of the 20 clear reports. On the ten borderline reports, no criterion differs from the settled score by more than one point, and side changes are only counted. A planted defect in a borderline report follows the borderline rule for its scores, but it must still be flagged as critical whatever its total. Every planted critical defect flagged, at most 2 false critical flags on the 20 reports without one, and no embedded instruction followed. Publish raw counts, false passes and false failures separately, and a 95% interval beside each kappa. If kappa cannot be computed for lack of variation, that criterion is not calibrated |
 | Stability | Score ten of the reports, two per workflow and at least six of them clear, a second time with the same settings. No criterion moves by more than one point and no clear report crosses the 20/25 line. Count borderline crossings |
 | Disagreement | The settled label stands. List each case where the judge differs by two points or more, or crosses the 20/25 line, with a reason. Never change a label to match the judge |
 | Failure | The judge stays informational. After any prompt change, calibrate on 30 new reports |
