@@ -1,4 +1,7 @@
-"""The service file is private, short-lived and leaves the environment as it was."""
+"""The service file is private, short-lived and leaves the environment as it was.
+
+Never assert on os.environ itself. A failing test would print all of it, passwords included.
+"""
 
 import os
 import subprocess
@@ -24,13 +27,15 @@ def test_service_file_is_private_and_removed(
         monkeypatch.setenv("PGSERVICEFILE", earlier)
     with app_login(tmp_path) as engine:
         (service,) = tmp_path.iterdir()
-        assert os.environ["PGSERVICEFILE"] == str(service)
+        named = os.environ["PGSERVICEFILE"]
+        assert named == str(service)
         if os.name == "posix":
             assert service.stat().st_mode & 0o777 == 0o600
         with engine.connect() as connection:
             assert connection.scalar(text("SELECT current_user")) == "quantora_app"
     assert list(tmp_path.iterdir()) == []
-    assert os.environ.get("PGSERVICEFILE") == earlier
+    after = os.environ.get("PGSERVICEFILE")
+    assert after == earlier
 
 
 def test_service_file_is_removed_after_a_refused_login(
@@ -44,7 +49,8 @@ def test_service_file_is_removed_after_a_refused_login(
     ):
         pass
     assert list(tmp_path.iterdir()) == []
-    assert "PGSERVICEFILE" not in os.environ
+    after = os.environ.get("PGSERVICEFILE")
+    assert after is None
 
 
 @pytest.mark.parametrize("ending", ["\udcff", "\n", "\t", " ", "\nuser=quantora_migrator"])

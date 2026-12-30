@@ -218,7 +218,8 @@ def test_async_session_round_trip(tag: str) -> None:
                 account = await session.get_one(Account, f"acct_{tag}")
                 owner = await session.get_one(Principal, account.principal_id)
                 assert (account.revision, owner.role) == (2, "learner")
-                assert await session.scalar(text("SELECT current_user")) == os.environ["PGUSER"]
+                expected = os.environ["PGUSER"]
+                assert await session.scalar(text("SELECT current_user")) == expected
                 account.revision += 1
                 await session.flush()
                 await session.rollback()

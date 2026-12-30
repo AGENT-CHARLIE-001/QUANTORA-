@@ -5,6 +5,7 @@ import os
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import Any
 
 import pytest
 from psycopg import errors
@@ -12,8 +13,18 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 
-from app.db.engine import ANSWER, CONNECT, LOCK, POOL, STATEMENT, create_engine
+from app.db.engine import (
+    ANSWER,
+    CLEANUP,
+    CONNECT,
+    LOCK,
+    POOL,
+    STATEMENT,
+    create_engine,
+    session_factory,
+)
 
 SLACK = 1.5
 SLOW = text("SELECT pg_sleep(60)")
@@ -185,6 +196,70 @@ def test_deadline_holds_on_a_frozen_server(
             assert await elapsed(asyncio.gather(*(c.close() for c in held))) < 1
             # Nothing broken is left in the pool.
             assert await _select(own) == 1
+
+    run(main())
+
+
+@pytest.mark.parametrize("ending", ["frozen", "already late"])
+@pytest.mark.parametrize("block", ["session", "connect", "session begin", "engine begin"])
+def test_deadline_holds_while_leaving_a_block(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch, block: str, ending: str
+) -> None:
+    """SQLAlchemy leaves in a task of its own, which the caller's cancellation does not reach."""
+
+    async def main() -> None:
+        async with frozen_engine(monkeypatch) as (own, freezer):
+            sessions = session_factory(own)
+            blocks: dict[str, Callable[[], Any]] = {
+                "session": sessions,
+                "connect": own.connect,
+                "session begin": sessions.begin,
+                "engine begin": own.begin,
+            }
+
+            async def work() -> None:
+                with pytest.raises(TimeoutError):
+                    async with asyncio.timeout(1), blocks[block]() as opened:
+                        await opened.execute(text("SELECT 1"))
+                        freezer.running.clear()
+                        if ending == "already late":
+                            await asyncio.sleep(30)
+
+            assert 1 <= await elapsed(work()) < 1.5 + CLEANUP
+            freezer.running.set()
+            assert await _select(own) == 1
+            # Neither lost nor kept: the broken connection has left the pool.
+            pool = own.pool
+            assert isinstance(pool, AsyncAdaptedQueuePool)
+            assert (pool.checkedout(), pool.checkedin()) == (0, 1)
+
+    run(main())
+
+
+def test_a_late_caller_of_a_healthy_server_keeps_the_connection(engine: Engine) -> None:
+    """Also: the next user of a connection is not stopped for the sake of the previous one."""
+
+    async def main() -> None:
+        own = create_engine()
+        backend = text("SELECT pg_backend_pid()")
+        seen, opened = [], asyncio.Event()
+
+        async def late() -> None:
+            async with own.connect() as connection:
+                seen.append(await connection.scalar(backend))
+                opened.set()
+                await asyncio.sleep(30)
+
+        task = asyncio.create_task(late())
+        await opened.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert task.cancelling()
+        async with own.connect() as connection:
+            await connection.execute(text(f"SELECT pg_sleep({CLEANUP + 0.5})"))
+            assert await connection.scalar(backend) == seen[0]
+        await own.dispose()
 
     run(main())
 
