@@ -184,6 +184,7 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | P200D-F4 | Low | Some locked releases were only hours or days old. Repeat the advisory check | CA-00 | Before release |
 | P200T-F1 | Low | The types drift check does not notice a changed contract example. The export check should. Tested on the combined candidate | CA-00 | P2-W04-PREP-COMB |
 | P200A-S1 | Low | No test covers two 1m bars with the same close, or a bar date taken in India time. The code is correct in both cases | CA-02 | P2-02 |
+| P200C-N1 | Low | Accepted.stream_url could name a different investigation from investigation_id | CB-01, with P107-F1 | P4-03 |
 | P200E-F4 | Low | The Groq SDK reads GROQ_BASE_URL itself and would add /openai/v1 twice. Nothing reads it today | CA-01 | Before Groq is activated |
 | ENV-N1 | Low | NVIDIA, the NSE servers and Indian API have no enable flag, and NVIDIA has no timeout or retry name. Nothing reads them today | CA-01 with CB-02 | Before any of them is activated |
 
@@ -847,7 +848,7 @@ CA and CB identify Claude Code Sessions A and B. R requires a fresh non-author. 
 | P2-03 | 3 | W04 | CA-03 | CB-R | A | P1-02, P1-04 | `backend/app/modules/analytics/`<br>`backend/app/modules/rules/`<br>`backend/tests/analytics/` | F01, F02, F03, F05 | Decimal reconstruction, comparisons, strategy checks and versioned risk rules. Test exact thresholds. |
 | P2-04 | 4 | W05 | CB-02 | CA-R | B | P1-05, P2-03 | `backend/app/modules/paper/`<br>`backend/tests/paper/` | F06, S09 | Implement portfolio, trades, preview, confirm and advance. Race keys, test rollback, expiry and intraday close versus delivery carry. Reconcile cash and ledger, I-6. |
 | P2-05 | 4 | W05 | CA-01 | CB-R | A | P2-01, P2-03 | `backend/app/modules/investigations/`<br>`backend/tests/investigations/` | Q-001, F09 | Seed a fixture-only investigation service with owned retrieval and evidence. Test missing stop and foreign 404. |
-| P2-06 | 3–4 | W04 | CB-01 | CA-R | B | P1-07 | `frontend/src/dashboard/`<br>`frontend/src/paper/`<br>`frontend/tests/dashboard/`<br>`frontend/tests/paper/` | F06, F08 | Render ECharts with table and evidence drawer. Require explicit confirmation and show stale preview errors. For candles, check for a null series first, and show unavailable, empty and simulated data differently. |
+| P2-06 | 3–4 | W04 | CB-01 | CA-R | B | P1-07 | `frontend/src/dashboard/`<br>`frontend/src/paper/`<br>`frontend/tests/dashboard/`<br>`frontend/tests/paper/` | F06, F08 | Render ECharts with table and evidence drawer. Require explicit confirmation and show stale preview errors. Omit an empty symbol_prefix. For candles, check for a null series first, and show unavailable, empty and simulated data differently. |
 | P2-07 | 5 | W06 | CA-00 | CB-R | I | P1-08, P2-02, P2-04, P2-05, P2-06 | `backend/app/main.py`<br>`backend/app/routes/`<br>`frontend/src/shell/`<br>`backend/tests/integration/` | G2 | Wire first slice and paper endpoints. Register the two market reads, only on a client and types at draft.6 or later, and pass a repeated query parameter to the model as a list, so that it is refused. Verify Q-001, cross-account denial and cash 100000 → 80000 → 100500. |
 
 ## P3 · Bounded workflows and reports
