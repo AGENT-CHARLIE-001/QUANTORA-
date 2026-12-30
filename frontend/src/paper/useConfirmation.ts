@@ -1,11 +1,17 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Client } from '../api/client'
 import type { Failure } from '../api/errors'
 import type { Schemas } from '../api/operations'
 import { toFailure } from '../dashboard/useRequest'
 
 /** One explicit confirmation of one preview. The key never changes, so repeating it cannot order twice. */
-type Confirmation = { previewId: string; key: string; summary: string }
+type Confirmation = {
+  previewId: string
+  key: string
+  summary: string
+  /** Set by the reader's first repeat and never unset. From then on one refusal settles nothing. */
+  repeated: boolean
+}
 
 export type Outcome = { confirmation: Confirmation } & (
   | { phase: 'sending' }
@@ -22,50 +28,78 @@ export type Outcome = { confirmation: Confirmation } & (
  */
 const unsettled = new WeakMap<Client, Confirmation>()
 
+/** The mounted screens. The answer to a confirmation can arrive after the screen that sent it is gone. */
+const screens = new Set<(from: Client, settled: Outcome) => void>()
+
 export function useConfirmation(client: Client, onReceipt: () => void) {
   const [outcome, setOutcome] = useState<Outcome | null>(() => {
     const confirmation = unsettled.get(client)
     return confirmation ? { phase: 'unknown', confirmation } : null
   })
-  // State changes too late to stop the second click of a double click.
-  const busy = useRef(false)
+  // The same value without waiting for a render, which is too late for the second click of a double click.
+  const current = useRef(outcome)
+  const show = (next: Outcome | null) => {
+    current.current = next
+    setOutcome(next)
+  }
+
+  // A layout effect, so that no answer can arrive between the first render and listening.
+  useLayoutEffect(() => {
+    const listen = (from: Client, settled: Outcome) => {
+      const shown = current.current
+      if (from !== client || shown?.confirmation !== settled.confirmation || shown.phase === 'done') return
+      show(settled)
+      if (settled.phase === 'done') onReceipt()
+    }
+    screens.add(listen)
+    return () => void screens.delete(listen)
+  })
 
   async function send(confirmation: Confirmation) {
-    if (busy.current) return
-    busy.current = true
-    const repeated = unsettled.has(client)
     unsettled.set(client, confirmation)
-    setOutcome({ phase: 'sending', confirmation })
-    // A late answer to an earlier screen must not settle a newer confirmation.
-    const settle = () => unsettled.get(client) === confirmation && unsettled.delete(client)
+    show({ phase: 'sending', confirmation })
+    // A late answer to an older confirmation must not settle a newer one.
+    const isOpen = () => unsettled.get(client) === confirmation
+    const publish = (settled: Outcome) => {
+      if (isOpen()) unsettled.delete(client)
+      screens.forEach((listen) => listen(client, settled))
+    }
     try {
       const { data: receipt } = await client.request('createPaperOrder', {
         header: { 'Idempotency-Key': confirmation.key },
         body: { preview_id: confirmation.previewId, confirmed: true },
       })
-      settle()
-      setOutcome({ phase: 'done', confirmation, receipt })
-      onReceipt()
+      publish({ phase: 'done', confirmation, receipt })
     } catch (error) {
+      // Another attempt with the same key already settled it.
+      if (!isOpen()) return
       const failure = toFailure(error)
-      // The server looks up a stored receipt before it answers 409. Any other refusal of a repeat,
-      // such as a 401, says nothing about the first attempt.
-      const settled = !failure.outcomeUnknown && (!repeated || (failure.kind === 'api' && failure.status === 409))
-      if (settled) settle()
-      setOutcome({ phase: settled ? 'refused' : 'unknown', confirmation, failure })
-    } finally {
-      busy.current = false
+      // The server looks up a stored receipt before it answers 409. Any other refusal, such as a
+      // 401, is only about its own attempt, so it settles nothing once there was more than one.
+      const conflict = failure.kind === 'api' && failure.status === 409
+      if (conflict || (!failure.outcomeUnknown && !confirmation.repeated)) publish({ phase: 'refused', confirmation, failure })
+      else show({ phase: 'unknown', confirmation, failure })
     }
   }
 
   return {
     outcome,
     /** Call it from an explicit click only. */
-    confirm: (previewId: string, summary: string) => send({ previewId, summary, key: crypto.randomUUID() }),
+    confirm: (previewId: string, summary: string) => {
+      const phase = current.current?.phase
+      if (phase === 'sending' || phase === 'unknown') return
+      void send({ previewId, summary, key: crypto.randomUUID(), repeated: false })
+    },
     repeat: () => {
-      if (outcome?.phase === 'unknown') void send(outcome.confirmation)
+      if (current.current?.phase !== 'unknown') return
+      const { confirmation } = current.current
+      confirmation.repeated = true
+      void send(confirmation)
     },
     /** Never forgets an order that may have been placed. */
-    clear: () => setOutcome((now) => (now?.phase === 'sending' || now?.phase === 'unknown' ? now : null)),
+    clear: () => {
+      const phase = current.current?.phase
+      if (phase !== 'sending' && phase !== 'unknown') show(null)
+    },
   }
 }

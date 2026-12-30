@@ -21,21 +21,26 @@ const client = createClient({
   },
 })
 const root = createRoot(document.getElementById('root')!)
-Object.assign(window, { harness: { requests, unmount: () => root.unmount() } })
+// Stands in for leaving a section of the application and coming back with the same client.
+const leave = () => root.render(null)
+Object.assign(window, { harness: { requests, unmount: () => root.unmount(), leave, enter } })
 
 // The same frame as the application shell, so widths match.
-root.render(
-  <StrictMode>
-    <SimulationBanner />
-    <div className="md:grid md:flex-1 md:grid-cols-[14rem_minmax(0,1fr)]">
-      <div className="border-b border-rule bg-white md:border-r md:border-b-0" />
-      <main id="main" className="px-4 py-8 md:px-10 md:py-10">
-        <div className="max-w-5xl">
-          <h1 className="text-3xl font-semibold">{paper ? 'Paper trading' : 'Dashboard'}</h1>
-          <p className="mt-2 mb-8 max-w-[65ch] text-muted">Harness with synthetic data.</p>
-          {paper ? <PaperTrading client={client} /> : <Dashboard client={client} investigationId="inv_001" />}
-        </div>
-      </main>
-    </div>
-  </StrictMode>,
-)
+function enter() {
+  root.render(
+    <StrictMode>
+      <SimulationBanner />
+      <div className="md:grid md:flex-1 md:grid-cols-[14rem_minmax(0,1fr)]">
+        <div className="border-b border-rule bg-white md:border-r md:border-b-0" />
+        <main id="main" className="px-4 py-8 md:px-10 md:py-10">
+          <div className="max-w-5xl">
+            <h1 className="text-3xl font-semibold">{paper ? 'Paper trading' : 'Dashboard'}</h1>
+            <p className="mt-2 mb-8 max-w-[65ch] text-muted">Harness with synthetic data.</p>
+            {paper ? <PaperTrading client={client} /> : <Dashboard client={client} investigationId="inv_001" />}
+          </div>
+        </main>
+      </div>
+    </StrictMode>,
+  )
+}
+enter()

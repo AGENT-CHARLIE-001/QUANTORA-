@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Schemas } from '../api/operations'
-import { StatePanel } from '../shell/StatePanel'
-import { covers, isReport, unfinished } from './evidence'
+import { StateMark, StatePanel } from '../shell/StatePanel'
+import { covers, evidenceFor, isReport, unfinished } from './evidence'
 import { count, inr, timeText } from './format'
 import { button, Facts, FailureNotice, linkButton, Modal } from './parts'
 import type { Load } from './useRequest'
@@ -35,6 +35,7 @@ function details(value: Schemas['Source']['details']): [string, ReactNode][] {
   }
   if ('max_risk' in value) {
     return [
+      ...(value.trade_id === undefined ? [] : [['Plan of trade', value.trade_id] as [string, ReactNode]]),
       ['Planned stop', value.stop === null ? 'None recorded' : inr(value.stop)],
       ['Risk limit', inr(value.max_risk)],
       ['Rule version', value.rule_version],
@@ -50,7 +51,40 @@ function details(value: Schemas['Source']['details']): [string, ReactNode][] {
   ]
 }
 
-function ReportView({ report, tradeId, focusSource }: { report: Schemas['Report']; tradeId: string; focusSource: string | null }) {
+type Rule = Schemas['TradeAssessment']['rules'][number]
+
+const RULES: Record<Rule['rule'], string> = {
+  planned_risk: 'Planned risk',
+  earliest_entry_ist: 'Earliest entry time',
+  above_sma20: 'Price above the 20-bar average',
+}
+const RESULTS = { pass: 'Pass', violation: 'Violation', unknown: 'Unknown' }
+
+function ruleFacts(rule: Rule): [string, ReactNode][] {
+  const show = (value: string | null) =>
+    value === null ? <StateMark kind="unavailable" /> : rule.rule === 'earliest_entry_ist' ? `${value} IST` : inr(value)
+  return [
+    ['Result', RESULTS[rule.state]],
+    ['This trade', show(rule.observed)],
+    ['Limit', show(rule.threshold)],
+    ...(rule.rule === 'planned_risk'
+      ? [['Above the limit', typeof rule.limit_excess === 'string' ? inr(rule.limit_excess) : <StateMark kind="unavailable" />] as [string, ReactNode]]
+      : []),
+    ['Rule version', rule.rule_version],
+  ]
+}
+
+function Withheld({ count: hidden, name }: { count: number; name: string }) {
+  if (hidden === 0) return null
+  const one = hidden === 1
+  return (
+    <p className="mt-2 text-muted">
+      {`${count(hidden)} ${name}${one ? ' is' : 's are'} not shown, because the report does not tie ${one ? 'it' : 'them'} to this trade.`}
+    </p>
+  )
+}
+
+function ReportView({ report, trade, focusSource }: { report: Schemas['Report']; trade: Schemas['Trade']; focusSource: string | null }) {
   const [target, setTarget] = useState({ id: focusSource })
   const sources = useRef<HTMLUListElement>(null)
   useEffect(() => {
@@ -68,18 +102,14 @@ function ReportView({ report, tradeId, focusSource }: { report: Schemas['Report'
       ))}
     </span>
   )
-  const { F01 } = report.workflow_results
-  const about = F01 && 'trade_id' in F01 ? F01.trade_id : null
-  const sale = about === tradeId && F01 && 'hypothetical_sale' in F01 ? F01.hypothetical_sale : null
+  const { findings, sources: ownSources, assessment, sale, withheld } = evidenceFor(report, trade)
 
   return (
     <>
       <Section title="Findings">
-        {about !== null && about !== tradeId ? (
-          <p>The findings of this investigation are about trade {about}, so they are not shown here.</p>
-        ) : (
+        {findings.length > 0 && (
           <ul className="divide-y divide-rule border border-rule">
-            {report.findings.map((finding, i) => (
+            {findings.map((finding, i) => (
               <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 px-3 py-2">
                 <span>{FINDINGS[finding.kind] ?? finding.kind}</span>
                 <span className="font-semibold">
@@ -90,7 +120,24 @@ function ReportView({ report, tradeId, focusSource }: { report: Schemas['Report'
             ))}
           </ul>
         )}
+        {report.findings.length === 0 && <p>None were reported.</p>}
+        <Withheld count={withheld.findings} name="finding" />
       </Section>
+      {assessment && (
+        <Section title="Rule check of this trade">
+          <ul className="divide-y divide-rule border border-rule">
+            {assessment.rules.map((rule) => (
+              <li key={rule.rule} className="space-y-2 px-3 py-2">
+                <p className="font-semibold">{RULES[rule.rule]}</p>
+                <Facts className="text-sm" items={ruleFacts(rule)} />
+                {rule.reason && <p>{rule.reason}</p>}
+                <div className="text-sm">{references(rule.evidence)}</div>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-muted">Checked as of entry, {timeText(assessment.decision_at)}.</p>
+        </Section>
+      )}
       {sale && (
         <Section title="Hypothetical sale at the stop">
           {'assumed_exit' in sale ? (
@@ -107,7 +154,7 @@ function ReportView({ report, tradeId, focusSource }: { report: Schemas['Report'
       )}
       <Section title="Sources">
         <ul ref={sources} className="space-y-3">
-          {report.sources.map(({ id, ref, at, available_at, purpose, details: value }) => (
+          {ownSources.map(({ id, ref, at, available_at, purpose, details: value }) => (
             <li key={id} data-source={id} aria-label={`Source ${id}`} tabIndex={-1} className="border border-rule p-3">
               <p className="font-semibold">{id}</p>
               <p className="text-sm break-all text-muted">{ref}</p>
@@ -123,6 +170,7 @@ function ReportView({ report, tradeId, focusSource }: { report: Schemas['Report'
             </li>
           ))}
         </ul>
+        <Withheld count={withheld.sources} name="source" />
       </Section>
       <Section title="Limits of this investigation">
         {report.limitations.length === 0 ? <p>None were reported.</p> : (
@@ -144,13 +192,14 @@ function ReportView({ report, tradeId, focusSource }: { report: Schemas['Report'
 }
 
 export function EvidenceDrawer({
-  tradeId, investigation, focusSource, onClose,
+  trade, investigation, focusSource, onClose,
 }: {
-  tradeId: string
+  trade: Schemas['Trade']
   investigation: Load<Schemas['Investigation']>
   focusSource: string | null
   onClose: () => void
 }) {
+  const tradeId = trade.trade_id
   return (
     <Modal
       label={`Evidence for trade ${tradeId}`}
@@ -163,7 +212,7 @@ export function EvidenceDrawer({
       </div>
       <div className="px-5 pb-6">
         {investigation.state === 'ready' && isReport(investigation.data) && covers(investigation.data, tradeId) ? (
-          <ReportView report={investigation.data} tradeId={tradeId} focusSource={focusSource} />
+          <ReportView report={investigation.data} trade={trade} focusSource={focusSource} />
         ) : (
           <div className="pt-4">
             {investigation.state === 'loading' && <StatePanel kind="loading" title="Loading the investigation" />}

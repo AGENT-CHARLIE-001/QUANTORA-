@@ -20,7 +20,7 @@ const placedAt = (data: Schemas['Candles'], executed_at: string) => {
 // The parts of the option object that these tests read.
 type Read = {
   xAxis: { data: string[] }[]
-  yAxis: { scale?: boolean }[]
+  yAxis: { axisLabel: { formatter?: (value: number) => string } }[]
   tooltip: { renderMode: string; formatter: (params: unknown) => string }
   series: { type: string; name: string; data: unknown[]; label?: { formatter: (p: { dataIndex: number }) => string } }[]
 }
@@ -114,4 +114,12 @@ test('hostile evidence text stays literal in a marker label', () => {
   const evidence = '<img/src=x/onerror=alert(1)>{b}'
   const option = read(session, placeFills(session, [entry]).map((item) => ({ ...item, evidence })), null)
   expect(series(option, 'Buy')!.label!.formatter({ dataIndex: 0 })).toBe(`Buy · ${evidence}`)
+})
+
+test('axis labels are grouped like the table', () => {
+  const [price, volume] = read(example('market-candles'), [], null).yAxis
+  expect(volume!.axisLabel.formatter?.(400000)).toBe('4,00,000')
+  expect(price!.axisLabel.formatter?.(100000)).toBe('1,00,000')
+  expect(price!.axisLabel.formatter?.(123456.25)).toBe('1,23,456.25')
+  expect(volume!.axisLabel.formatter?.(0)).toBe('0')
 })

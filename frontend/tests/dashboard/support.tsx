@@ -4,6 +4,7 @@ import type { Schemas } from '../../src/api/operations'
 import { example, json, ORIGIN, TOKEN } from '../api/support'
 
 export { example, json }
+export { f02Report } from './f02'
 
 // jsdom has no dialog behaviour, no ResizeObserver and no canvas. These stand-ins only let the
 // components run. Focus, Escape and drawing are checked in a real browser.

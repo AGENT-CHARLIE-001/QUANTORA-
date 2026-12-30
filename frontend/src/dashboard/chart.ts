@@ -148,8 +148,8 @@ export function chartOption(candles: Candles, placed: PlacedFill[], stop: string
       { ...axis, gridIndex: 1, axisLabel: { color: MUTED, hideOverlap: true, alignMaxLabel: 'right' } },
     ],
     yAxis: [
-      { scale: true, splitNumber: 5, axisLabel: { color: MUTED }, splitLine: { lineStyle: { color: RULE } } },
-      { gridIndex: 1, splitNumber: 2, axisLabel: { color: MUTED, hideOverlap: true }, splitLine: { show: false } },
+      { scale: true, splitNumber: 5, axisLabel: { color: MUTED, formatter: count }, splitLine: { lineStyle: { color: RULE } } },
+      { gridIndex: 1, splitNumber: 2, axisLabel: { color: MUTED, hideOverlap: true, formatter: count }, splitLine: { show: false } },
     ],
     dataZoom:
       slots.length > 60

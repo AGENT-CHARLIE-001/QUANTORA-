@@ -20,8 +20,11 @@ export function inr(value: string, signed = false) {
   return `${rounded} (exactly ${sign ? MINUS : ''}₹${group(whole)}.${fraction.replace(/0+$/, '')})`
 }
 
-/** A whole number with Indian grouping. */
-export const count = (value: number) => group(String(value))
+/** A number with Indian grouping. Axis positions can have decimals, which stay ungrouped. */
+export function count(value: number) {
+  const [whole = '', fraction] = String(value).split('.')
+  return group(whole) + (fraction ? `.${fraction}` : '')
+}
 
 export const percent = (value: string) => `${value}%`
 

@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Schemas } from '../../src/api/operations'
 import { Dashboard } from '../../src/dashboard/Dashboard'
-import { candlesFor, chart, example, init, json, later, minuteBars, observers, portfolio, q001, refuse, serve } from './support'
+import { candlesFor, chart, example, f02Report, init, json, later, minuteBars, observers, portfolio, q001, refuse, serve } from './support'
 import type { Call } from './support'
 
 vi.mock('echarts/core', async (original) => ({
@@ -425,8 +426,9 @@ describe('Q-001', () => {
     await openQ001()
     await user.click(await screen.findByRole('button', { name: 'Show evidence' }))
     const drawer = within(screen.getByRole('dialog', { name: 'Evidence for trade Q-001' }))
+    const findings = within(drawer.getByRole('heading', { name: 'Findings' }).closest('section')!)
     for (const [name, amount] of [['Gross P&L', '−₹4,500.00'], ['Planned risk', '₹2,000.00'], ['Above the risk limit', '₹1,000.00'], ['Loss beyond the plan', '₹2,500.00']] as const) {
-      expect(drawer.getByText(name).closest('li')).toHaveTextContent(amount)
+      expect(findings.getByText(name).closest('li')).toHaveTextContent(amount)
     }
     const e3 = drawer.getByRole('listitem', { name: 'Source E3' })
     expect(e3).toHaveTextContent('fixture-v1/Q-001/plan-v1')
@@ -454,6 +456,96 @@ describe('Q-001', () => {
     const drawer = within(screen.getByRole('dialog'))
     expect(await drawer.findByText('The loaded investigation does not cover this trade')).toBeVisible()
     expect(drawer.queryByText('₹2,000.00')).toBeNull()
+  })
+
+  const openEvidence = async (report: Schemas['Report'], trade = 'Q-001') => {
+    const trades = [q001, { ...q001, trade_id: 'Q-002', fills: q001.fills.map((fill) => ({ ...fill, fill_id: `${fill.fill_id}1`, order_id: `${fill.order_id}1` })) }]
+    trades[1]!.fills[0] = { ...trades[1]!.fills[0]!, fill_id: 'f21', order_id: 'o21' }
+    const { client } = serve({
+      'GET /trades': () => json({ items: trades, next_cursor: null }),
+      'GET /investigations/inv_001': () => json(report),
+    })
+    render(<Dashboard client={client} investigationId="inv_001" />)
+    await user.click(await screen.findByRole('button', { name: trade }))
+    await user.click(await screen.findByRole('button', { name: 'Show evidence' }))
+    const dialog = screen.getByRole('dialog', { name: `Evidence for trade ${trade}` })
+    await within(dialog).findByRole('heading', { name: 'Findings' })
+    return { dialog, drawer: within(dialog) }
+  }
+  const sourceIds = (dialog: HTMLElement) => [...dialog.querySelectorAll<HTMLElement>('[data-source]')].map((item) => item.dataset.source)
+
+  test.each([
+    ['only F02', (report: Schemas['Report']) => report],
+    ['a failed F01', (report: Schemas['Report']): Schemas['Report'] => ({
+      ...report, workflows: ['F01', 'F02'], workflow_results: { ...report.workflow_results, F01: { status: 'failed', reason: 'The trade could not be read.' } },
+    })],
+    ['an F01 about the open trade itself', (report: Schemas['Report']): Schemas['Report'] => ({
+      ...report, workflows: ['F01', 'F02'], workflow_results: { ...report.workflow_results, F01: { trade_id: 'Q-001', open_quantity: 100, reason: 'Still open.', evidence: ['E4'] } },
+    })],
+  ])('with %s, the amounts and sources of Q-002 never appear under Q-001', async (_, build) => {
+    const { dialog, drawer } = await openEvidence(build(f02Report()))
+    expect(dialog).not.toHaveTextContent('₹2,000.00')
+    expect(dialog).not.toHaveTextContent('Q-002')
+    expect(dialog).not.toHaveTextContent('₹1,480.00')
+    expect(drawer.getByText('2 findings are not shown, because the report does not tie them to this trade.')).toBeVisible()
+    expect(drawer.getByText('2 sources are not shown, because the report does not tie them to this trade.')).toBeVisible()
+    expect(sourceIds(dialog)).toEqual(['E4', 'E5'])
+    const rule = drawer.getByRole('heading', { name: 'Rule check of this trade' }).closest('section')!
+    expect(rule).toHaveTextContent(/Planned risk.*Pass.*₹500\.00.*₹1,000\.00.*₹0\.00/)
+    expect(rule).not.toHaveTextContent('Violation')
+    expect(within(drawer.getByRole('listitem', { name: 'Source E5' })).getByText('Plan of trade').nextElementSibling).toHaveTextContent('Q-001')
+    expect(drawer.queryByRole('heading', { name: /Hypothetical/ })).toBeNull()
+  })
+
+  test('the violating trade of the same report shows its own typed result', async () => {
+    const { dialog, drawer } = await openEvidence(f02Report(), 'Q-002')
+    const rule = drawer.getByRole('heading', { name: 'Rule check of this trade' }).closest('section')!
+    expect(rule).toHaveTextContent(/Planned risk.*Violation.*₹2,000\.00.*₹1,000\.00.*₹1,000\.00/)
+    expect(sourceIds(dialog)).toEqual(['E1', 'E3'])
+    expect(dialog).not.toHaveTextContent('₹500.00')
+  })
+
+  test('with Q-001 as the violating trade, its amounts come from its own rule check', async () => {
+    const report = f02Report()
+    const text = JSON.stringify(report).replaceAll('Q-002', 'Q-X').replaceAll('Q-001', 'Q-002').replaceAll('Q-X', 'Q-001')
+      .replaceAll('"f21"', '"fx"').replaceAll('"f1"', '"f21"').replaceAll('"fx"', '"f1"').replaceAll('"o21"', '"ox"').replaceAll('"o1"', '"o21"').replaceAll('"ox"', '"o1"')
+    const { dialog, drawer } = await openEvidence(JSON.parse(text))
+    const rule = drawer.getByRole('heading', { name: 'Rule check of this trade' }).closest('section')!
+    expect(rule).toHaveTextContent(/Planned risk.*Violation.*₹2,000\.00.*₹1,000\.00.*₹1,000\.00/)
+    expect(sourceIds(dialog)).toEqual(['E1', 'E3'])
+    expect(dialog).not.toHaveTextContent('₹500.00')
+  })
+
+  test('an excess that only another trade has is withheld even when F01 is about this trade', async () => {
+    const report: Schemas['Report'] = example('q-001-completed')
+    const strategy = report.workflow_results.F02 as Schemas['Strategy']
+    strategy.assessments[0]!.trade_id = 'Q-002'
+    const { drawer } = await openEvidence(report)
+    expect(drawer.getByText('Loss beyond the plan').closest('li')).toHaveTextContent('₹2,500.00')
+    expect(drawer.queryByText('Above the risk limit')).toBeNull()
+    expect(drawer.getByText('1 finding is not shown, because the report does not tie it to this trade.')).toBeVisible()
+  })
+
+  test('findings, sources and the hypothetical sale of the F01 trade stay away from another assessed trade', async () => {
+    const report: Schemas['Report'] = example('q-001-completed')
+    report.workflow_results.F02 = f02Report().workflow_results.F02
+    // Q-002 cites only its own two sources. Q-001 keeps F01, its findings and its hypothetical sale.
+    const [other, own] = (report.workflow_results.F02 as Schemas['Strategy']).assessments
+    other!.rules[0]!.evidence = ['E4', 'E5']
+    own!.rules[0]!.evidence = ['E1', 'E3']
+    const [buy, plan] = f02Report().sources
+    report.sources.push({ ...buy!, id: 'E4' }, { ...plan!, id: 'E5' })
+    const { dialog, drawer } = await openEvidence(report, 'Q-002')
+    expect(drawer.queryByText('Gross P&L')).toBeNull()
+    expect(drawer.queryByText('Loss beyond the plan')).toBeNull()
+    expect(drawer.queryByRole('heading', { name: 'Hypothetical sale at the stop' })).toBeNull()
+    expect(sourceIds(dialog)).toEqual(['E4', 'E5'])
+  })
+
+  test('the full Q-001 report withholds nothing', async () => {
+    const { dialog } = await openEvidence(example('q-001-completed'))
+    expect(sourceIds(dialog)).toEqual(['E1', 'E2', 'E3'])
+    expect(dialog).not.toHaveTextContent(/not shown/)
   })
 
   test.each([

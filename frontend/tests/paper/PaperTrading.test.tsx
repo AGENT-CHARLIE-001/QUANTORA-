@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { createClient } from '../../src/api/client'
 import type { Schemas } from '../../src/api/operations'
+import { ORIGIN } from '../api/support'
 import { PaperTrading } from '../../src/paper/PaperTrading'
 import { example, json, later, portfolio, refuse, serve } from '../dashboard/support'
 
@@ -380,6 +382,121 @@ describe('confirmation', () => {
     await user.click(button('Send the same confirmation again'))
     await screen.findByRole('region', { name: 'Receipt' })
     expect(new Set(to('POST /paper/orders').map(({ key }) => key)).size).toBe(1)
+  })
+
+  /** Confirms, leaves while the first answer is pending, and comes back. Orders are answered in the given sequence. */
+  async function leaveAndReturn(...rest: (() => Response | Promise<Response>)[]) {
+    const first = later()
+    const replies = [() => first.response, ...rest]
+    let signedOut = false
+    const { client, to } = server({ 'POST /paper/orders': () => replies.shift()!() })
+    // The credential is the only part that a test can take away, so it goes through the real client.
+    const request = client.request
+    const guarded = {
+      ...client,
+      request: (...args: Parameters<typeof request>) =>
+        signedOut ? createClient({ baseUrl: ORIGIN, credential: () => undefined as never }).request(...args) : request(...args),
+    } as typeof client
+    const screenOne = render(<PaperTrading client={guarded} />)
+    await confirmOnce()
+    screenOne.unmount()
+    const screenTwo = render(<PaperTrading client={guarded} />)
+    expect(screen.getByText('The outcome is unknown')).toBeVisible()
+    await screen.findByText('acct_demo, revision 7')
+    return { client: guarded, to, screenTwo, answerFirst: (response: Response) => act(async () => first.release(response)), signOut: () => (signedOut = true) }
+  }
+  const repeat = () => user.click(button('Send the same confirmation again'))
+  const refusals: [string, (() => Response) | null][] = [
+    ['a 401', () => refuse(401, 'UNAUTHENTICATED')],
+    ['a 403', () => refuse(403, 'FORBIDDEN')],
+    ['a 404', () => refuse(404, 'NOT_FOUND')],
+    ['a 422', () => refuse(422, 'VALIDATION_ERROR')],
+    ['a missing credential', null],
+  ]
+
+  test('a receipt that arrives after the page was left reaches the page that is open now', async () => {
+    const { answerFirst, to } = await leaveAndReturn()
+    await answerFirst(json(receipt, 201))
+    expect(await screen.findByRole('region', { name: 'Receipt' })).toHaveTextContent('ord_008')
+    expect(screen.queryByText('The outcome is unknown')).toBeNull()
+    expect(to('POST /paper/orders')).toHaveLength(1)
+  })
+
+  test.each(refusals)('%s on a repeat never says that the order was not placed', async (_, reply) => {
+    const { signOut } = await leaveAndReturn(...(reply ? [reply] : []))
+    if (!reply) signOut()
+    await repeat()
+    expect(await screen.findByText('The last attempt got no certain answer')).toBeVisible()
+    expect(screen.getByText('The outcome is unknown')).toBeVisible()
+    expect(screen.queryByText(/not placed|Nothing was placed/)).toBeNull()
+    expect(button('Check this order')).toBeDisabled()
+  })
+
+  test.each(refusals)('after a late receipt, %s cannot turn a filled order into one that was not placed', async (_, reply) => {
+    const { answerFirst, signOut } = await leaveAndReturn(...(reply ? [reply] : []))
+    if (!reply) signOut()
+    await answerFirst(json(receipt, 201))
+    // The receipt should have replaced this button. A screen that still offers it gets it pressed.
+    const again = screen.queryByRole('button', { name: 'Send the same confirmation again' })
+    if (again) await user.click(again)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.queryByText(/The order was not placed/)).toBeNull()
+    expect(screen.getByRole('region', { name: 'Receipt' })).toBeVisible()
+  })
+
+  test.each(refusals)('a late receipt wins over %s on the repeat, in either order', async (_, reply) => {
+    for (const receiptFirst of [true, false]) {
+      const second = later()
+      const { answerFirst, signOut, screenTwo } = await leaveAndReturn(() => second.response)
+      if (!reply) signOut()
+      await repeat()
+      const refuseRepeat = () => act(async () => reply && second.release(reply()))
+      if (receiptFirst) {
+        await answerFirst(json(receipt, 201))
+        await refuseRepeat()
+      } else {
+        await refuseRepeat()
+        await answerFirst(json(receipt, 201))
+      }
+      expect(await screen.findByRole('region', { name: 'Receipt' })).toHaveTextContent('ord_008')
+      expect(screen.queryByText(/not placed|outcome is unknown/)).toBeNull()
+      screenTwo.unmount()
+    }
+  })
+
+  test('a late refusal of the first attempt does not settle a repeat that may have been placed', async () => {
+    const { answerFirst } = await leaveAndReturn(() => refuse(500, 'INTERNAL'))
+    await repeat()
+    await screen.findByText('The last attempt got no certain answer')
+    await answerFirst(refuse(401, 'UNAUTHENTICATED'))
+    expect(screen.getByText('The outcome is unknown')).toBeVisible()
+    expect(screen.queryByText(/not placed/)).toBeNull()
+  })
+
+  test.each([
+    ['receipt', () => json(receipt, 201)],
+    ['409', () => refuse(409, 'PREVIEW_CONSUMED')],
+  ])('a late %s for an older order leaves a newer unknown one alone', async (_, late) => {
+    const { client, answerFirst, screenTwo, to } = await leaveAndReturn(
+      () => json(receipt, 201),
+      () => refuse(500, 'INTERNAL'),
+      () => json({ ...receipt, order_id: 'ord_010' }, 201),
+    )
+    await repeat()
+    await screen.findByRole('region', { name: 'Receipt' })
+    await confirmOnce()
+    await screen.findByText('The outcome is unknown')
+    await answerFirst(late())
+    expect(screen.getByText('The outcome is unknown')).toBeVisible()
+    screenTwo.unmount()
+    render(<PaperTrading client={client} />)
+    expect(screen.getByText('The outcome is unknown')).toBeVisible()
+    await repeat()
+    expect(await screen.findByText('ord_010')).toBeVisible()
+    const keys = to('POST /paper/orders').map(({ key }) => key)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+    expect(keys[3]).toBe(keys[2])
   })
 
   test('409 PREVIEW_STALE asks for a new preview and sends nothing by itself', async () => {

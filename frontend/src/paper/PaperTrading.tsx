@@ -220,7 +220,7 @@ export function PaperTrading({ client }: { client: Client }) {
           onBack={() => setConfirming(false)}
           onPlace={() => {
             setConfirming(false)
-            if (blocker() === null) void confirm(executable.preview_id, orderName(checked.command, checked.symbol))
+            if (blocker() === null) confirm(executable.preview_id, orderName(checked.command, checked.symbol))
           }}
         />
       )}

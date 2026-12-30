@@ -85,7 +85,7 @@ export function Dashboard({ client, investigationId, investigation }: DashboardP
       />
       {drawer && view?.trade && (
         <EvidenceDrawer
-          tradeId={view.trade.trade_id}
+          trade={view.trade}
           investigation={loaded}
           focusSource={drawer.source}
           onClose={() => setDrawer(null)}

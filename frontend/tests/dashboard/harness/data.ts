@@ -3,6 +3,7 @@ import daily from '../../../../contracts/examples/market-candles.json'
 import instruments from '../../../../contracts/examples/market-instruments.json'
 import stale from '../../../../contracts/examples/error-409.json'
 import type { Schemas } from '../../../src/api/operations'
+import { f02Report } from '../f02'
 
 const CLOCK = '2026-12-15T12:00:00+05:30'
 const rupees = (paise: number) => (paise / 100).toFixed(2)
@@ -46,6 +47,7 @@ const check = (rule: string, actual: unknown, threshold: unknown, state = 'pass'
 export function createServer(name: string, paper: boolean) {
   let step = 0
   let failures = name === 'unknown' ? 1 : 0
+  let orders = 0
   const answer = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'X-Request-ID': 'req_harness' } })
   const refuse = (status: number, code: string, message: string) => answer({ code, message, retryable: false, trace_id: 'tr_harness' }, status)
@@ -74,10 +76,15 @@ export function createServer(name: string, paper: boolean) {
         return answer(account())
       case '/trades': {
         const hostile = { ...q001, trade_id: '<img/src=x/onerror=alert(1)>', symbol: '<b>ABC</b>' }
+        const second = {
+          ...q001, trade_id: 'Q-002',
+          fills: q001.fills.map((fill, i) => ({ ...fill, fill_id: `f2${i + 1}`, order_id: `o2${i + 1}` })),
+        }
+        if (name === 'f02') return answer({ items: [q001, second], next_cursor: null })
         return answer({ items: name === 'empty' ? [] : name === 'hostile' ? [hostile] : [q001], next_cursor: null })
       }
       case '/investigations/inv_001':
-        return answer(completed)
+        return answer(name === 'f02' ? f02Report() : completed)
       case '/market/instruments':
         return answer({ ...instruments, replay_at: clock })
       case '/market/candles': {
@@ -111,6 +118,11 @@ export function createServer(name: string, paper: boolean) {
       }
       case '/paper/orders':
         if (name === 'stale') return answer(stale, 409)
+        // The first order is filled, but its answer takes 3 s. Every repeat is refused with a 401.
+        if (name === 'late') {
+          if (orders++) return refuse(401, 'UNAUTHENTICATED', 'Sign in first.')
+          await new Promise((resolve) => setTimeout(resolve, 3000))
+        }
         if (failures-- > 0) throw new TypeError('connection lost')
         step += 1
         return answer({

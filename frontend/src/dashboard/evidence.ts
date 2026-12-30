@@ -45,6 +45,48 @@ export function covers({ workflow_results: { F01, F02 } }: Report, tradeId: stri
   return !!F02 && 'assessments' in F02 && F02.assessments.some(({ trade_id }) => trade_id === tradeId)
 }
 
+/**
+ * The parts of a report that it ties to one trade. A finding and most sources name no trade, so
+ * whatever the report does not tie to this trade is left out and only counted.
+ */
+export function evidenceFor(report: Report, trade: Schemas['Trade']) {
+  const { F01, F02 } = report.workflow_results
+  const own = F01 && 'trade_id' in F01 && F01.trade_id === trade.trade_id ? F01 : null
+  const closed = own && 'gross_pnl' in own ? own : null
+  const assessment = (F02 && 'assessments' in F02 ? F02.assessments : []).find(({ trade_id }) => trade_id === trade.trade_id) ?? null
+
+  // API contracts section 5, "Core amounts". With a closed F01 trade these come from F01, and the
+  // excess is about that trade only when F02 assessed its risk. Otherwise any trade is possible.
+  const tied = new Set(closed ? ['gross_pnl', 'loss_beyond_plan', 'planned_risk'] : [])
+  if (closed && assessment?.rules.some((rule) => rule.rule === 'planned_risk' && typeof rule.limit_excess === 'string')) {
+    tied.add('limit_excess')
+  }
+  const findings = report.findings.filter(({ kind }) => tied.has(kind))
+  const sale = closed?.hypothetical_sale ?? null
+
+  const cited = new Set([
+    ...(closed ? closed.timeline : []),
+    ...(own && 'evidence' in own ? own.evidence : []),
+    ...(closed?.benchmark && 'evidence' in closed.benchmark ? closed.benchmark.evidence : []),
+    ...(sale && 'evidence' in sale ? sale.evidence : []),
+    ...findings.flatMap(({ evidence }) => evidence),
+    ...(assessment?.rules.flatMap(({ evidence }) => evidence) ?? []),
+    ...trade.fills.map((fill) => fillEvidence(report, fill)),
+    planFor(report, trade.trade_id)?.id,
+  ])
+  const sources = report.sources.filter(({ id, details }) => {
+    const namesAnother = details && 'max_risk' in details && details.trade_id !== undefined && details.trade_id !== trade.trade_id
+    return cited.has(id) && !namesAnother
+  })
+  return {
+    findings,
+    sources,
+    assessment,
+    sale,
+    withheld: { findings: report.findings.length - findings.length, sources: report.sources.length - sources.length },
+  }
+}
+
 /** Why an investigation has no report, in words. */
 export function unfinished(investigation: Exclude<Schemas['Investigation'], Report>) {
   switch (investigation.status) {
