@@ -200,6 +200,59 @@ def test_fills_that_contradict_the_stored_result_are_failed_work() -> None:
     assert len(result.failed_work) == 1 and "trade A" in result.failed_work[0]
 
 
+def test_an_identical_repeat_changes_nothing() -> None:
+    trades = alternating(9)
+    entries = [
+        Source(id=f"E{n}", ref="fixture/e", at=t.trade.opened_at, details=t.trade.fills[0])
+        for n, t in enumerate(trades)
+    ]
+    once = run(trades, entries, [rule()])
+    assert counts(holding(once)) == (4, 5) and len(once.frequency) == 1
+    again = trades[1].model_copy(update={"evidence": ("T-again",)})
+    for repeated in ([*trades, trades[1]], [*trades, again], [*trades, *trades]):
+        assert run(repeated, entries, [rule()]) == once
+    flat = trade("Z", "13:00", None)
+    assert run([*trades, flat, flat], entries, [rule()]) == run([*trades, flat], entries, [rule()])
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        trade("X", "10:20", "10:30", "200.00"),
+        trade("X", "10:20", "10:31"),
+        trade("X", "10:20", None),
+        trade("X", "10:20", "10:30", segment="delivery"),
+    ],
+)
+def test_a_conflicting_repeat_is_refused(second: CitedTrade) -> None:
+    first = trade("X", "10:20", "10:30")
+    others = [trade("A", "10:00", "10:10"), trade("B", "10:40", "10:50")]
+    for repeated in ([first, second], [second, first], [first, second, first]):
+        result = run([*others, *repeated])
+        assert result.failed_work == ("Trade X is recorded twice with different details.",)
+        assert counts(holding(result)) == (2, 0)
+        # Trade X lies between A and B, so they are no pair either.
+        assert counts(sizes(result)) == (0, 0)
+
+
+def test_a_delivery_trade_never_joins_a_pair() -> None:
+    delivery = trade("D", "10:20", "10:30", segment="delivery")
+    result = run([trade("A", "10:00", "10:10"), delivery, trade("B", "10:40", "10:50")])
+    assert counts(holding(result)) == (3, 0)
+    assert counts(sizes(result)) == (1, 0) and set(sizes(result).evidence) == {"T-A", "T-B"}
+
+
+def test_the_opening_time_must_match_the_first_purchase() -> None:
+    record = trade("A", "10:00", "10:10")
+    early = record.trade.model_copy(update={"opened_at": at("09:00")})
+    result = run([record.model_copy(update={"trade": early})])
+    assert counts(holding(result)) == (0, 0)
+    assert result.failed_work == ("The opening time of trade A does not match its first purchase.",)
+    # The same instant in another notation is no difference.
+    same = record.trade.model_copy(update={"opened_at": "2026-12-15T04:30:00Z"})
+    assert counts(holding(run([record.model_copy(update={"trade": same})]))) == (1, 0)
+
+
 def orders(number: int, time: str = "10:00") -> list[Source]:
     return [fill(f"e{n}", "buy", 1, "10.00", time) for n in range(number)]
 
@@ -227,6 +280,21 @@ def test_the_version_at_the_open_judges_the_session(time: str, version: int) -> 
     check = day(run([], orders(3), [rule(), rule(2, time, max_entries=2)])).check
     assert check and check.rule_version == version
     assert check.state == ("violation" if version == 2 else "pass")
+
+
+def test_a_version_announced_early_waits_until_it_is_effective() -> None:
+    later = rule(2, "09:15:01", max_entries=2)
+    source = later.source.model_copy(update={"at": at("2026-12-14T09:15")})
+    check = day(run([], orders(3), [rule(), later.model_copy(update={"source": source})])).check
+    assert check and check.rule_version == 1
+
+
+def test_two_contents_of_one_rule_version_leave_the_limit_unknown() -> None:
+    rules = [rule(), rule(max_entries=2)]
+    for order in (rules, rules[::-1]):
+        row = day(run([], orders(3), order))
+        assert row.check and (row.entries, row.check.state) == (3, "unknown")
+        assert "recorded twice" in str(row.check)
 
 
 def test_unknown_limits_differ_from_no_limit() -> None:

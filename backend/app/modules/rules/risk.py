@@ -16,18 +16,25 @@ from app.contracts.results import (
     RiskPosition,
     Unavailable,
 )
-from app.modules.analytics.amounts import distinct, exact, shown, shown_if_it_fits
+from app.modules.analytics.amounts import (
+    RecordError,
+    distinct,
+    exact,
+    shown,
+    shown_if_it_fits,
+)
 from app.modules.rules.versions import CitedRule, effective_rule
 
 State = Literal["pass", "violation", "unknown"]
 
 
 class RiskSnapshot(Wire):
-    """The account at one instant. None means unknown, never zero.
+    """The account at one instant. None means unread, never zero or none held.
 
     exposure is the marked value held in the proposed instrument, in both segments.
     open_risk is the planned risk of all open trades. entries counts today's filled entry orders.
-    active_position is the position already held in the same instrument and segment.
+    active_position is the position already held in the same instrument and segment. "none" says
+    that it was read and nothing is held.
     """
 
     evidence: References
@@ -37,7 +44,7 @@ class RiskSnapshot(Wire):
     realised_today: Money | None
     open_risk: NonNegativeMoney | None
     entries: Count | None
-    active_position: Literal["open", "unresolved"] | None
+    active_position: Literal["none", "open", "unresolved"] | None
 
 
 def _amount(value: str | None) -> Decimal | None:
@@ -64,7 +71,14 @@ def evaluate_risk(
     *,
     as_of: str,
 ) -> Guard:
-    """Every confirmed violation and every check that could not be decided."""
+    """Every confirmed violation and every check that could not be decided.
+
+    An unread position raises RecordError, because the contract has no unknown state for it. So do
+    two contents of one rule version. The caller answers both as a failed lookup.
+    It must also refuse a stale or future price or snapshot. No time of either is given here.
+    """
+    if snapshot.active_position is None:
+        raise RecordError("The position held in this instrument could not be read.")
     entry, stop = Decimal(proposal.entry), Decimal(proposal.stop)
     cost = entry * proposal.quantity
     equity, held = _amount(snapshot.equity), _amount(snapshot.exposure)
@@ -138,7 +152,7 @@ def evaluate_risk(
         ),
         check("cash_required", cost, snapshot.cash, *proposal_evidence, *account),
     ]
-    if snapshot.active_position:
+    if snapshot.active_position != "none":
         checks.append(
             RiskPosition(
                 rule="existing_position"

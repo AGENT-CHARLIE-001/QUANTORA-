@@ -19,7 +19,7 @@ from app.contracts.results import (
 from app.modules.analytics.autopsy import reconstruct
 from app.modules.analytics.strategy import StrategyTrade, evaluate_strategy
 from app.modules.rules.versions import CitedRule, effective_rule
-from tests.analytics.records import NOON, bar, closes, fill, plan, rule
+from tests.analytics.records import NOON, at, bar, closes, fill, plan, rule
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "contracts" / "examples"
 SMA = rule(require_above_sma20=True)
@@ -123,6 +123,128 @@ def test_an_unusable_stop_leaves_risk_unknown(stop: str | None) -> None:
     assert isinstance(checked.limit_excess, Unavailable)
     assert (stop or "No recorded stop") in (checked.reason or "")
     assert pick(result, TimeRule).state == "pass"
+
+
+@pytest.mark.parametrize(
+    ("effective", "published", "assessed"),
+    [
+        ("10:15", "10:15", True),
+        ("10:15:01", "09:16", False),  # announced before entry, in force after it
+        ("2026-12-16T09:15", "09:16", False),
+        ("09:16", "10:15:01", False),  # in force before entry, but not known yet
+    ],
+)
+def test_a_plan_cannot_apply_a_rule_from_the_future(
+    effective: str, published: str, assessed: bool
+) -> None:
+    named = rule(2, effective)
+    named = named.model_copy(
+        update={"source": named.source.model_copy(update={"at": at(published)})}
+    )
+    result = run(record(recorded=plan("190.00", "10:15", version=2)), rules=(rule(), named))
+    if assessed:
+        assert pick(result.assessments[0], RiskRule).rule_version == 2
+    else:
+        (failed,) = result.unassessed
+        assert failed.outcome == "lookup_failed" and "Rule version 2" in failed.reason
+    # Without a plan the same version is simply not the one in force.
+    checked = pick(assess(record(), rule(), named), RiskRule)
+    assert checked.rule_version == (2 if assessed else 1)
+
+
+@pytest.mark.parametrize("recorded", [None, plan("190.00", "10:10")])
+def test_two_contents_of_one_rule_version_fail_the_lookup(recorded: Source | None) -> None:
+    rules = (rule(), rule(earliest_entry_ist="11:00"))
+    for order in (rules, rules[::-1]):
+        (failed,) = run(record(recorded=recorded), rules=order).unassessed
+        assert failed.outcome == "lookup_failed" and "recorded twice" in failed.reason
+    assert assess(record(recorded=recorded), rule(), rule()) == assess(record(recorded=recorded))
+
+
+def test_the_version_at_the_first_purchase_judges_later_ones() -> None:
+    fills = [
+        fill("b1", "buy", 1, "200.00", "2026-12-14T10:00"),
+        fill("b2", "buy", 1, "200.00", "10:15"),
+        fill("s", "sell", 2, "200.00", "11:00"),
+    ]
+    result = assess(record(fills=fills), rule(), rule(2, "2026-12-14T10:00:01"))
+    assert {item.rule_version for item in result.rules} == {1}
+
+
+def test_the_entry_time_is_read_in_india() -> None:
+    # 04:00 UTC is 09:30 in India.
+    utc = "2026-12-15T04:00:00Z"
+    bought = fill("b", "buy", 100, "200.00", "09:30")
+    assert bought.details
+    details = bought.details.model_copy(update={"executed_at": utc})
+    bought = bought.model_copy(update={"details": details, "at": utc, "available_at": utc})
+    result = assess(record(fills=[bought, fill("s", "sell", 100, "200.00", "11:00")]))
+    checked = pick(result, TimeRule)
+    assert (checked.observed, checked.state) == ("09:30", "pass")
+
+
+def test_fills_after_as_of_do_not_exist_yet() -> None:
+    now = [fill("b", "buy", 2, "200.00", "10:15"), fill("s", "sell", 2, "200.00", "11:00")]
+    later = [fill("b9", "buy", 48, "200.00", "12:01"), fill("s9", "sell", 48, "200.00", "12:02")]
+    recorded = plan("190.00", "10:10")
+    result = assess(record(fills=now + later, recorded=recorded))
+    assert pick(result, RiskRule).observed == "20.00"
+    assert result == assess(record(fills=now, recorded=recorded))
+
+
+@pytest.mark.parametrize(("available", "assessed"), [("10:15", True), ("10:15:00.001", False)])
+def test_an_entry_fill_must_be_available_at_the_decision(available: str, assessed: bool) -> None:
+    sold = fill("s", "sell", 100, "200.00", "11:30", available="11:45")
+    late = record("L", fills=[fill("b", "buy", 100, "200.00", "10:15", available=available), sold])
+    result = run(late, record("OK"))
+    assert len(result.assessments) == (2 if assessed else 1)
+    if not assessed:
+        (failed,) = result.unassessed
+        assert (failed.trade_id, failed.outcome) == ("L", "lookup_failed")
+        assert "after the entry decision" in failed.reason
+
+
+def test_only_the_last_purchase_dates_the_decision() -> None:
+    fills = [
+        fill("b1", "buy", 1, "200.00", "10:00", available="10:15"),
+        fill("b2", "buy", 1, "200.00", "10:15"),
+        fill("s", "sell", 2, "200.00", "11:00"),
+    ]
+    assert assess(record(fills=fills)).decision_at == at("10:15")
+    fills[0] = fill("b1", "buy", 1, "200.00", "10:00", available="10:15:00.001")
+    assert run(record(fills=fills)).unassessed[0].outcome == "lookup_failed"
+
+
+def test_the_earliest_available_copy_of_a_fill_is_cited() -> None:
+    sold = fill("s", "sell", 100, "200.00", "11:30")
+    early = fill("b", "buy", 100, "200.00", "10:15")
+    late = fill("b", "buy", 100, "200.00", "10:15", available="10:20", cite="LATE")
+    for fills in ([early, late, sold], [late, early, sold]):
+        assert pick(assess(record(fills=fills)), TimeRule).evidence == ("S-b", "R1")
+
+
+def test_an_open_trade_is_not_assessed() -> None:
+    bought = fill("b", "buy", 2, "200.00", "10:15")
+    for sale in (fill("s", "sell", 1, "200.00", "11:00"), fill("s", "sell", 2, "200.00", "12:01")):
+        (failed,) = run(record(fills=[bought, sale])).unassessed
+        assert failed.outcome == "lookup_failed" and "not closed" in failed.reason
+
+
+def test_the_plan_of_another_trade_fails_only_that_trade() -> None:
+    foreign = plan("190.00", "10:10")
+    assert foreign.details
+    details = foreign.details.model_copy(update={"trade_id": "X"})
+    foreign = foreign.model_copy(update={"details": details})
+    result = run(record("A", recorded=foreign), record("B"))
+    assert [item.trade_id for item in result.assessments] == ["B"]
+    (failed,) = result.unassessed
+    assert (failed.trade_id, failed.outcome) == ("A", "lookup_failed")
+    assert "another trade" in failed.reason
+
+
+def test_a_repeated_trade_is_refused() -> None:
+    with pytest.raises(ValueError, match="exactly one outcome"):
+        run(record(), record())
 
 
 TWENTY = ["200.00"] * 20

@@ -62,6 +62,10 @@ class _Closed:
         self.entry_value = position.cost
         self.opened, self.closed = _at(trade.opened_at), _at(closed_at)
         self.session = session_date(trade.opened_at)
+        if self.opened != executed(position.buys[0]):
+            raise RecordError(
+                f"The opening time of trade {self.id} does not match its first purchase."
+            )
 
 
 def _at(instant: str) -> datetime:
@@ -84,7 +88,8 @@ def compare_groups(
     """Compare holding times and next entry values, and count entry orders for each session.
 
     trades: every trade of the account entered in the range, in both segments, open ones too. The
-        range is by entry session. The segment limits the comparisons only.
+        range is by entry session. The segment limits the comparisons only. A repeat of the same
+        record counts once. Differing records of one trade are failed work.
     entries: every entry fill of the account in the range, whatever the segment. None if unknown.
         Name a session in incomplete_sessions when its fills are not all there.
     rules: every rule version of the account up to as_of. None if they could not be read.
@@ -93,7 +98,12 @@ def compare_groups(
     cutoff = _at(as_of)
     last = to_date or session_date(as_of)
     first = from_date or _days_before(last, WINDOW_DAYS - 1)
-    known = [cited for cited in trades if _at(cited.trade.opened_at) <= cutoff]
+    given: defaultdict[str, list[CitedTrade]] = defaultdict(list)
+    for cited in trades:
+        if all(cited.trade != other.trade for other in given[cited.trade.trade_id]):
+            given[cited.trade.trade_id].append(cited)
+    # Differing records of one trade all stay here, so each still blocks the pairs around it.
+    known = [c for same in given.values() for c in same if _at(c.trade.opened_at) <= cutoff]
     failed: list[str] = []
     limitations: list[str] = []
     closed: list[_Closed] = []
@@ -105,6 +115,9 @@ def compare_groups(
             or not first <= session_date(record.opened_at) <= last
             or segment not in (None, record.segment)
         ):
+            continue
+        if len(given[record.trade_id]) > 1:
+            failed.append(f"Trade {record.trade_id} is recorded twice with different details.")
             continue
         try:
             closed.append(_Closed(cited, record.closed_at))
@@ -161,7 +174,7 @@ def compare_groups(
         ),
         frequency=tuple(frequency),
         sample_limitations=tuple(limitations),
-        failed_work=tuple(failed),
+        failed_work=distinct(*failed),
     )
 
 
@@ -295,7 +308,10 @@ def _limit_check(
         if all(session_date(cited.rule.effective_at) > day for cited in rules):
             return None
         return unknown("The opening time of this session is unknown.")
-    cited = effective_rule(rules, _at(opens_at))
+    try:
+        cited = effective_rule(rules, _at(opens_at))
+    except RecordError as error:
+        return unknown(str(error))
     if cited is None:
         return None
     limit = cited.rule.config.max_entries

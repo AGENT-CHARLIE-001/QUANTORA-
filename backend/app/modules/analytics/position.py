@@ -78,10 +78,13 @@ def read_position(fills: Iterable[Fill]) -> Position:
 
 
 def read_cited(fills: Sequence[Source], as_of: datetime) -> tuple[Position, dict[str, str]]:
-    """The position visible at as_of, and the source ID that cites each of its fills."""
+    """The position visible at as_of, and the source ID that cites each of its fills.
+
+    When a fill is given twice, the copy available first is cited.
+    """
     cited: dict[str, str] = {}
     seen: list[Fill] = []
-    for source in fills:
+    for source in sorted(fills, key=lambda s: datetime.fromisoformat(s.available_at or s.at)):
         if not isinstance(source.details, Fill):
             raise TypeError("a fill source needs fill details")
         if visible(source, as_of):
@@ -97,7 +100,7 @@ def plan_at_entry(trade_id: str, plan: Source | None, entry: datetime) -> Plan |
     if not isinstance(plan.details, Plan):
         raise TypeError("a plan source needs plan details")
     if plan.details.trade_id not in (None, trade_id):
-        raise ValueError("the plan belongs to another trade")
+        raise RecordError("The plan belongs to another trade.")
     return plan.details if visible(plan, entry) else None
 
 

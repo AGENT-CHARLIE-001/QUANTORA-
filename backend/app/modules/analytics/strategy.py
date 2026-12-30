@@ -54,6 +54,8 @@ def evaluate_strategy(
     """One outcome for every trade given. The caller applies any date range before this call.
 
     rules holds every version of the account that a plan names or that was effective at an entry.
+    A trade that is not closed at as_of, or with an entry fill that became available only after its
+    decision_at, is a failed lookup. The report contract refuses such a fill as evidence.
     Pass a trade whose fills, plan, rules or bars could not be read as a lookup failure instead.
     """
     cutoff = datetime.fromisoformat(as_of)
@@ -90,6 +92,12 @@ def _assess(
     trade: StrategyTrade, rules: Sequence[CitedRule], cutoff: datetime
 ) -> TradeAssessment | Unassessed:
     position, cited = read_cited(trade.fills, cutoff)
+    if position.bought != position.sold:
+        raise RecordError("The trade is not closed.")
+    decision = position.buys[-1]
+    entries = {cited[fill.fill_id] for fill in position.buys}
+    if not all(visible(s, executed(decision)) for s in trade.fills if s.id in entries):
+        raise RecordError("An entry fill became available only after the entry decision.")
     first = position.buys[0]
     entry = executed(first)
     plan = plan_at_entry(trade.trade_id, trade.plan, entry)
@@ -103,9 +111,9 @@ def _assess(
             )
     else:
         # The plan froze its version, so a rule edited later cannot change this result.
-        rule = next((r for r in rules if r.rule.version == plan.rule_version), None)
-        if rule is None or not visible(rule.source, entry):
-            raise RecordError(f"Rule version {plan.rule_version} of the plan could not be read.")
+        rule = effective_rule(rules, entry, plan.rule_version)
+        if rule is None:
+            raise RecordError(f"Rule version {plan.rule_version} of the plan was not in force.")
         if Decimal(plan.max_risk) != Decimal(rule.rule.config.max_risk):
             raise RecordError("The plan and its rule version state different risk limits.")
     found: list[Any] = [
@@ -117,7 +125,7 @@ def _assess(
     states = {item.state for item in found}
     return TradeAssessment(
         trade_id=trade.trade_id,
-        decision_at=position.buys[-1].executed_at,
+        decision_at=decision.executed_at,
         state="violation"
         if "violation" in states
         else "unknown"

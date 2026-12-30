@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from app.contracts.investigations import GuardInput, Report
 from app.contracts.results import Guard, RiskAmount, RiskCount, Unavailable
+from app.modules.analytics.amounts import RecordError
 from app.modules.rules.risk import RiskSnapshot, evaluate_risk
 from tests.analytics.records import NOON, rule
 
@@ -19,7 +20,7 @@ FRESH: dict[str, Any] = {
     "realised_today": "0.00",
     "open_risk": "0.00",
     "entries": 0,
-    "active_position": None,
+    "active_position": "none",
 }
 
 
@@ -166,6 +167,22 @@ def test_without_an_effective_rule_nothing_is_compliant() -> None:
 def test_an_active_position_blocks_a_second_entry(held: str, name: str) -> None:
     result = run(active_position=held)
     assert (result.status, states(result, "violation")) == ("violation", {name})
+
+
+def test_no_position_differs_from_an_unread_one() -> None:
+    result = run(active_position="none")
+    assert result.status == "compliant" and len(result.checks) == 6
+    with pytest.raises(RecordError, match="position held in this instrument could not be read"):
+        run(active_position=None)
+
+
+def test_two_contents_of_one_rule_version_are_refused() -> None:
+    proposal = GuardInput(entry="200.00", stop="190.00", quantity=1, segment="intraday")
+    snapshot = RiskSnapshot.model_validate(FRESH)
+    rules = [rule(), rule(max_risk="5000.00")]
+    for order in (rules, rules[::-1]):
+        with pytest.raises(RecordError, match="Rule version 1 is recorded twice"):
+            evaluate_risk(proposal, ("QUOTE",), snapshot, order, as_of=NOON)
 
 
 def test_an_amount_that_does_not_fit_is_unknown_not_rounded() -> None:
