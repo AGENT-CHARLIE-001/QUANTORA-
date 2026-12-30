@@ -1,6 +1,6 @@
 # QUANTORA · Shared engineering context
 
-**29 December 2026 · Wave 03 merged · Phase 1 closed as foundation complete · Wave 04 preparation authorised, Wave 04 not started**
+**30 December 2026 · Wave 03 merged · Phase 1 closed as foundation complete · Wave 04 preparation authorised, Wave 04 not started**
 
 ## Start here
 
@@ -19,7 +19,7 @@ QUANTORA helps a user investigate a simulated Indian equity trade, see the sourc
 
 **D-004 · Historical. Charlie authorised the handover on 26 December.** CA-01 owns P1-05, CA-02 owns P1-06 and CB-02 owns P1-08. All three can begin together after individual checkout checks. Only CA-00 records acknowledgements. W03, merge, contract freeze and live access remain outside this dispatch. The old CX and CC labels below identify past work. Follow current assignments for any open follow-ups.
 
-**Carry forward** — Keep historical Q-001 separate from the fresh ₹1,00,000 simulator. Preserve unknown comparisons, typed workflow outcomes and distinct read compatibility for the compact API example. Explicit conflicting F05 references fail validation. The merged contract has 13 operations. D-013 approves two more read-only market operations in a new draft revision. Any other public endpoint needs a separate approved change. Preserve the app compiler and test generated types independently. Retain the remaining review conditions in [W01 evidence](TASKS.md#w01-authorised-merge--25-december-2026).
+**Carry forward** — Keep historical Q-001 separate from the fresh ₹1,00,000 simulator. Preserve unknown comparisons, typed workflow outcomes and distinct read compatibility for the compact API example. Explicit conflicting F05 references fail validation. Contract draft.5 on main has 13 operations. D-013 adds two read-only market operations in draft.6, which makes 15. Any other public endpoint needs a separate approved change. Preserve the app compiler and test generated types independently. Retain the remaining review conditions in [W01 evidence](TASKS.md#w01-authorised-merge--25-december-2026).
 
 ## Current position
 
@@ -27,7 +27,7 @@ QUANTORA helps a user investigate a simulated Indian equity trade, see the sourc
 |---|---|
 | Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
 | Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | Phase 1 closed as foundation complete under D-009. The contract is still draft.5 and not frozen. Wave 04 preparation is active on reviewed branches. Wave 04 itself needs a separate dispatch |
+| Phase | Phase 1 closed as foundation complete under D-009. Main holds contract draft.5. The preparation candidate holds draft.6. Neither is frozen. Wave 04 preparation is on reviewed branches. Wave 04 itself needs a separate dispatch |
 | Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CA-00 coordinates |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
 | Dispatch | [W04 preparation](TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026) |
@@ -103,7 +103,7 @@ Default leads describe responsibility, not permission to edit an entire tree. Th
 | D-010 | FastAPI 0.170.1. Deep Agents 0.7.58 as the ARGUS parent over deterministic compiled LangGraph workflows, with the listed exclusions and startup checks. Supersedes the single LangGraph orchestrator | Accepted by Charlie, 29 December 2026 | [Register](TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026) |
 | D-011 | One global budget per investigation, owned by the model gateway and tool dispatcher, reserved atomically and kept across restart and resume | Accepted by Charlie, 29 December 2026. Implemented by P3-01 and P3-02 | [Register](TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026) |
 | D-012 | Provider roles and deferred technology. All activation flags stay false | Accepted by Charlie, 29 December 2026 | [Register](TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026) |
-| D-013 | Read-only GET /api/v1/market/instruments and GET /api/v1/market/candles over the account's own dataset. Resolves C01-D1 and C01-D2 | Accepted by Charlie, 29 December 2026. Design under independent review | [Register](TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026) |
+| D-013 | Read-only GET /api/v1/market/instruments and GET /api/v1/market/candles over the account's own dataset. Resolves C01-D1 and C01-D2 | Accepted by Charlie, 29 December 2026. Contract draft.6 verified, no handler or screen yet | [Register](TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026) |
 
 For each new engineering decision, the task author records ID, alternatives, chosen behaviour, reason, affected consumers, risk, review status and commit in the handoff. The coordinator adds a dated summary and evidence link here after review. Mark superseded decisions with their successor. Never treat a proposed entry as accepted.
 

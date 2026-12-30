@@ -32,17 +32,17 @@ This is an explicit exception to the PRD requirement for a frozen response contr
 
 | Task | Owner | Reviewer | Branch | Depends on | State |
 |---|---|---|---|---|---|
-| P2-00-COORD | CA-00 | CB-R, fresh | docs/claude-w04-prep | W03 merge | active |
-| P2-00-DEPS | CA-01 | CB-R, fresh | feature/p2-00-deps-ca01 | W03 merge | ready |
-| P2-00-PROV | CB-02 | CA-R, fresh | docs/p2-00-providers-cb02 | — | ready, terminology first |
-| P2-00-ARCH | CB-01 | CA-R, fresh | docs/p2-00-architecture-cb01 | P2-00-PROV terminology | ready |
-| P2-00-API | CA-02 | CB-R, fresh, design before code | feature/p2-00-contract-ca02 | — | ready, design only |
-| P2-00-ENV | CA-01 | CB-R, fresh | docs/p2-00-schema-env-ca01 | P2-00-DEPS submitted, P2-00-PROV terminology | queued |
-| P2-00-EVAL | CA-03 | CB-R, fresh | docs/p2-00-evaluation-ca03 | P2-00-PROV and P2-00-ARCH terminology | queued |
-| P2-00-FIX | CA-03 | CB-R, fresh | feature/p2-00-fixtures-ca03 | Approved P2-00-API design | queued |
-| P2-00-TYPES | CA-00, reassigned from CA-03 on 30 December, generator output only | CB-R, fresh | feature/p2-00-types-ca00 | P2-00-API at aa8597f. Regenerate if its review changes the export | active |
-| P2-00-CLIENT | CB-01 | CA-R, fresh | feature/p2-00-client-cb01 | P2-00-TYPES | queued |
-| P2-W04-PREP-COMB | CA-00 | CB-R with no earlier part in these tasks | feature/p2-w04-prep-combined | All of the above verified | queued |
+| P2-00-COORD | CA-00 | CB-R, fresh | docs/claude-w04-prep | W03 merge | verified at 8920c89d61f10916a9ae17a9de0fb0dc3b68c23f. Later register commits need a delta review |
+| P2-00-DEPS | CA-01 | CB-R, fresh | feature/p2-00-deps-ca01 | W03 merge | verified at 20124614c8a04017565be2737cbc59ddea69d0b2 and 99f90f8cf529dbbbe3892e2ca58e44b7621ed4a0 |
+| P2-00-PROV | CB-02 | CA-R, fresh | docs/p2-00-providers-cb02 | — | verified at 9b838351bdc5c7f35c60ab2614ac78d09c0a4588 |
+| P2-00-ARCH | CB-01 | CA-R, fresh | docs/p2-00-architecture-cb01 | P2-00-PROV terminology | verified at 58f8c0e62de9c47cf3e5c53136060f4a2a59c9d5 |
+| P2-00-API | CA-02 | CB-R, fresh, design before code | feature/p2-00-contract-ca02 | — | verified at aa8597f9a3afeda6b3dd93957c40d0fca60a0983. Contract 1.0.0-draft.6, 15 operations, not frozen |
+| P2-00-ENV | CA-01 | CB-R, fresh | docs/p2-00-schema-env-ca01 | P2-00-DEPS submitted, P2-00-PROV terminology | verified at 321cec77c1e0cf06e2a44401f60361c7a1a8d1b7 |
+| P2-00-EVAL | CA-03 | CB-R, fresh | docs/p2-00-evaluation-ca03 | P2-00-PROV and P2-00-ARCH terminology | verified at 9e7c99ddc1127d05a48ba7fa1dbb46a9f31cb15f. 017ec1f62e44d1b3a62d5b90d606bc6a97516b27 fixes EVAL-F10 and F11, in review |
+| P2-00-FIX | CA-03 | CB-R, fresh | feature/p2-00-fixtures-ca03 | Approved P2-00-API design | 097cc6b1c65e9e2aa6a698d82be4dfdb62c8e397, in review |
+| P2-00-TYPES | CA-00, reassigned from CA-03 on 30 December, generator output only | CB-R, fresh | feature/p2-00-types-ca00 | P2-00-API at aa8597f. Regenerate if its review changes the export | verified at 019f48b5a40e5be08f8056d48c05600dd779e813 |
+| P2-00-CLIENT | CB-01 | CA-R, fresh | feature/p2-00-client-cb01 | P2-00-TYPES | 3b562b82ae561f997ae8dd8fd7e646972eab24f3, in review |
+| P2-W04-PREP-COMB | CA-00 | CB-R with no earlier part in these tasks | feature/p2-w04-prep-combined | All of the above verified | queued. Takes only the exact verified commits. Not merged to main |
 
 ```yaml
 - task: "P2-00-COORD"
@@ -80,6 +80,10 @@ This is an explicit exception to the PRD requirement for a frozen response contr
   acceptance: "Merge verified commits only, no other edit. Every gate passes on the combined tree. Fresh combined review. Not merged to main."
 ```
 
+The verdict files in the shared QUANTORA-worktrees folder hold the evidence. A verified branch is read-only. Verdicts given after this commit are recorded there and in the combined review.
+
+**Owner's local configuration, 30 December.** After P2-00-ENV was verified, CA-00 changed seven OpenRouter model lines in the Git-ignored .env, as Charlie authorised. Every other line is byte-identical and every activation flag is false. The local Upstox limits, 15 seconds and 2 retries, differ from the approved 5 and 0. Charlie did not list them, so they stay until he decides, before any Upstox activation.
+
 No path appears twice. compose.yaml, CI, migrations, probes and frontend manifests are unreserved and read-only. At most three writers per session at once, each in its own worktree.
 
 **Expected red CI, stated in advance.** A contract change makes the drift step fail until the types are regenerated, and new operations make the client fail to compile until it lists them. So P2-00-TYPES builds on the P2-00-API commit and P2-00-CLIENT on the P2-00-TYPES commit. Only P2-00-CLIENT must be fully green. Reviewers of the first two confirm that nothing else fails.
@@ -92,7 +96,7 @@ No path appears twice. compose.yaml, CI, migrations, probes and frontend manifes
 | D-010 | FastAPI 0.170.1. Deep Agents 0.7.58 is the ARGUS parent, on LangGraph. F01–F05 are deterministic compiled LangGraph subgraphs with typed inputs and outputs, attached through CompiledSubAgent where suitable, and make no model calls of their own at first. The parent receives bounded evidence and writes the explanation through the model gateway. Explicit workflow selections skip routing. No nested delegation | Accepted by Charlie |
 | D-011 | Global budget per investigation: three model attempts, eight logical tool calls, 60 seconds execution. Each model call times out at 25 seconds or the remaining deadline, whichever is smaller. Every retry, fallback, repair and model-written summary takes a model reservation. Reservations are atomic and survive restart and resume. The model gateway and tool dispatcher own them | Accepted by Charlie |
 | D-012 | Provider roles as set in docs/PROVIDER_ARCHITECTURE.md. All activation flags stay false. Mistral disabled. Deferred: embeddings, reranking, vector databases, pgvector, persistent agent memory, autonomous research, cloud deployment, real trading | Accepted by Charlie |
-| D-013 | Two read-only dashboard operations: GET /api/v1/market/instruments and GET /api/v1/market/candles. Resolves C01-D1 (server-provided bars, never browser access to a provider) and C01-D2 (instrument selection through a bounded route over the account's own dataset. F04 keeps its own claim resolution) | Accepted by Charlie. Exact design pending review |
+| D-013 | Two read-only dashboard operations: GET /api/v1/market/instruments and GET /api/v1/market/candles. Resolves C01-D1 (server-provided bars, never browser access to a provider) and C01-D2 (instrument selection through a bounded route over the account's own dataset. F04 keeps its own claim resolution) | Accepted by Charlie. Design approved at d1fb84f, contract verified at aa8597f. No handler or screen exists |
 
 D-011 does not change the clarification rule in SECURITY section 5: waiting for the user is not execution, a valid clarification opens a new active window, and used calls are never given back. CB-01 states this once in AGENT_WORKFLOWS. His ruling says 60 seconds total, so this is open question Q-1 below.
 
