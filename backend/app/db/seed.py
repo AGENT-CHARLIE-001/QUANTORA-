@@ -1,6 +1,8 @@
 """Synthetic seed. Run with the migration role: python -m app.db.seed
 
 Reruns insert only what is missing and never update a row, so learner progress survives.
+The dataset content hash covers every session and observation, and dataset rows never change. Any
+content change from here on needs a new dataset ID.
 Accounts are locked until local setup assigns a password: the stored hash is of a random value
 that is discarded here.
 """
@@ -10,11 +12,12 @@ import json
 import secrets
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from itertools import pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from argon2 import PasswordHasher
-from sqlalchemy import Connection, create_engine, func, insert, select
+from sqlalchemy import Connection, create_engine, func, insert, select, tuple_
 
 from app.db import models as m
 from app.db.engine import URL
@@ -65,23 +68,99 @@ def _sessions(dataset: str, first: date, last: date) -> list[Row]:
 SESSIONS = _sessions(HISTORY, date(2026, 11, 16), date(2026, 12, 15)) + _sessions(
     SIMULATOR, date(2026, 11, 16), date(2026, 12, 18)
 )
-OBSERVATIONS = [
-    {
+
+
+def _observation(key: str, dataset: str, kind: str, interval: str, at: datetime, data: Row) -> Row:
+    return {
         "observation_id": key,
-        "dataset_id": SIMULATOR,
+        "dataset_id": dataset,
         "instrument_id": "sim_abc",
         "provider": "fixture-a",
         "mode": "offline_replay",
-        "kind": "quote",
-        "interval_code": "event",
+        "kind": kind,
+        "interval_code": interval,
         "basis": "comparable",
-        "observed_at": _at(at),
-        "available_at": _at(at),
+        "observed_at": at,
+        "available_at": at,
         "source_revision": "v1",
-        "data": {"price": price},
+        "data": data,
     }
+
+
+# Synthetic candles, specified in LLD "Synthetic candles for the dashboard". Whole paise throughout.
+Candle = tuple[int, int, int, int, int]  # open, high, low, close, volume
+Anchors = list[tuple[int, int]]  # minute after the open, price
+HISTORY_DAYS: dict[str, Anchors] = {
+    "2026-12-15": [(0, 149000), (60, 150000), (147, 145500), (375, 146200)],
+}
+SIMULATOR_DAYS: dict[str, Anchors] = {
+    "2026-12-15": [(0, 20100), (45, 20000), (75, 20500), (375, 20400)],
+    "2026-12-16": [(0, 20300), (375, 20600)],
+    "2026-12-17": [(0, 20600), (375, 20700)],
+}
+
+
+def _path(anchors: Anchors, wobble: int) -> list[int]:
+    """Prices from minute 0. Exact at each anchor, a line with a small wobble between them."""
+    prices = [anchors[0][1]]
+    for (a, start), (b, end) in pairwise(anchors):
+        prices += [
+            start + (end - start) * (n - a) // (b - a) + (37 * n % 11 - 5) * wobble
+            for n in range(a + 1, b)
+        ]
+        prices.append(end)
+    return prices
+
+
+def _candles(prices: list[int], pad: int, volumes: list[int]) -> list[Candle]:
+    """Each candle opens at the previous close."""
+    return [
+        (start, max(start, end) + pad, min(start, end) - pad, end, volume)
+        for (start, end), volume in zip(pairwise(prices), volumes, strict=True)
+    ]
+
+
+def _bar(dataset: str, interval: str, at: datetime, candle: Candle) -> Row:
+    *prices, volume = candle
+    names = ("open", "high", "low", "close")
+    data = {k: f"{v // 100}.{v % 100:02d}" for k, v in zip(names, prices, strict=True)}
+    key = f"b-{dataset}-{interval}-{at:%Y%m%dT%H%M}"
+    return _observation(key, dataset, "bar", interval, at, data | {"volume": volume})
+
+
+def _bars(
+    dataset: str, days: dict[str, Anchors], minute: tuple[int, int], daily: tuple[int, int, int]
+) -> list[Row]:
+    """Minute bars for the given days, and a daily bar for every session up to the last of them."""
+    wobble, pad = minute
+    base, step, daily_pad = daily
+    sessions = [
+        row
+        for row in SESSIONS
+        if row["dataset_id"] == dataset and row["session_date"].isoformat() <= max(days)
+    ]
+    count = range(1, len(sessions) + 1)
+    closes = [base] + [base + (5 * k % 9 - 4) * step for k in count]
+    summaries = _candles(closes, daily_pad, [400000 + 1000 * k for k in count])
+    bars = []
+    for session, summary in zip(sessions, summaries, strict=True):
+        if anchors := days.get(session["session_date"].isoformat()):
+            volumes = [1000 + 53 * n % 400 for n in range(1, 376)]
+            minutes = _candles(_path(anchors, wobble), pad, volumes)
+            for n, candle in enumerate(minutes, 1):
+                bars.append(_bar(dataset, "1m", session["opens_at"] + timedelta(minutes=n), candle))
+            opens, highs, lows, ends, traded = zip(*minutes, strict=True)
+            summary = (opens[0], max(highs), min(lows), ends[-1], sum(traded))
+        bars.append(_bar(dataset, "1d", session["closes_at"], summary))
+    return bars
+
+
+OBSERVATIONS = [
+    _observation(key, SIMULATOR, "quote", "event", _at(at), {"price": price})
     for key, at, price in QUOTES
 ]
+OBSERVATIONS += _bars(HISTORY, HISTORY_DAYS, (20, 50), (149000, 400, 600))
+OBSERVATIONS += _bars(SIMULATOR, SIMULATOR_DAYS, (2, 5), (20000, 50, 80))
 
 
 def _dataset(dataset_id: str) -> Row:
@@ -236,15 +315,22 @@ def seed(connection: Connection) -> None:
     connection.execute(select(func.pg_advisory_xact_lock(LOCK)))
     for model, rows in ROWS:
         table = model.metadata.tables[model.__tablename__]
-        for row in rows:
-            match = [column == row[column.name] for column in table.primary_key]
-            found = connection.execute(select(table).where(*match)).mappings().one_or_none()
-            if found is None:
-                if model is m.Principal:
-                    row = row | {"password_hash": PasswordHasher().hash(secrets.token_urlsafe(32))}
-                connection.execute(insert(table).values(row))
-            elif model not in MUTABLE and any(found[key] != row[key] for key in row):
+        # One read and one insert per table. Row by row, the bars take seconds.
+        names = [column.name for column in table.primary_key]
+        wanted = {tuple(row[name] for name in names): row for row in rows}
+        query = select(table).where(tuple_(*table.primary_key).in_(wanted))
+        for found in connection.execute(query).mappings():
+            row = wanted.pop(tuple(found[name] for name in names))
+            if model not in MUTABLE and any(found[key] != row[key] for key in row):
                 raise RuntimeError(f"seeded {table.name} row differs from this seed revision")
+        missing = list(wanted.values())
+        if model is m.Principal:
+            missing = [
+                row | {"password_hash": PasswordHasher().hash(secrets.token_urlsafe(32))}
+                for row in missing
+            ]
+        if missing:
+            connection.execute(insert(table), missing)
 
 
 def main() -> None:
