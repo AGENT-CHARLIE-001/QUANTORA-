@@ -309,6 +309,13 @@ MUTABLE = (m.Principal, m.Account)
 LOCK = 0x5EED
 
 
+def _differs(found: Any, wanted: Any) -> bool:
+    """Python calls 5 and 5.0 equal, and False and 0. In stored JSON they are different values."""
+    if isinstance(wanted, dict):
+        return json.dumps(found, sort_keys=True) != json.dumps(wanted, sort_keys=True)
+    return bool(found != wanted)
+
+
 def seed(connection: Connection) -> None:
     """Insert missing rows in the caller's transaction. Fail if an immutable row differs."""
     # Two concurrent seeds would otherwise conflict on secondary unique keys.
@@ -321,7 +328,7 @@ def seed(connection: Connection) -> None:
         query = select(table).where(tuple_(*table.primary_key).in_(wanted))
         for found in connection.execute(query).mappings():
             row = wanted.pop(tuple(found[name] for name in names))
-            if model not in MUTABLE and any(found[key] != row[key] for key in row):
+            if model not in MUTABLE and any(_differs(found[key], row[key]) for key in row):
                 raise RuntimeError(f"seeded {table.name} row differs from this seed revision")
         missing = list(wanted.values())
         if model is m.Principal:

@@ -25,6 +25,8 @@ services:
     configs:
       - source: roles
         target: /docker-entrypoint-initdb.d/01-roles.sh
+      - source: rights
+        target: /docker-entrypoint-initdb.d/02-rights.sh
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks: [data]
@@ -36,7 +38,9 @@ services:
 
   redis:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # A full server refuses writes and evicts nothing. A lost quota counter would lift a limit.
+    command: ["redis-server", "--save", "", "--appendonly", "no",
+              "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
     tmpfs: [/data]
     networks: [data]
     healthcheck:
@@ -163,4 +167,18 @@ configs:
       CREATE ROLE quantora_migrator LOGIN PASSWORD :'migrator_password';
       CREATE ROLE quantora_app LOGIN PASSWORD :'app_password';
       GRANT CREATE, USAGE ON SCHEMA public TO quantora_migrator;
+      SQL
+
+  # PostgreSQL runs this once, on a new volume. For a volume made before 30 December 2026, run it
+  # by hand. It keeps all data, and repeating it changes nothing:
+  #   docker compose up -d --wait postgres
+  #   docker compose exec -T postgres sh /docker-entrypoint-initdb.d/02-rights.sh
+  # The migration role cannot do this, because it does not own the database.
+  rights:
+    content: |
+      #!/bin/sh
+      set -e
+      psql -v ON_ERROR_STOP=1 --username postgres --dbname "$$POSTGRES_DB" <<'SQL'
+      REVOKE TEMPORARY ON DATABASE :"DBNAME", postgres, template1 FROM PUBLIC;
+      GRANT TEMPORARY ON DATABASE :"DBNAME" TO quantora_migrator;
       SQL

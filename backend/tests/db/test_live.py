@@ -444,6 +444,8 @@ def test_account_lock_serialises_writers_without_losing_cash(
         "INSERT INTO datasets VALUES ('x', 'x', 'x', 'synthetic', 'x')",
         "INSERT INTO api_keys VALUES ('x', 'x', 'x', ARRAY['paper:confirm'])",
         "CREATE TABLE public.intruder (id int)",
+        "CREATE TEMPORARY TABLE intruder (id int)",
+        "SELECT 1 AS id INTO TEMPORARY intruder",
         "CREATE INDEX intruder ON ledger (cash_delta)",
         "ALTER TABLE ledger DROP CONSTRAINT uq_ledger_fill_id",
         "ALTER TABLE ledger DISABLE TRIGGER ALL",

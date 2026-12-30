@@ -168,6 +168,21 @@ def test_role_boundaries(conn: Connection) -> None:
     assert not scalar("""
         SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace
             AND relkind = 'S'""")
+    assert not scalar("SELECT has_database_privilege(:app, current_database(), 'TEMPORARY')")
+    # Restored for the migrator, because the model comparison needs temporary tables.
+    assert scalar("SELECT has_database_privilege(:migrator, current_database(), 'TEMPORARY')")
+
+
+def new_function_is_open_to_the_app(engine: Engine) -> object:
+    with engine.connect() as connection:
+        connection.execute(text("CREATE FUNCTION probe() RETURNS int LANGUAGE sql AS 'SELECT 1'"))
+        return connection.scalar(
+            text("SELECT has_function_privilege(:app, 'probe()', 'EXECUTE')"), {"app": APP}
+        )  # Closing rolls the function back.
+
+
+def test_new_functions_are_private(engine: Engine) -> None:
+    assert new_function_is_open_to_the_app(engine) is False
 
 
 def wait_until_blocked_by(writer: Connection) -> None:
@@ -254,6 +269,7 @@ def test_migration_cycle_in_disposable_database(
         assert not connection.scalar(
             text("SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace")
         )
+        assert not connection.scalar(text("SELECT count(*) FROM pg_default_acl"))
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert catalog(connection, "public") == disposable
@@ -321,6 +337,22 @@ def test_upgrade_keeps_populated_jobs_unchanged(
         assert jobs(connection) == old
 
 
+def test_upgrade_from_0002_only_closes_new_functions(
+    engine: Engine, config: Config, disposable: Schema, account: Row
+) -> None:
+    with engine.begin() as connection:
+        add(connection, "investigations", account)
+        before = jobs(connection)
+    for _ in range(2):  # Down and up again.
+        command.downgrade(config, "0002")
+        assert new_function_is_open_to_the_app(engine) is True
+        command.upgrade(config, "head")
+        assert new_function_is_open_to_the_app(engine) is False
+    with engine.connect() as connection:
+        assert (jobs(connection), catalog(connection, "public")) == (before, disposable)
+        assert revision(connection) == "0003"
+
+
 def test_upgrade_refuses_a_failed_job_without_a_reason(
     engine: Engine, config: Config, before_error: Row
 ) -> None:
@@ -357,7 +389,7 @@ def test_downgrade_refuses_to_lose_a_stored_error(
         command.downgrade(config, "0001")
     with engine.connect() as connection:
         assert (jobs(connection), catalog(connection, "public")) == before
-        assert revision(connection) == "0002"
+        assert revision(connection) == "0003"
 
 
 def test_downgrade_sees_an_error_that_commits_while_it_waits(
@@ -370,7 +402,7 @@ def test_downgrade_sees_an_error_that_commits_while_it_waits(
         writer.commit()
         with pytest.raises(DBAPIError, match="refusing to drop stored investigation errors"):
             downgrade.result(timeout=30)
-        assert revision(writer) == "0002"
+        assert revision(writer) == "0003"
 
 
 @pytest.mark.parametrize("target", ["0002", "0001"])
@@ -386,5 +418,5 @@ def test_error_column_change_gives_up_on_a_write_that_never_finishes(
         with pytest.raises(DBAPIError) as error:
             change.result(timeout=20)
         assert isinstance(error.value.orig, errors.LockNotAvailable)
-        assert revision(writer) == ("0001" if target == "0002" else "0002")
+        assert revision(writer) == ("0001" if target == "0002" else "0003")
         writer.rollback()
