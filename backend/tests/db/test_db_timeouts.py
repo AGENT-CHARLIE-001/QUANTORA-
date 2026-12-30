@@ -22,6 +22,7 @@ from app.db.engine import (
     LOCK,
     POOL,
     STATEMENT,
+    _cancels,
     create_engine,
     session_factory,
 )
@@ -217,21 +218,29 @@ def test_deadline_holds_while_leaving_a_block(
                 "engine begin": own.begin,
             }
 
+            backend = text("SELECT pg_backend_pid()")
+            seen = []
+
             async def work() -> None:
                 with pytest.raises(TimeoutError):
                     async with asyncio.timeout(1), blocks[block]() as opened:
-                        await opened.execute(text("SELECT 1"))
+                        seen.append(await opened.scalar(backend))
                         freezer.running.clear()
                         if ending == "already late":
                             await asyncio.sleep(30)
 
             assert 1 <= await elapsed(work()) < 1.5 + CLEANUP
             freezer.running.set()
-            assert await _select(own) == 1
+            async with own.connect() as connection:
+                assert await connection.scalar(backend) != seen[0]
             # Neither lost nor kept: the broken connection has left the pool.
             pool = own.pool
             assert isinstance(pool, AsyncAdaptedQueuePool)
             assert (pool.checkedout(), pool.checkedin()) == (0, 1)
+            # Only the background request to stop the statement outlives the block, and it ends.
+            await asyncio.wait_for(asyncio.gather(*_cancels), CONNECT)
+            ours = {task for task in asyncio.all_tasks() if "Freezer" not in repr(task)}
+            assert ours == {asyncio.current_task()}
 
     run(main())
 

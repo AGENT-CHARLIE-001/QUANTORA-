@@ -2,7 +2,7 @@
 
 Tests roll back, or delete only rows carrying their own random tag. Nothing is dropped unless
 QUANTORA_DISPOSABLE_DB names the connected database. An unreachable server is an error, not a skip.
-CI sets QUANTORA_DB_TESTS_STRICT, which turns any skip into a failed run.
+CI sets QUANTORA_DB_TESTS_STRICT, which turns any skip or expected failure into a failed run.
 """
 
 import os
@@ -31,9 +31,12 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
 def pytest_sessionfinish(session: pytest.Session) -> None:
     reporter = session.config.pluginmanager.get_plugin("terminalreporter")
     assert isinstance(reporter, pytest.TerminalReporter)
-    incomplete = [*reporter.stats.get("skipped", []), *reporter.stats.get("xfailed", [])]
+    outcomes = ("skipped", "xfailed", "xpassed")
+    incomplete = [report for name in outcomes for report in reporter.stats.get(name, [])]
     if incomplete and os.environ.get("QUANTORA_DB_TESTS_STRICT"):
-        reporter.write_line(f"\nStrict run: {len(incomplete)} database tests did not run")
+        reporter.write_line(
+            f"\nStrict run: {len(incomplete)} database tests skipped or expected to fail"
+        )
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
