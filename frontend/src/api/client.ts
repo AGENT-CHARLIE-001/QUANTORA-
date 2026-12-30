@@ -5,7 +5,7 @@ import { readFrames, readText, UnreadableBody } from './events'
 import schemas from './generated/schemas.json'
 import { OPERATIONS } from './operations'
 import type { CallOptions, OperationId, RequestOptions, ResponseData, Schemas } from './operations'
-import { createValidator } from './validator'
+import { createValidator, LONE_SURROGATE } from './validator'
 
 export const validate = createValidator(schemas)
 
@@ -133,6 +133,8 @@ export function createClient({
       const data = await readJson(response)
       const issue = validate(operation.response, data)
       if (issue) throw refuse('schema', issue)
+      const other = findMismatch(id, options, data)
+      if (other) throw refuse('mismatch', other)
       return { data: data as ResponseData<Id>, ...received, traceId: (data as { trace_id?: string }).trace_id ?? null }
     } catch (error) {
       if (response?.body && !response.body.locked) response.body.cancel().catch(() => {})
@@ -177,7 +179,12 @@ function buildUrl(origin: string, template: string, { path = {}, query = {} }: U
   })
   const url = new URL(pathname, origin)
   for (const [name, value] of Object.entries(query)) {
-    if (value !== undefined) url.searchParams.set(name, String(value))
+    if (value === undefined) continue
+    // Both would be sent as something else: U+FFFD, or the text NaN or Infinity.
+    if (typeof value === 'number' ? !Number.isFinite(value) : LONE_SURROGATE.test(String(value))) {
+      throw invalidRequest(`query.${name}`, 'invalid')
+    }
+    url.searchParams.set(name, String(value))
   }
   return url.href
 }
@@ -257,6 +264,29 @@ async function* decodeEvents(
   } catch (error) {
     throw explain(error)
   }
+}
+
+/** Compares a valid answer with the request, so that no screen shows data it did not ask for. */
+function findMismatch(id: OperationId, { path, query }: Untyped, data: unknown): Issue | null {
+  let asked: Record<string, unknown> = {}
+  let answered: Record<string, unknown> = {}
+  if (id === 'listCandles') {
+    const { instrument, interval, from_date, to_date, as_of, replay_at } = data as Schemas['Candles']
+    asked = { ...query, as_of: instant(String(query?.as_of ?? replay_at)) }
+    answered = { instrument_id: instrument.instrument_id, interval, from_date, to_date, as_of: instant(as_of) }
+  } else if (path) {
+    // Every route with an ID in its path belongs to an investigation.
+    asked = { investigation_id: path.id }
+    answered = { investigation_id: (data as Schemas['CancelResult']).investigation_id }
+  }
+  const name = Object.keys(answered).find((key) => answered[key] !== asked[key])
+  return name === undefined ? null : { path: name, rule: 'mismatch' }
+}
+
+/** Equal for equal instants in any offset. Keeps the microseconds that Date drops. */
+function instant(text: string) {
+  const [, seconds, fraction = '', offset] = /^([^.]*?\d\d:\d\d:\d\d)(?:\.(\d+))?(.*)$/.exec(text) ?? []
+  return `${Date.parse(`${seconds}${offset}`)}.${fraction.padEnd(6, '0')}`
 }
 
 /** The schema types fields on every error, but only a 422 VALIDATION_ERROR may carry it. */

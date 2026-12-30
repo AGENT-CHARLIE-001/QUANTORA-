@@ -28,6 +28,10 @@ const portfolio = {
   replay_at: '2026-12-15T10:00:00+05:30', simulated: true, cash: '100000.00', realised_gross_pnl: '0.00',
   unrealised_gross_pnl: '0.00', equity: '100000.00', positions: [], missing_marks: [],
 }
+const candles = {
+  instrument_id: 'sim_abc', interval: '1d', from_date: '2026-12-10', to_date: '2026-12-15',
+  as_of: '2026-12-15T12:00:00+05:30',
+} as const
 
 /** One call to every operation, with a reply that matches the contract. */
 const exchanges: { [Id in OperationId]: { options?: object; reply: unknown; url: string } } = {
@@ -46,6 +50,18 @@ const exchanges: { [Id in OperationId]: { options?: object; reply: unknown; url:
     options: { query: { symbol: 'M&M', segment: undefined, limit: 25 } },
     reply: { items: [], next_cursor: null },
     url: '/api/v1/trades?symbol=M%26M&limit=25',
+  },
+  listInstruments: {
+    options: { query: { symbol_prefix: 'A&' } },
+    reply: example('market-instruments'),
+    url: '/api/v1/market/instruments?symbol_prefix=A%26',
+  },
+  listCandles: {
+    options: { query: candles },
+    reply: example('market-candles'),
+    url:
+      '/api/v1/market/candles?instrument_id=sim_abc&interval=1d&from_date=2026-12-10&to_date=2026-12-15' +
+      '&as_of=2026-12-15T12%3A00%3A00%2B05%3A30',
   },
   createRuleVersion: {
     options: { body: { expected_version: 1, effective_at: '2026-12-16T09:15:00+05:30', config } },
@@ -93,8 +109,8 @@ const inContract = Object.entries(contract.paths).flatMap(([route, methods]) =>
 )
 
 describe('every operation in the contract', () => {
-  test('there are 13 and the client has exactly those', () => {
-    expect(inContract).toHaveLength(13)
+  test('there are 15 and the client has exactly those', () => {
+    expect(inContract).toHaveLength(15)
     expect(Object.keys(OPERATIONS).sort()).toEqual(inContract.map(({ operationId }) => operationId).sort())
   })
 
@@ -133,8 +149,11 @@ describe('every operation in the contract', () => {
 })
 
 describe('Q-001', () => {
-  const load = async (name: string) =>
-    (await connect(() => json(example(name))).client.request('getInvestigation', { path })).data as Schemas['Report']
+  const load = async (name: string) => {
+    const reply = example(name)
+    const { client } = connect(() => json(reply))
+    return (await client.request('getInvestigation', { path: { id: reply.investigation_id } })).data as Schemas['Report']
+  }
 
   test('completed amounts are the exact strings the server sent', async () => {
     const report = await load('q-001-completed')
@@ -159,11 +178,103 @@ describe('Q-001', () => {
     ['q-001-needs-clarification', 'needs_clarification'], ['f02-partial', 'partial'], ['f03-completed', 'completed'],
     ['f04-completed', 'completed'], ['f05-violation', 'completed'],
   ])('%s arrives unchanged', async (name, status) => {
-    const { client } = connect(() => json(example(name)))
-    const { data, traceId } = await client.request('getInvestigation', { path })
+    const { client, calls } = connect(() => json(example(name)))
+    const { data, traceId } = await client.request('getInvestigation', { path: { id: example(name).investigation_id } })
+    expect(calls).toHaveLength(1)
     expect(data).toEqual(example(name))
     expect(data.status).toBe(status)
     expect(traceId).toBe(data.trace_id)
+  })
+})
+
+describe('market candles', () => {
+  const load = async (name: string, query: object = {}) =>
+    (await connect(() => json(example(name))).client.request('listCandles', { query: { ...candles, ...query } })).data
+
+  test('bars keep the order and the exact strings of the server, and simulated data says so', async () => {
+    const { series, bars } = await load('market-candles')
+    expect(series).toMatchObject({ mode: 'offline_replay', provenance: 'synthetic' })
+    expect(bars.map(({ at, close }) => [at, close])).toEqual([
+      ['2026-12-10T15:30:00+05:30', '1494.00'], ['2026-12-11T15:30:00+05:30', '1478.00'], ['2026-12-14T15:30:00+05:30', '1498.00'],
+    ])
+  })
+
+  test('an empty range keeps its series, and an unavailable one has none', async () => {
+    const empty = await load('market-candles-empty', { from_date: '2026-12-12', to_date: '2026-12-13' })
+    expect(empty).toMatchObject({ series: { provenance: 'synthetic' }, bars: [] })
+    const day = '2026-11-16'
+    const unavailable = await load('market-candles-unavailable', { from_date: day, to_date: day, as_of: `${day}T12:00:00+05:30` })
+    expect(unavailable).toMatchObject({ series: null, bars: [] })
+  })
+
+  test('no market data is a 404, and a refused date names its field', async () => {
+    const read = (body: unknown, status: number) =>
+      failure(connect(() => json(body, status)).client.request('listCandles', { query: candles }))
+    expect(await read(example('q-001-denied-404'), 404)).toMatchObject({ kind: 'api', status: 404, fields: [] })
+    expect(await read(example('market-candles-422'), 422)).toMatchObject({
+      kind: 'api', status: 422, fields: [{ path: 'as_of', code: 'out_of_range' }],
+    })
+  })
+
+  test.each([
+    ['a live series', { series: { ...example('market-candles').series, mode: 'live' } }, 'series'],
+    ['a numeric price', { bars: [{ ...example('market-candles').bars[0], close: 1494 }] }, 'bars[0].close'],
+    ['an absent series', { series: undefined }, 'series'],
+  ])('refuses %s', async (_, change, at) => {
+    const { client } = connect(() => json({ ...example('market-candles'), ...change }))
+    expect(await failure(client.request('listCandles', { query: candles }))).toMatchObject({ reason: 'schema', issue: { path: at } })
+  })
+})
+
+describe('an answer to another request', () => {
+  const mismatch = (at: string) => ({ kind: 'invalid_response', reason: 'mismatch', issue: { path: at, rule: 'mismatch' }, status: 200 })
+  const answer = (change: object, query: object = {}) =>
+    connect(() => json({ ...example('market-candles'), ...change })).client.request('listCandles', { query: { ...candles, ...query } })
+
+  test.each([
+    ['instrument_id', { instrument: { ...example('market-candles').instrument, instrument_id: 'sim_secret' } }],
+    ['interval', { interval: '1m' }],
+    ['from_date', { from_date: '2026-12-09' }],
+    ['to_date', { to_date: '2026-12-14' }],
+    ['as_of', { as_of: '2026-12-15T11:59:59+05:30' }],
+    ['as_of', { as_of: '2026-12-15T12:00:00.000001+05:30' }],
+    ['as_of', { as_of: '2026-12-15T12:00:00Z' }],
+  ])('candles with another %s are refused', async (at, change) => {
+    expect(await failure(answer(change))).toMatchObject(mismatch(at))
+  })
+
+  test.each(['2026-12-15T06:30:00Z', '2026-12-15T12:00:00.000+05:30', '2026-12-15T12:00:00.000000+05:30'])(
+    'as_of %s is the same instant and is accepted',
+    async (as_of) => {
+      expect((await answer({ as_of })).data.as_of).toBe(as_of)
+    },
+  )
+
+  test('without as_of the answer must be at replay_at', async () => {
+    expect((await answer({}, { as_of: undefined })).data.bars).toHaveLength(3)
+    const earlier = answer({ as_of: '2026-12-14T12:00:00+05:30' }, { as_of: undefined })
+    expect(await failure(earlier)).toMatchObject(mismatch('as_of'))
+  })
+
+  test('an empty and an unavailable answer are compared too', async () => {
+    for (const name of ['market-candles-empty', 'market-candles-unavailable']) {
+      expect(await failure(answer(example(name)))).toMatchObject({ reason: 'mismatch' })
+    }
+  })
+
+  test('a foreign investigation is refused, and a command then has an unknown outcome', async () => {
+    const send = async (id: 'getInvestigation' | 'clarifyInvestigation' | 'cancelInvestigation') => {
+      const { options, reply } = exchanges[id]
+      const foreign = { ...(reply as object), investigation_id: 'inv_secret' }
+      const { client, calls } = connect(() => json(foreign, OPERATIONS[id].success))
+      const refusal = await failure(client.request(id as 'getInvestigation', options as { path: { id: string } }))
+      expect(calls).toHaveLength(1)
+      return refusal
+    }
+    const refused = { reason: 'mismatch', issue: { path: 'investigation_id' } }
+    expect(await send('getInvestigation')).toMatchObject({ ...refused, outcomeUnknown: false })
+    expect(await send('clarifyInvestigation')).toMatchObject({ ...refused, status: 202, outcomeUnknown: true })
+    expect(await send('cancelInvestigation')).toMatchObject({ ...refused, outcomeUnknown: true })
   })
 })
 
@@ -233,9 +344,18 @@ describe('malformed responses', () => {
     ['another success status', () => json({ status: 'ready' }, 201), 'unexpected_status'],
     ['no content', () => new Response(null, { status: 204 }), 'unexpected_status'],
     ['an unknown field', () => json({ status: 'ready', secret: 1 }), 'schema'],
+    ['a lone surrogate in an error', () => json({ ...example('error-409'), message: 'secret\ud800' }, 409), 'schema'],
     ['an envelope without a code', () => json({ message: 'secret' }, 500), 'schema'],
   ])('%s', async (_, reply, reason) => {
     expect(await failure(connect(reply).client.request('getHealth'))).toMatchObject({ kind: 'invalid_response', reason })
+  })
+
+  test('a body cut inside a character is refused, even after complete JSON', async () => {
+    const cut = (text: string) => new TextEncoder().encode(text).slice(0, -1)
+    for (const text of ['{"status":"दाम', '{"status":"ready"}😀']) {
+      const { client } = connect(() => new Response(cut(text), { headers: { 'Content-Type': 'application/json' } }))
+      expect(await failure(client.request('getHealth'))).toMatchObject({ kind: 'invalid_response', reason: 'encoding' })
+    }
   })
 
   test('a body over the limit is refused and closed', async () => {
@@ -370,6 +490,40 @@ describe('requests', () => {
     const { client, calls } = connect(() => json({}))
     expect(await failure(client.request('getInvestigation', { path: { id } }))).toMatchObject({ path: 'path.id' })
     expect(calls).toHaveLength(0)
+  })
+
+  test.each([
+    ['symbol', '\ud800secret'], ['symbol', 'secret\udc00'], ['limit', NaN], ['limit', Infinity],
+  ])('refuses the query value %s=%j', async (name, value) => {
+    const { client, calls } = connect(() => json({ items: [], next_cursor: null }))
+    expect(await failure(client.request('listTrades', { query: { [name]: value } }))).toMatchObject({
+      kind: 'invalid_request', path: `query.${name}`,
+    })
+    expect(calls).toHaveLength(0)
+  })
+
+  test.each(['😀', 'दाम', 'é', 'NaN'])('sends the text %s unchanged', async (text) => {
+    const trades = connect(() => json({ items: [], next_cursor: null }))
+    await trades.client.request('listTrades', { query: { symbol: text } })
+    expect(new URL(trades.calls[0]!.url).searchParams.get('symbol')).toBe(text)
+    const jobs = connect(() => json(example('q-001-accepted'), 202))
+    await jobs.client.request('createInvestigation', { body: { question: text } })
+    expect(JSON.parse(String(jobs.calls[0]!.init.body))).toEqual({ question: text })
+  })
+
+  test('refuses a lone surrogate in a body, at any depth', async () => {
+    const { client, calls } = connect(() => json(example('q-001-accepted'), 202))
+    const send = (body: Schemas['InvestigationCommand']) => failure(client.request('createInvestigation', { body }))
+    expect(await send({ question: 'secret\ud800' })).toMatchObject({ kind: 'invalid_request', path: 'question', rule: 'surrogate' })
+    const claims = await send({ workflows: ['F04'], inputs: { F04: { claims: ['ABC rose 2%', '\udc00secret'] } } })
+    expect(claims).toMatchObject({ kind: 'invalid_request' })
+    expect(calls).toHaveLength(0)
+  })
+
+  test('refuses a lone surrogate in a response, and keeps valid text', async () => {
+    const read = (account_id: string) => connect(() => json({ ...portfolio, account_id })).client.request('getPortfolio')
+    expect(await failure(read('secret\ud800'))).toMatchObject({ reason: 'schema', issue: { path: 'account_id', rule: 'surrogate' } })
+    expect((await read('दाम😀')).data.account_id).toBe('दाम😀')
   })
 
   test('an ID cannot change the route', async () => {

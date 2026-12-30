@@ -26,6 +26,21 @@ export async function mistakes(client: Client, report: Schemas['Report'], failur
   // @ts-expect-error unknown query parameter
   await client.request('listTrades', { query: { owner: 'someone' } })
 
+  const range = { instrument_id: 'sim_abc', from_date: '2026-12-10', to_date: '2026-12-15' }
+  const { bars, series } = (await client.request('listCandles', { query: { ...range, interval: '1d' } })).data
+  // @ts-expect-error missing query
+  await client.request('listCandles')
+  // @ts-expect-error missing interval
+  await client.request('listCandles', { query: range })
+  // @ts-expect-error unknown interval
+  await client.request('listCandles', { query: { ...range, interval: '5m' } })
+  // @ts-expect-error the server chooses the provider
+  await client.request('listCandles', { query: { ...range, interval: '1d', provider: 'fixture-a' } })
+  // @ts-expect-error a price is not a number
+  const close: number = bars[0]!.close
+  // @ts-expect-error a series can be unavailable
+  series.provenance
+
   const entry = { instrument_id: 'sim_abc', segment: 'intraday', side: 'buy', quantity: 100 } as const
   await client.request('createPaperPreview', { body: { ...entry, stop: '190.00' } })
   // @ts-expect-error money as a number
@@ -44,7 +59,7 @@ export async function mistakes(client: Client, report: Schemas['Report'], failur
   failure.code
   // @ts-expect-error one credential, never both
   const both: Credential = { bearer: 'a', apiKey: 'b' }
-  return [cash, both]
+  return [cash, close, both]
 }
 
 test('the mistakes above are checked by npm run typecheck', () => {

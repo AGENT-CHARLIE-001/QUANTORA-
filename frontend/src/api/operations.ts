@@ -41,6 +41,8 @@ export const OPERATIONS: { [Id in OperationId]: Spec<Id> } = {
   },
   getPortfolio: { method: 'GET', path: '/api/v1/portfolio', success: 200, response: 'Portfolio' },
   listTrades: { method: 'GET', path: '/api/v1/trades', success: 200, response: 'TradePage' },
+  listInstruments: { method: 'GET', path: '/api/v1/market/instruments', success: 200, response: 'InstrumentList' },
+  listCandles: { method: 'GET', path: '/api/v1/market/candles', success: 200, response: 'Candles' },
   createRuleVersion: {
     method: 'POST', path: '/api/v1/rules', success: 201, request: 'RuleCommand', response: 'RuleVersion',
   },

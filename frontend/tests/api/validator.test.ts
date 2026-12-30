@@ -26,6 +26,11 @@ test.each([
   ['Investigation', 'f03-completed'],
   ['Investigation', 'f04-completed'],
   ['Investigation', 'f05-violation'],
+  ['InstrumentList', 'market-instruments'],
+  ['Candles', 'market-candles'],
+  ['Candles', 'market-candles-empty'],
+  ['Candles', 'market-candles-unavailable'],
+  ['Error', 'market-candles-422'],
   ['Error', 'q-001-denied-404'],
   ['Error', 'error-409'],
   ['Error', 'error-429'],
@@ -116,6 +121,12 @@ describe('values', () => {
     const error = example('error-409')
     expect(validate('Error', { ...error, [key]: '😀'.repeat(limit) })).toBeNull()
     expect(validate('Error', { ...error, [key]: '😀'.repeat(limit + 1) })).toEqual({ path: key, rule: 'maxLength' })
+  })
+
+  test('text must be valid Unicode', () => {
+    const check = one({ type: 'string' })
+    for (const good of ['', '😀', 'दाम', '\ud83d\ude00', '\ufffd', '\ufeff']) expect(check(good)).toBeNull()
+    for (const bad of ['\ud83d', '\ude00', '\ude00\ud83d', 'a\ud83d😀']) expect(check(bad)).toEqual({ path: 'body', rule: 'surrogate' })
   })
 
   test('lengths count code points', () => {

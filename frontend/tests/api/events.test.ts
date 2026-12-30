@@ -81,6 +81,13 @@ describe('frames', () => {
     expect(await read(tool(1), tool(2).slice(0, -1))).toHaveLength(1)
   })
 
+  test('a stream cut inside a character keeps the events before it and then fails', async () => {
+    const cut = new TextEncoder().encode(queued(2, 'दाम').split('"}')[0]).slice(0, -1)
+    const { data } = await connect(() => events(streamed([tool(1), cut]).body)).client.openEvents(url)
+    expect((await data.next()).value).toMatchObject({ id: 1 })
+    expect(await failure(data.next())).toMatchObject({ kind: 'invalid_response', reason: 'encoding' })
+  })
+
   test('a frame does not inherit the ID or name of the one before', async () => {
     expect(await failure(read(tool(1), 'data: {"tool":"reconstruct","outcome":"ok","elapsed_ms":1}\n\n'))).toMatchObject({
       reason: 'schema',
@@ -90,6 +97,7 @@ describe('frames', () => {
   test.each([
     ['unknown event', tool(1).replace('tool_completed', 'secret'), 'schema'],
     ['unknown data field', tool(1).replace('"tool"', '"secret":1,"tool"'), 'schema'],
+    ['lone surrogate', queued(1, 'secret\\ud800'), 'schema'],
     ['missing ID', tool(1).replace('id: 1\n', ''), 'schema'],
     ['zero ID', tool(0), 'schema'],
     ['ID in another form', tool(1).replace('id: 1', 'id: 0x1'), 'schema'],
