@@ -36,7 +36,7 @@ The browser client runs on another origin than the API, so the API answers with 
 | Exposed response headers | X-Request-ID and Retry-After |
 | Cookies | None. The client sends its credential in a header and uses `credentials: 'omit'`. Never send Access-Control-Allow-Credentials |
 
-- **Preflight.** This is an OPTIONS request with Origin and Access-Control-Request-Method. Answer it before authentication, quotas and handlers, because a browser sends no credential with it. An allowed one gets 200 with Access-Control-Allow-Origin, Access-Control-Allow-Methods and Access-Control-Allow-Headers as in the table. A refused origin, method or header gets 400. A refused origin never receives Access-Control-Allow-Origin. The body has no meaning and is not the error envelope. Preflight is not an operation and is not in the export.
+- **Preflight.** This is an OPTIONS request with Origin and Access-Control-Request-Method. Answer it before authentication, quotas and handlers, because a browser sends no credential with it. An allowed one gets 200 with Access-Control-Allow-Origin, Access-Control-Allow-Methods and Access-Control-Allow-Headers as in the table. A refused origin, method or header gets 400. A refused origin never receives Access-Control-Allow-Origin. The body has no meaning and is not the error envelope. A preflight answer needs no X-Request-ID. Preflight is not an operation and is not in the export.
 - **Other responses.** Every response to the allowed origin carries Access-Control-Allow-Origin and the exposed headers, including 401, 413, 422, 429, 500 and 503. Without them the browser hides the error, its trace_id and Retry-After from the client.
 - **Caching.** Send `Vary: Origin` whenever Access-Control-Allow-Origin is sent.
 - **Not access control.** A request from another origin, or without an Origin, gets no CORS permission but is otherwise handled as usual. Credentials, scopes and ownership still decide every request.
@@ -71,14 +71,33 @@ A workflow must also have permission for every underlying read. F01, F02, F03 an
 
 **GET /health** — Return `{"status":"ready"}` only if mandatory persistence and quota enforcement are ready. Return 503 with a generic unavailable code otherwise. This includes the time while the investigation worker refuses to start, for example because its tool list differs from the approved one. POST /investigations then also returns 503 and creates no job. A missing model does not cause this. Optional cloud adapters never block offline startup.
 
-**POST /auth/token** — Input `{"login":"demo-learner","password":"<local-password>"}`. Verify the server-generated local credential. Return `{"access_token":"<jwt>","token_type":"Bearer","expires_in":900}`. Proposed 15-minute lifetime. Verify signature, approved algorithm, issuer, audience, expiry and subject. Login again after expiry. Return the same 401 for unknown user or bad password. No sign-up or refresh endpoint in v1.
+**POST /auth/token** — Input `{"login":"demo-learner","password":"<local-password>"}`. Verify the server-generated local credential. Return `{"access_token":"<jwt>","token_type":"Bearer","expires_in":900}`. Proposed 15-minute lifetime. Verify signature, approved algorithm, issuer, audience, expiry and subject. Login again after expiry. Return the same 401 for unknown user or bad password. A busy login returns 503 and may carry Retry-After in whole seconds, at least 1. An active principal without an account still gets 200, because signing in is not account access. No sign-up or refresh endpoint in v1.
 
 **Signing key** — The backend signs and verifies these tokens with the server setting `JWT_SIGNING_KEY`. P2-01 adds it to the backend, Compose and `.env.example`.
 
-- **Required, without a default.** It is blank in `.env.example`, and no code, Compose file or document supplies a value. The backend refuses to start when it is missing, blank or too short, and the message names the setting only.
+- **Required, without a default.** It is blank in `.env.example`, and no code, Compose file or document supplies a value. The backend refuses to start when it is missing or blank, has fewer than 64 characters or has any character that is not hexadecimal. The message names the setting only.
 - **Strength.** At least 32 random bytes, written as at least 64 hexadecimal characters. Generate a separate value for each checkout in the same way as the local passwords. HMAC signing with SHA-256 needs a key of at least 256 bits.
 - **Secret.** Never log it or return it, and keep it out of errors, settings output, reports, test output and the frontend build. Use it for nothing else.
 - **Replacing it** makes every issued token invalid, so users log in again. API keys are not affected.
+
+**Principal without an account** — Every route in section 2 except GET /health and POST /auth/token needs an account, including an investigation that selects only F04. An authenticated principal without one gets 403 with `{"code":"FORBIDDEN","message":"This credential does not allow this request.","retryable":false,"trace_id":"tr_006"}`. This is the answer for a missing scope, and only trace_id and X-Request-ID differ. It never says which of the two is missing. It carries no fields, and Cache-Control is no-store.
+
+**Order of answers** — The first failure decides.
+
+| Step | Failure | Answer |
+|---|---|---|
+| 1 | No credential, two of them, or an invalid, expired or revoked one, or an inactive principal | 401 |
+| 2 | Scope missing | 403 |
+| 3 | No account | The same 403 |
+| 4 | Body above 64 KiB | 413 |
+| 5 | Invalid parameter, header or body, including as_of after the replay clock | 422 |
+| 6 | Object missing or foreign, or a malformed path ID | 404 |
+| 7 | Quota or state conflict | 429 or 409 |
+
+- Steps 1 to 3 run before the body is read. Steps 4 to 7 keep any order that a route states for itself. POST /auth/token is public, so there 413 comes first.
+- A caller without an account gets 403 whatever it sends. The refusal uses no quota, stream slot or idempotency key and creates no job.
+- 503 replaces the answer from step 1 onward whenever a required database read fails. A credential refused without a database read, such as a bad signature, still gets 401.
+- HEAD on a GET route follows the same order and returns the same status and headers without a body. On the event route it opens no stream.
 
 **GET /portfolio** — Optional as_of defaults to current replay_at. Reject a future replay instant with 422. Reconstruct historical balances from the ledger. Include current account revision for commands. A position shows the latest mark visible at as_of with its mark_at, however old. The mark is null only when none is visible. For incomplete marks return null totals and identify missing instruments. All amounts below are before fees.
 
@@ -354,7 +373,7 @@ Only 422 VALIDATION_ERROR may include the optional fields array. See the [canoni
 
 | HTTP | Handling |
 |---|---|
-| 401 / 403 | Invalid credential or insufficient scope. Reauthenticate or request appropriate access |
+| 401 / 403 | 401 for an invalid credential. 403 for a missing scope or a principal without an account, see [section 3](#3-access-and-portfolio). Reauthenticate or request appropriate access |
 | 404 | Missing or foreign object. Do not expose owner information |
 | 409 | State conflict. Refresh relevant data or reconcile the original key |
 | 413 / 422 | Too large or invalid. Return safe field paths, never echoed secrets |
@@ -473,12 +492,12 @@ There is no bar for 15 December, because at 12:00 that session has not closed.
 
 ### Errors, headers and limits
 
-Check in this order: credential, scope, parameters, as_of against the clock, then the instrument. A 422 therefore says nothing about whether an instrument exists.
+Check in this order: credential, scope, account, parameters, as_of against the clock, then the instrument. A 422 therefore says nothing about whether an instrument exists.
 
 | Failure | Status and code | fields |
 |---|---|---|
 | No credential, an invalid one or two of them | 401 | None |
-| No portfolio:read | 403 | None |
+| No portfolio:read, or no account | 403 | None |
 | Missing parameter | 422 VALIDATION_ERROR | Its name, required |
 | Malformed instrument_id or symbol_prefix, unknown interval | 422 VALIDATION_ERROR | Its name, invalid. A prefix over 32 characters is too_long |
 | Malformed or impossible date or instant | 422 VALIDATION_ERROR | Its name, invalid_format |
@@ -492,7 +511,7 @@ Check in this order: credential, scope, parameters, as_of against the clock, the
 | A stored bar does not fit the wire types, two 1d bars share a date, or more than 1,000 bars are found | 500 | None. Never choose, drop, round or shorten |
 | Database unavailable | 503 | None |
 
-A malformed ID in the query is a 422, as in a command body. Only an ID in the path turns into a 404. A principal without an account must not receive this 404. P2-01 settles that answer for all routes.
+A malformed ID in the query is a 422, as in a command body. Only an ID in the path turns into a 404. A principal without an account never receives this 404. It gets the 403 of [section 3](#3-access-and-portfolio).
 
 ```json
 {

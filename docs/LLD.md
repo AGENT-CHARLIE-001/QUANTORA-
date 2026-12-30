@@ -54,7 +54,7 @@ The 15 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-invent
 
 **Limits** — Cap JSON bodies at 64 KiB, including streamed bodies, and questions at 4,000 characters. Use SlowAPI with Redis for 10 investigation submissions per principal per minute. Apply a separate bounded stream connection limit. Reject unauthorised requests before starting provider work.
 
-**Errors** — Use 401 for invalid credentials, 403 for insufficient scope, 404 for absent or foreign records, 409 for a state conflict, 413 for body size, 422 for malformed fields, 429 with Retry-After for a quota and 503 for unavailable required services. A verified contradiction is a successful domain result.
+**Errors** — Use 401 for invalid credentials, 403 for insufficient scope or a principal without an account, 404 for absent or foreign records, 409 for a state conflict, 413 for body size, 422 for malformed fields, 429 with Retry-After for a quota and 503 for unavailable required services. A verified contradiction is a successful domain result.
 
 ```json
 {
