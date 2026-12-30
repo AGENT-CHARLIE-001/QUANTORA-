@@ -27,7 +27,7 @@
 | D-016 | Q-3. When every selected deterministic workflow completes and only the optional AI explanation is unavailable, return completed with an explicit limitation | Accepted. Already the contract text. P3-01 and P3-02 test it |
 | D-017 | Q-4. Strict judge repeatability: no repeated score may move by more than one point. The looser rule, which let 2 of 50 repeated scores move by two points, is rejected | Accepted. The other calibration numbers in EVALUATION_STRATEGY section 7 stay proposed until reviewed. Judge scores are informational until then |
 | D-018 | Q-5. The independently reviewed freshness policy, revision 2, for offline development | Accepted. Charlie's condition was met on 30 December. Rules below. Live values are design values only |
-| D-019 | Q-6. UPSTOX_TIMEOUT_SECONDS=5 and UPSTOX_MAX_RETRIES=0. Provider clients do not retry by themselves where the application owns retries | Accepted. The owner's local file now matches .env.example |
+| D-019 | Q-6. UPSTOX_TIMEOUT_SECONDS=5 and UPSTOX_MAX_RETRIES=0. Provider clients do not retry by themselves where the application owns retries | Accepted. |
 | D-020 | Cohere is a provisionally validated, **disabled**, optional retrieval provider: embed-v4.0 with 1024 dimensions and rerank-v5.0-fast | Accepted. One synthetic capability test of three requests passed on 30 December. This shows no quality or production readiness. No RAG, vector database, activation, adapter or evaluation use is authorised. Trial keys may not be used for production or commercial purposes, and Cohere's terms restrict benchmarking, so settle that before any wider evaluation |
 
 These close open questions Q-1 to Q-6, Q-5 for offline development only. D-011 and D-012 stay in force. Embeddings and reranking stay deferred.
@@ -42,7 +42,7 @@ These close open questions Q-1 to Q-6, Q-5 for offline development only. D-011 a
 | READY-freshness-cases-r2.py | 332236162996647bd9c86aed0a0bdc782e9f4009c3c926a8ca68273547497fe0 |
 | READY-CA-R-FRESH-r2-verdict.md | a0b3530a07f1526c07a67e984c615a4f7672c9a78d76270e4f4a305f7edef228 |
 
-**In force for stored data, offline_replay and the synthetic data of connected_evaluation**
+**In force for stored data in offline development.** The reviewed policy uses the same rules for the synthetic data of connected_evaluation. They apply there only once that mode is separately authorised.
 
 - **Clock.** Only the simulated clock counts. Select the rows whose observation and `available_at` are at or before it, then judge the newest. Nothing ahead of the clock is tolerated.
 - **Quote.** FRESH up to and including 60 s. Older is STALE. Check in this order: UNAVAILABLE, FUTURE_DATA, MARKET_CLOSED, STALE, FRESH.
@@ -80,8 +80,8 @@ A row is closed only for the part named. Runtime parts keep their owner and due 
 | W04P-COMB-F3 and four further gaps | The reservations below | Nothing |
 | COORD-F19 | P3-00-MIG has its own row and P3-01 lists it under After | Nothing |
 | COORD-F20 | D-017 states both rules | Nothing |
-| RVD-F1 | Correction: importing deepagents makes no connection and no DNS lookup. It does make one local bind to ::1, through urllib3, as main did before. A network guard blocks connections and DNS, not every bind | Nothing |
-| RVD-F2 | P200D-F4 below is corrected | Nothing |
+| RVD-F1 | Low, owner CA-00, due and closed in this update. Correction: importing deepagents makes no connection and no DNS lookup. It does make one local bind to ::1, through urllib3, as main did before. A network guard blocks connections and DNS, not every bind | Nothing |
+| RVD-F2 | Low, owner CA-00, due and closed in this update. P200D-F4 below is corrected | Nothing |
 
 #### New and changed findings
 
@@ -108,6 +108,19 @@ A row is closed only for the part named. Runtime parts keep their owner and due 
 | FRP-F14 | Low | The automatic close did not say when its quote must be visible | CA-02 for the text, CB-02 for the test | P2-02-DOC, P2-04 |
 | FRP-F15 | Low | No case has a confirming quote older than 15 s beside a streamed price | Future streaming task | Before live use |
 
+**Coordination review.** CB-R-W04-COORD reviewed cfb56b6d89527155c03796481ab010fc585f1e24 in W04-DISPATCH-CB-R-COORD-verdict.md and requested changes. All eight findings are corrected in the commit after it and await the same reviewer.
+
+| ID | Severity | Finding | Owner | State |
+|---|---|---|---|---|
+| DISP-F1 | Medium | P2-02 had no permitted way to create the rows its tests need | CA-00 | Text corrected. P2-00-CI builds the fixture |
+| DISP-F2 | Low | AGENTS.md named the old coordination branch | CA-00 | Corrected |
+| DISP-F3 | Low | Three older lines contradicted D-014 and the move of D-8 | CA-00 | Corrected |
+| DISP-F4 | Low | RVD-F1 and F2 had no owner or due point | CA-00 | Corrected |
+| DISP-F5 | Low | The TEMP part of P105-F6 cannot be done in a migration, and the text for the new revision had no owner | CA-00 | Text corrected. The work stays open as P105-F6, P2-01 |
+| DISP-F6 | Low | Behind the Compose proxy the login limit could treat all users as one source | CA-00 | Text corrected. P2-01 checks it, with RVE-F3 |
+| DISP-F7 | Low | D-018 read as in force beyond offline development | CA-00 | Corrected |
+| DISP-F8 | Low | P2-02 waited for a P2-01 answer without saying so | CA-00 | Corrected |
+
 **Open after this update:** 0 Critical, 6 High, 20 Medium and 67 Low, plus three accepted limits (GAP-H6, GAP-M4, GAP-M15 with D-6). Equal items count once. The start is the count in W04-PREP-CB-R-PREP-COMB-verdict.md: 6 High, 19 Medium, 57 Low.
 
 - *High, none new:* GAP-H1 (future streaming task), GAP-H2 service and route (P2-02, P2-07), GAP-H4 (P3-01, P5-03), D-1 with GAP-H7 (P3-01), D-2 with GAP-H5 (P3-01, P3-02), D-3 (P5-01). All describe work that does not exist yet.
@@ -123,7 +136,7 @@ Base for every row: main fe70c7f89d560b2b41dd668925e9b1150e0e521a. If Charlie me
 | P2-00-CI | CA-03 | CB-R, fresh | feature/p2-00-ci-ca03 | Dispatch | HOLD |
 | P2-02-DOC | CA-02 | CB-R, fresh, not the freshness author | docs/p2-02-contract-text-ca02 | Merge of this branch | HOLD |
 | P2-01 | CA-01 | CB-R, fresh | feature/p2-01-access-ca01 | Dispatch. Review needs P2-00-CI and the W03-G2 text | HOLD |
-| P2-02 | CA-02 | CB-R, fresh | feature/p2-02-market-ca02 | P2-02-DOC submitted. Review needs P2-00-CI | HOLD |
+| P2-02 | CA-02 | CB-R, fresh | feature/p2-02-market-ca02 | Freshness and W03-G2 text of P2-02-DOC committed. The no-account answer and the new revision may follow and do not hold it. Review needs P2-00-CI | HOLD |
 | P2-03 | CA-03 | CB-R, fresh | feature/p2-03-analytics-ca03 | P2-00-CI submitted, same writer | HOLD |
 | P2-06 | CB-01 | CA-R, fresh | feature/p2-06-dashboard-cb01 | Dispatch | HOLD |
 | P2-W04-COMB | CA-00 | CB-R with no part in these tasks | feature/p2-w04-combined | All six verified | HOLD |
@@ -152,7 +165,7 @@ No path appears twice. These lists replace the Paths column of the P2 table for 
 - **Read-only.** Everything not listed, in particular backend/app/contracts/, contracts/, frontend/src/api/, both frontend package files, backend/pyproject.toml and uv.lock. No new package. A needed contract change stops the task and goes to CA-00.
 - **Packages.** Nobody creates backend/app/\_\_init\_\_.py, backend/app/modules/\_\_init\_\_.py or backend/app/integrations/\_\_init\_\_.py. Python and strict mypy work without them, and two tasks would otherwise add the same file.
 - **Test names.** `test_<area>_<topic>.py`, unique across backend/tests, for example test_market_freshness.py.
-- **Where tests run.** tests/access, tests/market and tests/analytics run without network or database. Database tests for the app role go to tests/integration/access/ or tests/integration/market/. Tests that need the migration role go to tests/db, which belongs to P2-01.
+- **Where tests run.** tests/access, tests/market and tests/analytics run without network or database. Database tests for the app role go to tests/integration/access/ or tests/integration/market/. Tests of the schema, migrations and grants go to tests/db, which belongs to P2-01. Other tests get extra rows only through the P2-00-CI fixture.
 - **Independence.** A branch may use only code on its base, plus the verified P2-00-CI commit merged unedited. P2-02 takes the session, the clock value and all limits as arguments. create_engine() and session_factory() keep their signatures in P2-01, so neither waits for the other.
 - **Isolation.** Own worktree and volumes, plus the names in the table below. Never the owner's .env. Never recreate an existing volume. The new seed refuses databases filled by the older one.
 - **Reviewers.** CB-00 wrote the freshness proposal and CA-R-FRESH reviewed it, so neither reviews P2-02 or P2-02-DOC. CA-02 reviewed neither.
@@ -171,18 +184,20 @@ No path appears twice. These lists replace the Paths column of the P2 table for 
 | P2-W04-COMB | quantora-w04-comb2 | quantora_w04_comb2 | w04:comb2: | 18029 / 15189 |
 
 **P2-00-CI · Database test home.** Findings P101-C01-F1, P107-T01-F3, W04D-F2 and the CI part of W04D-F1.
-- *Accept:* after the db suite, which drops its own database, CI recreates the schema and seeds it as quantora_migrator, because quantora_app cannot insert observations. It then runs tests/integration as quantora_app. Strict mode fails on a skip, an expected failure or an empty selection. A live check proves the server, the role and the seeded dataset. CI generates JWT_SIGNING_KEY like the other passwords. A deleted frontend/src/api fails.
+- *Accept:* after the db suite, which drops its own database, CI recreates the schema and seeds it as quantora_migrator, because quantora_app cannot insert observations. It then runs tests/integration as quantora_app. tests/integration/conftest.py also offers a separate quantora_migrator connection, used only to insert and remove tagged test rows in the disposable database. The code under test always connects as quantora_app. CI passes both passwords to this suite and hides them from its output. Strict mode fails on a skip, an expected failure or an empty selection. A live check proves the server, the role and the seeded dataset. CI generates JWT_SIGNING_KEY like the other passwords. A deleted frontend/src/api fails.
 - *Negative tests:* a skipped test, an unreachable database, the wrong role, a duplicate test file name and a removed client folder each turn CI red. Show each once in a scratch copy, not in a pushed commit.
 - *Integration:* P2-01 and P2-02 merge the verified commit unedited. It is the only holder of the workflow file.
 
 **P2-02-DOC · Contract and policy text.** W03-G2 text, RVE-F1, RVE-F3, RVE-F5, Q-5 text (GAP-M8), FRP-F14. P102-C04R3-F1 is not included and stays with its own task.
 - *First commit, W03-G2:* expose X-Request-ID and Retry-After. Allow Authorization, X-API-Key, Content-Type, Idempotency-Key and Last-Event-ID, for ALLOWED_ORIGIN only. State the preflight answer, that no wildcard is used, and that no cookie or credential mode is needed.
-- *Then:* Redis prefix and login key, the four indexes, the freshness policy of D-018 in PROVIDER_ARCHITECTURE section 6, from revision 2 with the FRP-F14 wording and live values marked as design values, and the answer for a principal without an account once CA-01 proposes it and CB-00 agrees.
+- *Then:* Redis prefix and login key, the four indexes, the new P2-01 revision once CA-01 names it, the freshness policy of D-018 in PROVIDER_ARCHITECTURE section 6, from revision 2 with the FRP-F14 wording and live values marked as design values, and the answer for a principal without an account once CA-01 proposes it and CB-00 agrees.
 - *Accept:* no wire change, draft.6 stays, export check byte-identical, all links resolve. If any text needs a new field, code or route, stop.
 - *Negative check:* a reader can find no second value for any limit in another document.
 
-**P2-01 · Access.** I-2, I-3, P105-C01R2-F1 to F3, P105-F6, P200F-F1 and F2, W03-G2, D-7 with P200D-F1 and GAP-L6, D-8 with P200D-F2, D-10, P102-C05-F1 test, P102-C05-F2 logging, GAP-M7, RVE-F1, RVE-F3, W04D-F1, the whole of D-8.
-- *First commit, before anything else:* the overdue database, Redis and Compose corrections. Connection 5 s, pool 5 s, lock 3 s, statement 10 s, never past the remaining request deadline, tested with a frozen server. Redis 256 MB with noeviction. Password handling P105-C01R2-F1 to F3. Rights of P105-F6 through a new additive migration, never by editing 0001 or 0002. CB-R may review this commit first.
+**P2-01 · Access.** I-2, I-3, P105-C01R2-F1 to F3, P105-F6, P200F-F1 and F2, W03-G2, D-7 with P200D-F1 and GAP-L6, D-8 with P200D-F2, D-10, P102-C05-F1 test, P102-C05-F2 logging, GAP-M7, RVE-F1, RVE-F3, W04D-F1.
+- *First commit, before anything else:* the overdue database, Redis and Compose corrections. Connection 5 s, pool 5 s, lock 3 s, statement 10 s, never past the remaining request deadline, tested with a frozen server. Redis 256 MB with noeviction. Password handling P105-C01R2-F1 to F3. P105-F6 in two parts: default function rights through a new additive migration, never by editing 0001 or 0002, and the database TEMP right through the Compose role setup, because quantora_migrator does not own the database. Document a step for existing volumes, which that setup does not reach. A test signs in as quantora_app and is refused a temporary table. CB-R may review this commit first.
+- *First action:* propose the answer for a principal without an account, before writing code, so that P2-02-DOC can record it.
+- *Login source:* check which source address the backend sees behind the Compose proxy and record it before building the login limit. Never trust a forwarded address header from a client. One user must not be able to lock out all others.
 - *Accept:* login, bearer token and API key, scopes, revocation, ownership and dataset checks, 64 KiB body limit, rate limits, X-Request-ID, no-store, CORS, /health. A local setup step creates the learner and reviewer credentials with the migration role, because the app role can only read them and the seed's passwords are random. One defined answer for a principal without an account, using only a status and code the contract already exports for every account route, for example 403. Anything else needs draft.7 and stops the task. One shared check refuses repeated query parameters with 422 duplicate. JWT_SIGNING_KEY is blank in .env.example, has no default anywhere, and a missing or short value stops the backend. Merge P2-00-CI before making it a required Compose variable, or CI breaks.
 - *Required tests:* S01, S02, S03 for reads, S11, S14 for logs. Real handlers in a test app, HEAD on protected and limited routes, two accounts and two datasets, migration from empty and from 0002.
 - *Negative tests:* expired, wrong audience, wrong algorithm and unsigned tokens, revoked key, both credentials at once, missing scope, foreign and unknown object with the same 404, sixth login in a minute, Redis full or down gives 503 and never lifts a limit, unknown origin, a canary in a refused body that must not appear in any log.
@@ -303,7 +318,7 @@ No path appears twice. compose.yaml, CI, migrations, probes and frontend manifes
 | D-012 | Provider roles as set in docs/PROVIDER_ARCHITECTURE.md. All activation flags stay false. Mistral disabled. Deferred: embeddings, reranking, vector databases, pgvector, persistent agent memory, autonomous research, cloud deployment, real trading | Accepted by Charlie |
 | D-013 | Two read-only dashboard operations: GET /api/v1/market/instruments and GET /api/v1/market/candles. Resolves C01-D1 (server-provided bars, never browser access to a provider) and C01-D2 (instrument selection through a bounded route over the account's own dataset. F04 keeps its own claim resolution) | Accepted by Charlie. Design approved at d1fb84f, contract verified at aa8597f. No handler or screen exists |
 
-D-011 does not change the clarification rule in SECURITY section 5: waiting for the user is not execution, a valid clarification opens a new active window, and used calls are never given back. CB-01 states this once in AGENT_WORKFLOWS. His ruling says 60 seconds total, so this is open question Q-1 below.
+D-011 does not change the clarification rule in SECURITY section 5: waiting for the user is not execution, a valid clarification opens a new active window, and used calls are never given back. CB-01 states this once in AGENT_WORKFLOWS. His ruling says 60 seconds total, so this was open question Q-1. Charlie settled it in D-014.
 
 **Mandatory acceptance criteria for ARGUS runtime tasks (P3-01, P3-02, P5-01). Recorded now, not implemented now.**
 
@@ -315,7 +330,7 @@ D-011 does not change the clarification rule in SECURITY section 5: waiting for 
 | D-4 | Medium | Tested: with no model given, a hosted Anthropic model is built | Explicit model injection only. Test that a missing model is refused | P3-01 |
 | D-6 | Medium | Deep Agents is pre-1.0 | Exact pin. Review each upgrade against D-1 to D-4 | CA-00 |
 | D-7 | Low | Tested: HEAD runs login checks and handlers and uses rate limit | Test HEAD on protected, limited and stream routes. GET has no side effects | P2-01 |
-| D-8 | Low | Tested: strict single parameters now accept 1.0 and 1_000 | Bind query and path input through the contract models | P2-01, P2-02 |
+| D-8 | Low | Tested: strict single parameters now accept 1.0 and 1_000 | Bind query and path input through the contract models | P2-01, P2-07 |
 | D-9 | Low | Default step limit is 9,999 | Set a low limit per run | P3-01 |
 | D-10 | Low | Tested: header models refuse ordinary headers such as Host | Pass only the credential headers to the model | P2-01 |
 
@@ -388,7 +403,7 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | ARCH-F12 | Low | A proposal is checked against the selected workflows, but free text has none until the route step accepts it | CB-01 | Before P3-01 |
 | PROV-F14 | Low | SECURITY line 47 still says orchestrator | CB-02 | Before P3-01 |
 | P200D-F1 | Low | FastAPI 0.170.1 answers HEAD on every GET route by running its dependencies and handler. It answered 405 before. A HEAD must run the same access checks and change nothing. On a stream route the handler runs but the generator does not, so anything only the generator releases would leak. Extends D-7 | CA-01. CA-02 for streams | P2-01, P4-02 |
-| P200D-F2 | Low | Single strict query parameters now accept more text forms. Current query models are unaffected. Extends D-8 | CA-01, CA-02 | P2-01, P2-02 |
+| P200D-F2 | Low | Single strict query parameters now accept more text forms. Current query models are unaffected. Extends D-8 | CA-01, CA-00 | P2-01, P2-07 |
 | P200D-F3 | Low | google-genai holds Tenacity at 9.1.4, so 9.2 features are unavailable. Write against 9.1.4 and test Retry-After, jitter and cancellation | Writer of the first task that uses Tenacity | That task, at latest P2-02 |
 | P200D-F4 | Low | Corrected above. Some locked releases were only hours or days old. Repeat the advisory check. FastAPI 0.170.2 to 0.170.4 fix streaming annotations, so propose a reviewed pin change if streaming code meets those bugs | CA-00 for the check. CA-02 for streaming | Before release. P4-02 |
 | P200T-F1 | Low | Closed 30 December. The types drift check does not notice a changed contract example. The export check should. Tested on the combined candidate | CA-00 | P2-W04-PREP-COMB |

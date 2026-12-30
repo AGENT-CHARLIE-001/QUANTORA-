@@ -1,8 +1,8 @@
 # QUANTORA · Repository engineering instructions
 
-**Effective 26 December 2026, updated 29 December 2026.** Charlie has retired Codex implementation assignments. Both implementation sessions use Claude Code. Historical author names and branch suffixes remain intact. No additional implementation lead may claim these tasks.
+**Effective 26 December 2026, updated 30 December 2026.** Charlie has retired Codex implementation assignments. Both implementation sessions use Claude Code. Historical author names and branch suffixes remain intact. No additional implementation lead may claim these tasks.
 
-Read [CLAUDE.md](CLAUDE.md) for session bootstrap, [COMMON.md](COMMON.md) for the project, [TASKS.md](TASKS.md#dispatch-log) for exact reservations and [review protocol](docs/REVIEW_PROTOCOL.md) for evidence. Use the coordination branch `docs/claude-w04-prep` for current instructions. Respect applicable local instructions in assigned subtrees.
+Read [CLAUDE.md](CLAUDE.md) for session bootstrap, [COMMON.md](COMMON.md) for the project, [TASKS.md](TASKS.md#dispatch-log) for exact reservations and [review protocol](docs/REVIEW_PROTOCOL.md) for evidence. Use the coordination branch `docs/claude-w04-dispatch` for current instructions. Respect applicable local instructions in assigned subtrees.
 
 ## Ownership
 
