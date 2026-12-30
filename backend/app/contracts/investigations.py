@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, RootModel, model_validator
+from pydantic import Field, model_validator
 
 from .common import (
     MAX_LINES,
@@ -22,12 +22,15 @@ from .common import (
     Positive,
     Price,
     Question,
+    RootWire,
     Segment,
+    Tagged,
     Text,
     Unique,
     Wire,
     Workflow,
     require_money,
+    require_price_range,
     session_date,
 )
 from .portfolio import Fill, require_fill_totals
@@ -166,6 +169,8 @@ class Job(Revision):
 
 
 class Accepted(Job):
+    # Only what stream_url can carry.
+    investigation_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$")]
     status: Literal["queued"]
     stream_url: Annotated[str, Field(pattern=r"^/api/v1/investigations/[A-Za-z0-9_-]+/events$")]
 
@@ -244,7 +249,7 @@ class WorkflowReply(Reply):
 
 
 class ClarifyCommand(
-    RootModel[
+    RootWire[
         Annotated[
             ReferenceReply
             | DayReply
@@ -254,7 +259,7 @@ class ClarifyCommand(
             | SegmentReply
             | ClaimReply
             | WorkflowReply,
-            Field(discriminator="field"),
+            Tagged("field"),
         ]
     ]
 ):
@@ -316,11 +321,7 @@ class Bar(Wire):
 
     @model_validator(mode="after")
     def range_valid(self) -> Self:
-        if not all(
-            Decimal(self.low) <= Decimal(price) <= Decimal(self.high)
-            for price in (self.open, self.close)
-        ):
-            raise ValueError("open and close must lie within the candle range")
+        require_price_range(self.low, self.high, self.open, self.close)
         return self
 
 
@@ -726,8 +727,6 @@ def _visible(source: Source, instant: str) -> bool:
 
 
 class Investigation(
-    RootModel[
-        Annotated[Active | Paused | Failed | Cancelled | Report, Field(discriminator="status")]
-    ]
+    RootWire[Annotated[Active | Paused | Failed | Cancelled | Report, Tagged("status")]]
 ):
     pass

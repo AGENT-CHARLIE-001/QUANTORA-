@@ -10,12 +10,12 @@ Design specification for the 14-day build. Examples use fictional accounts and i
 All paths are relative to `/api/v1`. The exported paths and `stream_url` already include that prefix, so a client base URL such as `VITE_API_BASE_URL` holds the origin only, for example `http://127.0.0.1:8001`. Never add the prefix twice. Use JSON UTF-8 except the SSE response. Pydantic v2 models define request and response schemas. Publish the generated OpenAPI document when implemented and check examples against it in CI. Treat field removal, incompatible type changes and new required inputs as breaking changes.
 
 - Authenticate with one header, either `Authorization: Bearer <jwt>` or `X-API-Key: <key>`. Reject both together. No secrets in URLs, event payloads or logs. Leave health and local login unauthenticated. Provision scoped keys outside the public API during local setup.
-- Derive account and scopes from the verified principal. Every read and write of business data checks that owner. A quote or observation may be used only when it belongs to the dataset of the authorised account, including when a stored preview or plan refers to it. The database does not enforce either rule, so the services do. Cross-account and cross-dataset tests are due in P2-01 (access and reads), P2-04 (paper commands) and P2-05 (investigations). Reject unknown command fields, including owner, role, provider URL, price override on execution and arbitrary tool names. A reviewer gets only the review identity and explicitly authorised diagnostics.
+- Derive account and scopes from the verified principal. Every read and write of business data checks that owner. A quote or observation may be used only when it belongs to the dataset of the authorised account, including when a stored preview or plan refers to it. The database refuses a child row that points to another account's parent, but it does not filter reads or updates by owner and does not compare datasets. The services must do both. Cross-account and cross-dataset tests are due in P2-01 (access and reads), P2-04 (paper commands) and P2-05 (investigations). Reject unknown command fields, including owner, role, provider URL, price override on execution and arbitrary tool names. A reviewer gets only the review identity and explicitly authorised diagnostics.
 - IDs are opaque strings. Dates use YYYY-MM-DD. Instants include a timezone offset. Use UTC for transport or an explicit exchange offset. Session dates use Asia/Kolkata. Money is a decimal string in INR with at most six fractional digits. Display at two decimals. Whole quantities are positive JSON integers. A missing mark is null, never zero.
 - Null and absent differ. A required field that is null is known but unavailable. An optional field is omitted when it has no value, and an explicit null is rejected with 422. The generated schema marks which fields are required.
 - Whole numbers stay between their documented minimum and 9007199254740991 (2^53 − 1), the largest integer a JavaScript client reads exactly. Impossible dates and times such as 2026-02-30 or T25:00:00Z are invalid.
-- Every instant lies between 0001-01-01T00:00:00Z and 9999-12-31T18:29:59.999999Z, so it converts to UTC and to Asia/Kolkata within years 1 to 9999. Anything else returns 422. Dates cover the same years. The start or end of an extreme date can fall outside the instant range, so compare session dates as dates.
-- Text cannot contain U+0000 or a lone surrogate, which PostgreSQL cannot store. Both return 422 without repeating the value. Tabs, line breaks and emoji are valid.
+- Every instant lies between 0001-01-01T00:00:00Z and 9999-12-31T18:29:59.999999Z, so it converts to UTC and to Asia/Kolkata within years 1 to 9999. Anything else returns 422. Offsets up to 23:59 are valid, but PostgreSQL refuses text with an offset beyond 15:59, so a service passes a parsed datetime to the database and never the string. Dates cover the same years. The start or end of an extreme date can fall outside the instant range, so compare session dates as dates.
+- Text in a body or query cannot contain U+0000 or a lone surrogate, which PostgreSQL cannot store. Both return 422 without repeating the value. In a path ID the answer is the generic 404, and in a credential header 401. Tabs, line breaks and emoji are valid.
 - Money holds at most 99999999999999.999999. Where a payload carries both quantity and price, their product must fit, as must the total purchases and the total proceeds of one trade. Calculate with exact decimals and never round an amount to make it fit.
 - In every error, code has at most 64 and message at most 500 Unicode code points.
 - Every array has a limit. 10,000 applies to cited sources, evidence references, fills and positions. 2,000 applies to findings, F03 sessions, limitations and failed_work. A trade selection or a page holds at most 100. The generated schema gives the smaller limits. These are safety limits, not page sizes. A producer that would exceed one reports failed work and never truncates.
@@ -42,12 +42,16 @@ Scope names are exact. Local login and the simulation clock serve the local demo
 | GET | /investigations/{id}/events | investigations:read | 200 text/event-stream |
 | POST | /investigations/{id}/clarify | investigations:run | 202 resumed |
 | POST | /investigations/{id}/cancel | investigations:run | 200 current state |
+| GET | /market/instruments | portfolio:read | 200 instruments of the account's dataset |
+| GET | /market/candles | portfolio:read | 200 one series of closed bars |
+
+No operation is implemented yet. Section 8 describes the [two market reads](#8-market-data-for-the-dashboard), added in revision 1.0.0-draft.6. The contract is not frozen.
 
 A workflow must also have permission for every underlying read. F01, F02, F03 and F05 require portfolio:read. F04 never receives account tools. Chat cannot use paper:confirm, paper:advance or rules:write. Review diagnostics remain local artifacts or a separately authorised trace view.
 
 ## 3. Access and portfolio
 
-**GET /health** — Return `{"status":"ready"}` only if mandatory persistence and quota enforcement are ready. Return 503 with a generic unavailable code otherwise. Optional cloud adapters never block offline startup.
+**GET /health** — Return `{"status":"ready"}` only if mandatory persistence and quota enforcement are ready. Return 503 with a generic unavailable code otherwise. This includes the time while the investigation worker refuses to start, for example because its tool list differs from the approved one. POST /investigations then also returns 503 and creates no job. A missing model does not cause this. Optional cloud adapters never block offline startup.
 
 **POST /auth/token** — Input `{"login":"demo-learner","password":"<local-password>"}`. Verify the server-generated local credential. Return `{"access_token":"<jwt>","token_type":"Bearer","expires_in":900}`. Proposed 15-minute lifetime. Verify signature, approved algorithm, issuer, audience, expiry and subject. Login again after expiry. Return the same 401 for unknown user or bad password. No sign-up or refresh endpoint in v1.
 
@@ -317,7 +321,7 @@ For a pause, emit needs_clarification with field, question and revision, then cl
 
 ## 7. Errors, CLI and test gates
 
-Only 422 VALIDATION_ERROR may include optional fields. See the [canonical validation error](../contracts/examples/validation-422.json). Supply 1–32 entries with an allowlisted schema path and machine code. Omit fields when absent. Map unknown keys to a safe enclosing path. Never echo rejected values, arbitrary keys or raw exceptions. Header problems use the paths Idempotency-Key and Last-Event-ID. Missing and foreign resources retain the same generic 404. A malformed ID in the path returns that 404 too, never a 422.
+Only 422 VALIDATION_ERROR may include the optional fields array. See the [canonical validation error](../contracts/examples/validation-422.json). Supply 1–32 entries with an allowlisted schema path and machine code. Omit fields when absent. Map unknown keys to a safe enclosing path. On every route with query parameters, an unknown parameter is a 422 with path query and code unexpected_field, and a repeated parameter is a 422 with its own path and code duplicate, even when both values are equal. Never echo rejected values, arbitrary keys or raw exceptions. Header problems use the paths Idempotency-Key and Last-Event-ID. Missing and foreign resources retain the same generic 404. A malformed ID in the path returns that 404 too, never a 422.
 
 ```json
 {"code":"PREVIEW_STALE","message":"The replay price changed. Review a new preview before confirming.","retryable":false,"trace_id":"tr_001"}
@@ -332,7 +336,7 @@ Only 422 VALIDATION_ERROR may include optional fields. See the [canonical valida
 | 429 | Code RATE_LIMITED, as in the [example](../contracts/examples/error-429.json). Respect Retry-After. Bound total waiting by the investigation deadline |
 | 500 / 503 | Unexpected failure or required dependency unavailable. Show trace ID. Reconcile uncertain writes before retry |
 
-A contradiction or insufficient evidence is a valid finding. After 202, provider failures belong in job status and events. One investigation has at most 60 active seconds per execution window, three model rounds and eight logical tools across branches. Keep remaining call budgets on clarification. Retry only transient reads, at most twice.
+A contradiction or insufficient evidence is a valid finding. After 202, provider failures belong in job status and events. One investigation has at most 60 active seconds per execution window, three model attempts and eight logical tools across branches. Keep remaining call budgets on clarification. Retry only transient reads, at most twice.
 
 ### Example calls for the planned client
 
@@ -351,3 +355,131 @@ quantora investigate --trade Q-001 --workflow F01,F02 --as-of 2026-12-15T12:00:0
 The CLI reads credentials from the environment. Proposed exit codes are 0 completed, 2 invalid request, 3 authentication or scope error, 4 incomplete or paused, 5 failed or cancelled. Emit machine-readable results to stdout and progress to stderr.
 
 **Integration checks** — Test both credentials, ownership on every read and stream, strict envelope validation, SSE replay, stale confirmation, concurrent keys, missing quotes, 429, timeouts and unavailable model. Match Q-001 across REST, CLI, UI and the offline runner. Verify the dashboard displays incomplete results without interpreting null as zero. A second engineer should compare generated OpenAPI to this contract before independent frontend and backend changes merge.
+
+## 8. Market data for the dashboard
+
+Published in revision 1.0.0-draft.6, which has 15 operations and is not frozen. No handler exists yet. Both operations only read stored observations. No request to them ever contacts a market data provider, and neither does the browser.
+
+**Access** — The account, its dataset and its replay clock come from the credential. There is no account, dataset, provider, mode or basis parameter. The scope is the existing portfolio:read, because the answer depends on the account's dataset and clock. F04 does not use these routes and keeps its own claim resolution. No agent tool calls them.
+
+**Which instruments exist for an account** — An instrument is visible when the account's dataset holds at least one bar or quote for it, from the server's source for that dataset, with both observed and available times at or before replay_at. Everything else is not found: an unknown ID, an instrument that only another dataset covers, and one whose first observation is still in the replay future.
+
+### GET /market/instruments
+
+| Query | Rule |
+|---|---|
+| symbol_prefix | Optional, 1 to 32 characters without whitespace. An empty value, `symbol_prefix=`, is a 422 and does not mean no filter. Omit the parameter instead. Matches the start of the symbol literally and case-sensitively. `%` and `_` have no special meaning |
+
+Sort by symbol, then instrument_id, in code point order. Return at most 100 and no cursor. If more than 100 match, return 422 with path symbol_prefix and code out_of_range, so the caller types more characters and never receives a shortened list. No match is 200 with items []. The example is the whole answer for the Q-001 account.
+
+```json
+{
+  "dataset_id": "fixture-v1",
+  "replay_at": "2026-12-15T12:00:00+05:30",
+  "items": [
+    {"instrument_id": "sim_abc", "exchange": "NSE", "symbol": "ABC", "currency": "INR"}
+  ]
+}
+```
+
+### GET /market/candles
+
+| Query | Rule |
+|---|---|
+| instrument_id | Required |
+| interval | Required. `1m` or `1d`, spelled as stored in interval_code |
+| from_date, to_date | Required. Session dates in Asia/Kolkata, both inclusive. A bar belongs to the date on which it closes |
+| as_of | Optional, defaults to replay_at. A later instant is a 422. Send `Z`, or encode the plus sign of an offset as `%2B` |
+
+| Interval | Longest range, counting both dates | Bars in a full range |
+|---|---|---|
+| 1m | 2 calendar dates | 750 in two sessions of 09:15 to 15:30 |
+| 1d | 366 calendar dates | At most 366 |
+
+A longer range is a 422, never a shortened answer. No response holds more than 1,000 bars. Dates after as_of are allowed and simply add no bars.
+
+`GET /market/candles?instrument_id=sim_abc&interval=1d&from_date=2026-12-10&to_date=2026-12-15&as_of=2026-12-15T12:00:00%2B05:30`
+
+```json
+{
+  "instrument": {"instrument_id": "sim_abc", "exchange": "NSE", "symbol": "ABC", "currency": "INR"},
+  "dataset_id": "fixture-v1",
+  "interval": "1d",
+  "from_date": "2026-12-10",
+  "to_date": "2026-12-15",
+  "as_of": "2026-12-15T12:00:00+05:30",
+  "replay_at": "2026-12-15T12:00:00+05:30",
+  "series": {
+    "provider": "fixture-a",
+    "mode": "offline_replay",
+    "provenance": "synthetic",
+    "adjustment_basis": "comparable"
+  },
+  "bars": [
+    {"id": "b-fixture-v1-1d-20261210T1530", "at": "2026-12-10T15:30:00+05:30", "available_at": "2026-12-10T15:30:00+05:30", "open": "1474.00", "high": "1500.00", "low": "1468.00", "close": "1494.00", "volume": 419000},
+    {"id": "b-fixture-v1-1d-20261211T1530", "at": "2026-12-11T15:30:00+05:30", "available_at": "2026-12-11T15:30:00+05:30", "open": "1494.00", "high": "1500.00", "low": "1472.00", "close": "1478.00", "volume": 420000},
+    {"id": "b-fixture-v1-1d-20261214T1530", "at": "2026-12-14T15:30:00+05:30", "available_at": "2026-12-14T15:30:00+05:30", "open": "1478.00", "high": "1504.00", "low": "1472.00", "close": "1498.00", "volume": 421000}
+  ]
+}
+```
+
+There is no bar for 15 December, because at 12:00 that session has not closed.
+
+- **Clock.** Return a bar only if its close and its available_at are both at or before as_of. When a bar has several revisions, the one with the latest available_at not after as_of wins, then the greatest source_revision in code point order. An earlier as_of therefore gives the same answer whenever it is asked.
+- **Time.** `at` is the close and identifies the bar, as in Source.at. A 1m bar covers the minute up to and including `at`, so a fill at 10:15:00 belongs to the bar that closes at 10:15. A fill at the exact opening instant of a session, such as 09:15:00, belongs to the first bar. A fill without a bar has no chart marker, but its table still shows it. P2-02 must convert a source with another minute convention to this one. The open time is not stored and not sent.
+- **Text of as_of.** Return it exactly as sent. When it was omitted, it equals replay_at. Compare instants, not their text.
+- **Bars.** Ascending by `at`, no two alike. For 1d there is at most one bar for each Asia/Kolkata date, whatever its closing time. No rule depends on a 15:30 close. Prices use Price and volume uses Count, in shares. `id` is the stored observation and fixes the exact revision.
+- **One series.** Every bar shares the provider, mode, provenance and adjustment basis in `series`. The server selects them. Bars from any other source are left out, never mixed in.
+- **Labels.** mode is always offline_replay, and provenance is synthetic or permitted, meaning recorded data approved for use. **No value means live.** Show provenance beside the chart and call synthetic prices simulated. A future live source needs a new value and a new contract revision, so an older client refuses it instead of mislabelling it.
+
+| What the user should see | Response |
+|---|---|
+| Candles | series set, bars filled |
+| Empty: the series exists, but no bar closed in this range | 200, series set, bars [] |
+| Unavailable: no bar of this interval is visible at as_of on any date | 200, series null, bars [] |
+| No market data for this instrument in the dataset | 404 |
+| Service failure | 500 or 503 |
+
+**Gaps** — A missing bar is left out. Never fill, interpolate or carry a price forward. The contract cannot tell a minute without trades from missing data, so the client must not claim either. A 1d request does not build today's bar from 1m bars.
+
+**Stale or partial** — No field says that a series is stale or partial, and no age limit is approved. A weekend and a session whose bars are missing both give an empty range. The client shows the close of the last bar beside as_of and never calls a series current or complete.
+
+**404 in the client** — When the user comes from a trade they own, show this 404 as no market data. The trade and its amounts stay visible. For any other ID say not found, because the cases look the same.
+
+### Errors, headers and limits
+
+Check in this order: credential, scope, parameters, as_of against the clock, then the instrument. A 422 therefore says nothing about whether an instrument exists.
+
+| Failure | Status and code | fields |
+|---|---|---|
+| No credential, an invalid one or two of them | 401 | None |
+| No portfolio:read | 403 | None |
+| Missing parameter | 422 VALIDATION_ERROR | Its name, required |
+| Malformed instrument_id or symbol_prefix, unknown interval | 422 VALIDATION_ERROR | Its name, invalid. A prefix over 32 characters is too_long |
+| Malformed or impossible date or instant | 422 VALIDATION_ERROR | Its name, invalid_format |
+| from_date after to_date | 422 VALIDATION_ERROR | to_date, conflict |
+| Range too long for the interval | 422 VALIDATION_ERROR | to_date, out_of_range |
+| as_of after replay_at | 422 VALIDATION_ERROR | as_of, out_of_range |
+| More than 100 instruments match | 422 VALIDATION_ERROR | symbol_prefix, out_of_range |
+| Repeated parameter, even with equal values | 422 VALIDATION_ERROR | Its name, duplicate |
+| Unknown parameter, such as provider or account_id | 422 VALIDATION_ERROR | query, unexpected_field. The name is not repeated |
+| Unknown instrument, or one not visible to this account | 404 NOT_FOUND, always the same body | None |
+| A stored bar does not fit the wire types, two 1d bars share a date, or more than 1,000 bars are found | 500 | None. Never choose, drop, round or shorten |
+| Database unavailable | 503 | None |
+
+A malformed ID in the query is a 422, as in a command body. Only an ID in the path turns into a 404. A principal without an account must not receive this 404. P2-01 settles that answer for all routes.
+
+```json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "Check the indicated fields.",
+  "retryable": false,
+  "trace_id": "tr_005",
+  "fields": [{"path": "as_of", "code": "out_of_range"}]
+}
+```
+
+- **Headers.** X-Request-ID and Cache-Control: no-store, as for all account data. No ETag. A server cache never changes this.
+- **HEAD.** If the server answers HEAD, it runs the same checks as GET and returns the same status and headers without a body. Otherwise it returns 405. HEAD is not a separate operation and is not in the export. P2-01 tests it on the locked framework version.
+- **Rate.** No quota and no 429, as for GET /portfolio and GET /trades. The work is a small fixed number of bounded queries and never spends a provider's quota. Adding a quota later is a contract change.
+- **Size.** The largest answer has 1,000 bars, about 0.2 MiB with the seeded IDs, against the client's safety limit of 16 MiB. The contract sets no general limit for a response or an event frame yet.

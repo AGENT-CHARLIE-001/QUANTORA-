@@ -121,6 +121,15 @@ RULES = json.loads(BLOCKS[2])
             example("completed"),
             dict(example("completed"), workflow_results={"F01": None}),
         ),
+        (
+            "Accepted",
+            example("accepted"),
+            dict(
+                example("accepted"),
+                investigation_id="inv.1",
+                stream_url="/api/v1/investigations/inv_1/events",
+            ),
+        ),
         ("Receipt", json.loads(BLOCKS[5]), dict(json.loads(BLOCKS[5]), cash_after="-1")),
     ],
 )

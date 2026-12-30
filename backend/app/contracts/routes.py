@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from . import investigations as jobs
-from . import paper, portfolio
+from . import market, paper, portfolio
 from .common import (
     AuthHeaders,
     Health,
@@ -112,5 +112,21 @@ ROUTES = (
         200,
         jobs.CancelResult,
         params=jobs.InvestigationPath,
+    ),
+    Route(
+        "GET",
+        "/market/instruments",
+        "portfolio:read",
+        200,
+        market.InstrumentList,
+        query=market.InstrumentsQuery,
+    ),
+    Route(
+        "GET",
+        "/market/candles",
+        "portfolio:read",
+        200,
+        market.Candles,
+        query=market.CandlesQuery,
     ),
 )

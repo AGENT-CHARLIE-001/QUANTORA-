@@ -1,0 +1,21 @@
+{
+  "instrument": {
+    "instrument_id": "sim_abc",
+    "exchange": "NSE",
+    "symbol": "ABC",
+    "currency": "INR"
+  },
+  "dataset_id": "fixture-v1",
+  "interval": "1d",
+  "from_date": "2026-12-12",
+  "to_date": "2026-12-13",
+  "as_of": "2026-12-15T12:00:00+05:30",
+  "replay_at": "2026-12-15T12:00:00+05:30",
+  "series": {
+    "provider": "fixture-a",
+    "mode": "offline_replay",
+    "provenance": "synthetic",
+    "adjustment_basis": "comparable"
+  },
+  "bars": []
+}

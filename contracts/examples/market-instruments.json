@@ -1,0 +1,12 @@
+{
+  "dataset_id": "fixture-v1",
+  "replay_at": "2026-12-15T12:00:00+05:30",
+  "items": [
+    {
+      "instrument_id": "sim_abc",
+      "exchange": "NSE",
+      "symbol": "ABC",
+      "currency": "INR"
+    }
+  ]
+}

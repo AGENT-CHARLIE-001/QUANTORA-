@@ -2,9 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, RootModel
-
-from .common import Count, Id, Omit, Positive, Wire, Workflow
+from .common import Count, Id, Omit, Positive, RootWire, Tagged, Wire, Workflow
 from .investigations import Clarification, FindingNotice, TerminalStatus
 
 
@@ -95,10 +93,6 @@ class Terminal(Frame):
 
 
 class Event(
-    RootModel[
-        Annotated[
-            Queued | Started | Tool | Finding | Pause | Terminal, Field(discriminator="event")
-        ]
-    ]
+    RootWire[Annotated[Queued | Started | Tool | Finding | Pause | Terminal, Tagged("event")]]
 ):
     pass

@@ -22,6 +22,7 @@ from .common import (
     Omit,
     Positive,
     Price,
+    Tagged,
     Text,
     Unique,
     Wire,
@@ -160,7 +161,7 @@ class MovingAverageRule(Rule):
     threshold: Price | None
 
 
-StrategyRule = Annotated[RiskRule | TimeRule | MovingAverageRule, Field(discriminator="rule")]
+StrategyRule = Annotated[RiskRule | TimeRule | MovingAverageRule, Tagged("rule")]
 
 
 class TradeAssessment(Wire):
@@ -420,7 +421,7 @@ class RiskPosition(PositionBlock):
     evidence: References
 
 
-RiskCheck = Annotated[RiskAmount | RiskCount | RiskPosition, Field(discriminator="rule")]
+RiskCheck = Annotated[RiskAmount | RiskCount | RiskPosition, Tagged("rule")]
 
 
 class Guard(Result):

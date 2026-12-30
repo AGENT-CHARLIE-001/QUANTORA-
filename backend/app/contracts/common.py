@@ -14,6 +14,7 @@ from pydantic import (
     Field,
     GetCoreSchemaHandler,
     GetJsonSchemaHandler,
+    RootModel,
     SecretStr,
     model_validator,
 )
@@ -47,6 +48,34 @@ class Wire(BaseModel):
 
 
 T = TypeVar("T")
+
+
+class RootWire[Root](RootModel[Root]):
+    """A union command or response. Validation errors hide the input, as in Wire."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+
+@dataclass(frozen=True, slots=True)
+class Tagged:
+    """Choose a union member by one field, without repeating a refused tag.
+
+    Pydantic's own message quotes the tag, even when the input is hidden.
+    """
+
+    field: str
+
+    def __get_pydantic_core_schema__(
+        self, source: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        schema = handler(Annotated[source, Field(discriminator=self.field)])
+        if schema["type"] != "tagged-union":
+            raise TypeError("a tagged union is required")
+        return {
+            **schema,
+            "custom_error_type": "invalid_tag",
+            "custom_error_message": f"{self.field} is missing or not supported",
+        }
 
 
 def _true(value: object) -> Literal[True]:
@@ -207,6 +236,11 @@ def require_money(*lots: tuple[int, str]) -> None:
             raise ValueError("amount exceeds the supported money range")
 
 
+def require_price_range(low: str, high: str, *prices: str) -> None:
+    if not all(Decimal(low) <= Decimal(price) <= Decimal(high) for price in prices):
+        raise ValueError("open and close must lie within the candle range")
+
+
 class DateRange(Wire):
     from_date: Omit[Day] = None
     to_date: Omit[Day] = None
@@ -316,6 +350,7 @@ inputs.F03 inputs.F03.from_date inputs.F03.to_date inputs.F03.segment
 inputs.F04 inputs.F04.claim inputs.F04.claims inputs.F04.symbol
 inputs.F05 inputs.F05.instrument_id inputs.F05.entry inputs.F05.quantity
 inputs.F05.segment inputs.F05.stop
+query symbol_prefix interval
 Idempotency-Key Last-Event-ID
 """.split()
 )

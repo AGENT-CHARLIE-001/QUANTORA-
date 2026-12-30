@@ -1,0 +1,52 @@
+{
+  "instrument": {
+    "instrument_id": "sim_abc",
+    "exchange": "NSE",
+    "symbol": "ABC",
+    "currency": "INR"
+  },
+  "dataset_id": "fixture-v1",
+  "interval": "1d",
+  "from_date": "2026-12-10",
+  "to_date": "2026-12-15",
+  "as_of": "2026-12-15T12:00:00+05:30",
+  "replay_at": "2026-12-15T12:00:00+05:30",
+  "series": {
+    "provider": "fixture-a",
+    "mode": "offline_replay",
+    "provenance": "synthetic",
+    "adjustment_basis": "comparable"
+  },
+  "bars": [
+    {
+      "id": "b-fixture-v1-1d-20261210T1530",
+      "at": "2026-12-10T15:30:00+05:30",
+      "available_at": "2026-12-10T15:30:00+05:30",
+      "open": "1474.00",
+      "high": "1500.00",
+      "low": "1468.00",
+      "close": "1494.00",
+      "volume": 419000
+    },
+    {
+      "id": "b-fixture-v1-1d-20261211T1530",
+      "at": "2026-12-11T15:30:00+05:30",
+      "available_at": "2026-12-11T15:30:00+05:30",
+      "open": "1494.00",
+      "high": "1500.00",
+      "low": "1472.00",
+      "close": "1478.00",
+      "volume": 420000
+    },
+    {
+      "id": "b-fixture-v1-1d-20261214T1530",
+      "at": "2026-12-14T15:30:00+05:30",
+      "available_at": "2026-12-14T15:30:00+05:30",
+      "open": "1478.00",
+      "high": "1504.00",
+      "low": "1472.00",
+      "close": "1498.00",
+      "volume": 421000
+    }
+  ]
+}

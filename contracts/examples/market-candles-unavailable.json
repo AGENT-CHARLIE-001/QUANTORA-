@@ -1,0 +1,16 @@
+{
+  "instrument": {
+    "instrument_id": "sim_abc",
+    "exchange": "NSE",
+    "symbol": "ABC",
+    "currency": "INR"
+  },
+  "dataset_id": "fixture-v1",
+  "interval": "1d",
+  "from_date": "2026-11-16",
+  "to_date": "2026-11-16",
+  "as_of": "2026-11-16T12:00:00+05:30",
+  "replay_at": "2026-12-15T12:00:00+05:30",
+  "series": null,
+  "bars": []
+}
