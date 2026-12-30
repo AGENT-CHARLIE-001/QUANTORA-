@@ -1,7 +1,7 @@
 # QUANTORA · Database schema
 
 **ARGUS v1 · PostgreSQL · 29 December 2026**<br>
-Implementation contract for the local paper-trading release. Alembic revisions 0001 and 0002 apply the tables, keys and indexes below. The LangGraph checkpoint tables are not applied yet. No application code uses Redis yet. Rules marked as service work are requirements, not schema.
+Implementation contract for the local paper-trading release. Alembic revisions 0001 and 0002 apply the tables, keys and indexes below. Revision 0003, written in P2-01, changes default rights only, see [section 5](#5-redis-and-migrations). The LangGraph checkpoint tables are not applied yet. No application code uses Redis yet. Rules marked as service work are requirements, not schema.
 
 [API contracts](API_CONTRACTS.md) · [Low-level design](LLD.md) · [High-level design](HLD.md) · [Feature cases](QUANTORA-Feature-Specifications.md)
 
@@ -176,12 +176,19 @@ Claim queued or lease-expired jobs with FOR UPDATE SKIP LOCKED. Commit a new lea
 |---|---|---|
 | q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest} | Permitted market observations. See the cache contract below | Proposed TTL 10 seconds for permitted quotes, 15 minutes for immutable bars. Expiry never proves freshness. Bypass for unapproved data |
 | q:v1:limit:{principal}:{route}:{window} | Per-principal counters | Expire with quota window. Fail closed on unavailable enforcement |
-| q:v1:login:{source}:{window} | Login attempts per source, counted before any principal is known | Expire with quota window. Fail closed on unavailable enforcement |
+| q:v1:login:{source}:{digest}:{window} | Login attempts per source and login name, counted before any principal is known | Expire with quota window. Fail closed on unavailable enforcement |
 | q:v1:stream:{principal}:{connection} | SSE slot lease | Expiring lease renewed by heartbeat. Release on disconnect |
 
 **Prefix** — Every key, of every family, starts with the value of `REDIS_PREFIX`, directly in front of `q:v1:`. Nothing is added between them, so the prefix brings its own final colon. With `REDIS_PREFIX=quantora:local:` a stream slot is `quantora:local:q:v1:stream:{principal}:{connection}`. The keys in this document leave the prefix out. Compose requires the setting. Give each checkout its own value. It prevents collisions and is not access control.
 
-**Login key** — The source is the network address that the backend itself sees, percent-encoded because IPv6 contains colons. Never take it from a forwarded address header sent by a client. Never put the login name or password in a key. The limit is in [API contracts §1](API_CONTRACTS.md#1-conventions). The Compose proxy forwards plain TCP, so the backend may see one address for all users. P2-01 checks this before building the limit, because one user must not be able to lock out all others.
+**Login key** — The source is the network address that the backend itself sees, percent-encoded because IPv6 contains colons. Never take it from a forwarded address header sent by a client. The digest is SHA-256 of the login name, trimmed and in lower case as the account lookup uses it. Anyone who guesses a name can compute its digest, so it is not a secret. Never put the login name itself or the password in a key.
+
+**Login limit** — The Compose proxy forwards plain TCP. CA-01 measured that the backend sees only the address of the proxy, for every client. A limit per source alone would let one user lock out all others, so the count is per source and login name, with no separate count per source. Known and unknown names are treated the same. A small bound limits simultaneous password checks, and a full bound gives 503. The numbers are in [API contracts §1](API_CONTRACTS.md#1-conventions).
+
+Two limits are accepted for the loopback demo only and must be settled before any network exposure:
+
+- One login name can be blocked for as long as attempts on it continue, and for up to a minute after.
+- Attempts that change the name each time have no limit, so a flood can briefly refuse every login.
 
 A Redis restart cannot invalidate a receipt, alter a replay clock or become the source of a price used in confirmation. Cache failure and quota failure are separate conditions.
 
@@ -190,6 +197,10 @@ A Redis restart cannot invalidate a receipt, alter a replay clock or become the 
 **Redis limits, P2-01** — Set 256 MB with `noeviction`, a provisional value (I-2). Compose sets no limit today. Redis then refuses writes when full. A refused quota or stream write denies the request and never lifts a limit. A refused cache write only skips the cache. Redis has no password and is safe only while it stays unpublished on the private local network. Any other deployment needs the controls in [security §6](SECURITY.md#6-data-handling-and-operations) first.
 
 **Database timeouts, P2-01** — The application engine sets none today (I-3). Required limits are 5 seconds to connect, 5 seconds to wait for a pooled connection, 3 seconds for a lock and 10 seconds for a statement. None may run past the remaining request or job deadline. PostgreSQL applies the lock and statement limits itself, so a frozen server also needs a limit in the client. Test with a frozen server.
+
+**Default rights, P2-01** — Revision 0003, `0003_private_functions.py`, follows 0002. PostgreSQL lets every role execute a new function. After 0003, a function that quantora_migrator creates is not executable by PUBLIC, so a later migration must grant what the application needs. It changes no table, column or data. The downgrade restores the PostgreSQL default for functions created afterwards.
+
+The right to create temporary tables is not part of the migration, because the migration role does not own the database. The Compose script `02-rights.sh` removes it when a volume is created. A volume that existed before the script needs it once. This keeps all data, and repeating it changes nothing: run `docker compose up -d --wait postgres`, then `docker compose exec -T postgres sh /docker-entrypoint-initdb.d/02-rights.sh`.
 
 Use one Alembic migration owner. Create identity and market tables before paper tables, then jobs and evidence. Run checkpointer setup separately. Test empty upgrade and upgrade from the last accepted revision. Apply additive changes, backfill and validate before tightening constraints. Never run destructive rollback on a populated volume without a tested restore. Reset only the explicitly selected synthetic dataset and account.
 
