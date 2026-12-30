@@ -1,6 +1,6 @@
 # QUANTORA · Feature specifications
 
-**ARGUS engineering handoff** · Final 1.0 · 23 December 2026  
+**ARGUS engineering handoff** · Final 1.0 · 23 December 2026, updated 29 December 2026\
 Companion to [QUANTORA-PRD.md](./QUANTORA-PRD.md). This specification defines implementation contracts and expected test outcomes. Nothing here represents a measured run.
 
 ## 1. Shared contract
@@ -27,6 +27,10 @@ All paths below are relative to `/api/v1`. Use a bearer JWT or a scoped API key.
 | POST /paper/previews | Instrument, side, quantity, segment, planned stop for entry | Risk result, evidence and expiring preview ID |
 | POST /paper/orders | Preview ID, explicit confirmation and Idempotency-Key header | One authorised simulated action or a rejection |
 | GET /health | None | Readiness of required services without credentials |
+
+[API contracts](API_CONTRACTS.md#2-endpoint-inventory) holds the full route list and decides any difference.
+
+**Planned for F08** — Two read-only operations, `GET /api/v1/market/instruments` and `GET /api/v1/market/candles`, are approved in principle (D-013). Their design is under review and no handler exists. [API contracts](API_CONTRACTS.md) will define their fields.
 
 **Example request** — POST /investigations
 
@@ -68,7 +72,7 @@ CLI equivalent — `quantora investigate --trade Q-001 --workflow F01,F02 --as-o
 ## 2. ARGUS execution rules
 
 1. Authenticate, validate size, resolve permitted context and bind a request ID.
-2. Classify into one or more of F01–F05. For an ambiguous symbol, date or trade, ask one targeted clarification. Never silently select a different trade.
+2. Explicit workflow selections skip routing. Otherwise the ARGUS parent classifies the question into one or more of F01–F05. For an ambiguous symbol, date or trade, ask one targeted clarification. Never silently select a different trade.
 3. Create an allowlisted plan. Fetch shared inputs once, then run independent checks concurrently. One branch failure must preserve verified results from the others.
 4. Validate tool outputs. Treat claims, documents and MCP payloads as untrusted evidence. Reject invented source IDs. Keep secrets, raw portfolios and restricted records out of hosted inference and tracing.
 5. Compute metrics locally. Attach source IDs to numbers, rule decisions and factual claims. Label simulated fills, hypotheses and observed facts distinctly.
@@ -76,7 +80,7 @@ CLI equivalent — `quantora investigate --trade Q-001 --workflow F01,F02 --as-o
 
 **State transitions** — queued → running → completed, partial, needs_clarification, failed or cancelled. A clarification resumes only with a validated reply. SSE uses monotonically increasing event IDs and named events for workflow start, tool completion, findings and terminal status. After disconnect, retrieve the report by ID. Do not start a second investigation automatically.
 
-**Default limits** — 64 KiB JSON body, 4,000-character question, 10 investigations/minute per principal, three model rounds and eight logical tool calls per investigation. One 60-second overall deadline includes retries. Cap data calls at 5 seconds per attempt and model calls at 25 seconds or remaining budget. Retry transient read failures at most twice with jitter and respect Retry-After. No automatic retry of an order write. Cancel queued work on explicit cancellation and suppress late results. Stop safely on budget exhaustion.
+**Default limits** — 64 KiB JSON body, 4,000-character question, 10 investigations/minute per principal, three model attempts, eight logical tool calls and 60 seconds of execution per investigation, retries included. [Agent workflows](AGENT_WORKFLOWS.md#lifecycle-and-budgets) defines how they are counted and what a clarification does. Cap data calls at 5 seconds per attempt and model calls at 25 seconds or the remaining deadline, whichever is smaller. Retry transient read failures at most twice with jitter and respect Retry-After. No automatic retry of an order write. Cancel queued work on explicit cancellation and suppress late results. Stop safely on budget exhaustion.
 
 **Error contract** — Return code, human-readable message, retryable flag and trace_id. Use 401 for invalid credentials, 403 for missing scope, 404 for inaccessible resources, 409 for stale/conflicting previews, 413 for oversized bodies, 422 for invalid fields, 429 for throttling and 503 for unavailable required services. A valid investigation with inconclusive evidence is a domain result.
 
@@ -138,7 +142,7 @@ CLI equivalent — `quantora investigate --trade Q-001 --workflow F01,F02 --as-o
 
 **Inputs and tools** — Claim text, as_of and optional symbol. Resolve the instrument, read eligible prices, volume and corporate actions. Use local comparisons. No broker account access, raw URL fetch or order tools.
 
-**Rules** — Split a maximum of five atomic claims. Support close-to-close move, completed-session volume versus the previous 20 completed sessions, and split or bonus events with defined dates. Compare percentage claims at the stated precision using decimal half-up rounding. Compare ratios before rounding when language specifies a threshold. Verify date, exchange and adjustment basis before comparing.
+**Rules** — Split a maximum of five atomic claims. The ARGUS parent does this for free text before the F04 checks start, and it takes a model attempt. A claims list skips only the splitting. Interpreting its entries takes the same single attempt. Without a model, F04 fails with a reason. Support close-to-close move, completed-session volume versus the previous 20 completed sessions, and split or bonus events with defined dates. Compare percentage claims at the stated precision using decimal half-up rounding. Compare ratios before rounding when language specifies a threshold. Verify date, exchange and adjustment basis before comparing.
 
 **Output** — Original claim, normalised interpretation, observed result, source time and verdict per claim. Verdicts are supported, contradicted, insufficient evidence, conflicting evidence or unverifiable. Future guarantees are unverifiable. Missing records alone cannot disprove an event.
 
@@ -153,7 +157,7 @@ CLI equivalent — `quantora investigate --trade Q-001 --workflow F01,F02 --as-o
 
 **User goal** — Check a proposed simulated entry before commitment.
 
-**Inputs and tools** — Instrument, quantity, simulated entry, stop, segment and account rule version. Read virtual cash, positions, daily entries and P&L. Use deterministic risk checks. The subgraph cannot execute orders.
+**Inputs and tools** — Instrument, quantity, simulated entry, stop, segment and account rule version. Read virtual cash, positions, daily entries and P&L. Use deterministic risk checks. The subgraph cannot execute orders. An agent interrupt is never order approval.
 
 **Starter policy** — For a fictional ₹1,00,000 account, require a positive stop below entry, planned risk ≤ ₹1,000, projected daily loss ≤ ₹3,000, at most five filled entry orders per session and post-entry instrument exposure ≤ 25% of marked portfolio equity. Projected daily loss = max(0, −today's realised gross P&L) + current open planned risk + proposed risk. Reject an entry exceeding available cash. Count existing exposure using a common quote snapshot. These are fixture settings.
 
@@ -171,9 +175,9 @@ CLI equivalent — `quantora investigate --trade Q-001 --workflow F01,F02 --as-o
 | ID | Contract and behaviour | Acceptance test |
 |---|---|---|
 | F06 Paper simulator | User confirms in the UI or authorised REST client. Preview binds principal, quote, clock, rules and portfolio version for 60 seconds. Simulate a full fill at the displayed replay price only if unchanged. One open long position per instrument and segment, full exit only. No borrowed cash, fees or slippage in v1. Stops are planning references. | Buy 100 at ₹200, then sell at ₹205. Cash moves ₹1,00,000 → ₹80,000 → ₹1,00,500. Replay the same key and payload and receive the prior result. A changed payload with that key returns 409. |
-| F06 Session boundary | Intraday positions close at the last eligible simulated session price, labelled automatic. Missing closing data leaves a visible unresolved position and blocks new dependent entries. Delivery positions carry across days. | Advance two sessions. Close only intraday holdings and preserve delivery quantity. Replaying session close cannot duplicate the exit. |
+| F06 Session boundary | Intraday positions close at the last eligible simulated session price, labelled automatic. Missing closing data leaves a visible unresolved position and blocks new dependent entries. Delivery positions carry across days. Session handling follows the exchange session for each date. Configure the closing auction per date from official exchange notices, never as a fixed time in code. A stale quote, or one with an unknown time, cannot fill a simulated order. The [freshness rules](PROVIDER_ARCHITECTURE.md#storage-time-and-freshness) define both and exempt offline replay from the PC clock check. | Advance two sessions. Close only intraday holdings and preserve delivery quantity. Replaying session close cannot duplicate the exit. A stale quote produces no fill and no cash movement. |
 | F07 Ask ARGUS | Support follow-ups, combined analysis and cancellation. Bind the thread to its owner. Clarify ambiguity. Chat remains read-only. | Ask about Q-001, then “What if I had exited at my stop?” Reuse Q-001. A different account cannot resume the thread. |
-| F08 Dashboard | Show the simulation banner, clock, source, cash, holdings, gross realised and unrealised P&L, filters, candles, volume and evidence drawer. Provide text/table equivalents and labelled status indicators. | Selecting Q-001 shows entry, exit and planned stop. Empty and unavailable states differ from zero. Chart values reconcile with the report. |
+| F08 Dashboard | Show the simulation banner, clock, source, cash, holdings, gross realised and unrealised P&L, filters, candles, volume and evidence drawer. Provide text/table equivalents and labelled status indicators. Instruments and candles come from the two planned [market operations](#rest-and-cli-surface), never from a provider in the browser. | Selecting Q-001 shows entry, exit and planned stop. Empty and unavailable states differ from zero. Chart values reconcile with the report. |
 | F09 History | Required API retrieval by ID. Optional searchable report history with filters. | Reload a report after restart and retain original source times and rule versions. |
 | F10 Evaluation | Required JSON and Markdown artifacts. Optional reviewer-only chart view. | A deliberately failed case appears by ID with expected, actual and failure category. |
 | F11 Trace | Required local structured events with trace ID. Optional in-app timeline and masked Langfuse export. | Disable the exporter. The investigation still completes and the local trace identifies tool status and duration. |
@@ -197,6 +201,6 @@ Paper writes use a database transaction, a per-account concurrency check, and du
 
 Store labelled inputs under `evals/datasets/`, include `evals/rubric.md`, and generate `evals/results.json` and `evals/report.md` via `uv run python -m evals.run --mode offline`. Keep connected results separate. Block on critical failures, failed thresholds or a new failure in a previously passing critical case. Compare like-for-like datasets and modes. Review baseline changes independently.
 
-**Model failure** — If both hosted candidates fail, return partial with verified facts for explicit workflows. When a free-text request cannot be routed, return a workflow picker. Never silently substitute a recorded model response in connected mode.
+**Model failure** — If only the hosted explanation fails, return completed with a visible limitation that the explanation was generated deterministically. Return partial only when a selected check or its required input failed, which includes F04 claim extraction, and another result survives. When a free-text request cannot be routed, return a workflow picker. See [the status rules](AGENT_WORKFLOWS.md#lifecycle-and-budgets). Never silently substitute a recorded model response in connected mode.
 
-**Parallel start** — Codex owns the first API contract, validation and seeded Q-001 service. Claude Code owns the chart and evidence drawer against a frozen mock. A separate reviewer recomputes Q-001 from fills, tests missing evidence and account isolation, then verifies the integrated commit. Assign one writer to shared schemas and COMMON.md. Record deviations in task reports before changing the common contract.
+**Parallel start** — The [register](../TASKS.md#dispatch-log) names the current owner of each task. Work uses a recorded draft contract revision, which is [not frozen](QUANTORA-PRD.md#contract-status-and-freeze-exception). A separate reviewer recomputes Q-001 from fills, tests missing evidence and account isolation, then verifies the integrated commit. Assign one writer to shared schemas and COMMON.md. Record deviations in task reports before changing the common contract.

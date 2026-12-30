@@ -1,7 +1,7 @@
 # QUANTORA · Product requirements
 
 **Powered by ARGUS** · Every trade leaves evidence.  
-Final 1.0 · 23 December 2026 · Product owner Charlie · 14-day code-a-thon
+Final 1.0 · 23 December 2026, updated 29 December 2026 · Product owner Charlie · 14-day code-a-thon
 
 **Build baseline** — The scope and acceptance criteria below define the first build. Provider integrations and evaluation results remain to be verified.
 
@@ -55,21 +55,24 @@ The report must distinguish the two differences. A fill below the stop does not 
 | F04 Stock Claim Verifier | Check factual market assertions | Price move, relative volume and split or bonus claims |
 | F05 TradeGuard | Check a proposed paper order | Rule-by-rule outcome, projected exposure and blocking reasons |
 | F06 Paper trading | Practise an intraday or delivery round trip | Long-only, whole shares, simulated market fills and a ledger |
-| F07 Ask ARGUS | Ask a follow-up or combine workflows | One orchestrator, five subgraphs, bounded evidence gathering and clarification |
+| F07 Ask ARGUS | Ask a follow-up or combine workflows | One ARGUS parent agent, five workflow subgraphs, bounded evidence gathering and clarification |
 | F08 Dashboard | Navigate from holdings to an investigation | Cash, holdings, realised and unrealised gross P&L, chart, filters and evidence |
 | F09–F11 Review surfaces | Review previous investigations, scores and traces | Persisted reports, JSON results and trace IDs required. Dedicated screens are stretch work |
 
 **Out of scope** — Real order endpoints, private portfolio synchronisation, personalised buy/sell recommendations, price prediction, derivatives, shorts, leverage, broker-accurate tax or fee calculations, arbitrary strategy code, psychiatric inference and public deployment. No local LLM is planned.
 
+**Deferred** — Embeddings, reranking, vector databases, pgvector, persistent agent memory, autonomous research, cloud deployment and real trading. Do not add them without a decision from Charlie.
+
 ## 5. Operating modes and provider boundaries
 
-| Mode | Expected behaviour |
+| Mode or condition | Expected behaviour |
 |---|---|
-| Offline review | Seeded fictional candles, instruments, rules and executions. No external calls. Deterministic checks and labelled recorded model responses for scripted cases. Unsupported free text returns a clear limitation. |
-| Connected evaluation | Run the actual LangGraph agent and selected NVIDIA model on permitted synthetic inputs. Test each external read adapter separately. Show model, source and timestamp. |
-| Degraded | Preserve verified tool results, flag missing evidence, and show a deterministic summary if inference fails. Never silently substitute fictional prices for unavailable market data. |
+| Offline review, `offline_replay` | Seeded fictional candles, instruments, rules and executions. No external calls. Deterministic checks and labelled recorded model responses for scripted cases. Unsupported free text returns a clear limitation. |
+| Connected evaluation, `connected_evaluation` | Run the actual ARGUS parent and the selected hosted model on explicitly authorised synthetic inputs. No actual private trading data. Market read adapters are on hold in this mode and stay refused until Charlie decides the [open question](PROVIDER_ARCHITECTURE.md#4-modes). Show model, source and timestamp. |
+| `personal_live`, future | The owner's private market data. A design term only. It is off and is not a contract value. It needs a reviewed contract change and separate activation. |
+| Degraded, a condition and not a mode | Preserve verified tool results, flag missing evidence, and show a deterministic summary if inference fails. Never silently substitute fictional prices for unavailable market data. |
 
-For the two-week build, target one validated market adapter, preferably Upstox, and one read-only MCP path, preferably NSE where permitted. Support a local synthetic MCP fixture for repeatable tests. Groww and Indian API remain optional adapters. FYERS is reserved. Do not purchase subscriptions or provision live trading access. Verify each provider’s permitted use before sending, storing or displaying data. No reviewer-facing redistribution of broker feeds is assumed.
+For the two-week build, target one validated market adapter and one read-only MCP path where permitted. Support a local synthetic MCP fixture for repeatable tests. [Provider architecture](PROVIDER_ARCHITECTURE.md) sets the role and status of every model and market source. Standalone provider feasibility is not repository readiness. No provider adapter exists in the repository yet. See [provider validation](PROVIDER_VALIDATION.md). Do not purchase subscriptions or provision live trading access. Verify each provider’s permitted use before sending, storing or displaying data. No reviewer-facing redistribution of broker feeds is assumed.
 
 **Launch boundary** — This is a local, production-oriented evaluation build. Serving real customers requires suitable provider agreements, deployment security review, operational monitoring and load tests. An offline replay alone cannot establish live agent quality.
 
@@ -77,10 +80,11 @@ For the two-week build, target one validated market adapter, preferably Upstox, 
 
 | Area | Agreed design |
 |---|---|
-| Backend | Python 3.12, FastAPI modular monolith, Pydantic v2, Asyncio, HTTPX, Tenacity, SlowAPI, SSE |
+| Backend | Python 3.12, FastAPI 0.170.1 modular monolith, Pydantic v2, Asyncio, HTTPX, Tenacity, SlowAPI, SSE |
 | Persistence | PostgreSQL with JSONB, SQLAlchemy 2.0, Alembic and LangGraph PostgreSQL checkpoints. Redis for permitted temporary data and rate counters |
-| Intelligence | LangGraph, LangChain, official MCP Python SDK with typed wrappers, NVIDIA NIM. Benchmark Nemotron 3.5 Super VL and Kimi K3.1 Pro before relying on either |
-| Financial engine | Decimal for money, Pandas and NumPy for analytics. Server-side calculations take precedence |
+| Intelligence | One Deep Agents 0.7.58 parent agent on the LangGraph runtime. F01–F05 are deterministic compiled LangGraph subgraphs. LangChain and the official MCP Python SDK with typed wrappers. One model gateway. See [agent workflows](AGENT_WORKFLOWS.md#1-execution-model). Evaluate each [model role](PROVIDER_ARCHITECTURE.md#2-model-roles) before relying on it |
+| Agent limits | 3 model attempts, 8 logical tool calls and 60 seconds of execution per investigation. See the [budget rules](AGENT_WORKFLOWS.md#lifecycle-and-budgets) |
+| Financial engine | Deterministic Python with Decimal for money, Pandas and NumPy for analytics. Server-side calculations take precedence. A model never calculates an amount |
 | Client | React, Vite, TypeScript, shadcn/ui, Tailwind CSS and Apache ECharts |
 | Access and traces | JWT, scoped API keys, local Structlog logs and optional Langfuse Cloud exports with masking |
 | Delivery | uv, Ruff, mypy, Pytest, custom rubric runner, GitHub Actions and Docker Compose. Local-first with a ₹0 incremental cost target |
@@ -105,17 +109,23 @@ The companion [QUANTORA-Feature-Specifications.md](./QUANTORA-Feature-Specificat
 
 | Days | Claude Code Session A | Claude Code Session B | Independent checkpoint |
 |---|---|---|---|
-| 1–2 | OpenAPI contracts, DB and CI | Offline provider probes, UI shell, fixture review and mock client | Freeze shared schemas and Q-001 expected values |
+| 1–2 | OpenAPI contracts, DB and CI | Offline provider probes, UI shell, fixture review and mock client | Agree on shared draft schemas and Q-001 expected values |
 | 3–5 | Auth, data adapters, risk and evidence interfaces | Paper ledger, simulator and dashboard against fixtures | Confirm one paper round trip and data isolation |
-| 6–8 | Orchestrator, F01, F05, checkpointing | F02, F03, charts and report components | Run Q-001 and cross-review numerical tests |
+| 6–8 | ARGUS parent, F01, F05, checkpointing | F02, F03, charts and report components | Run Q-001 and cross-review numerical tests |
 | 9–10 | F04, SSE, provider failure paths | F07–F08 UI integration, evidence interactions | Run full journey and time-travel tests |
 | 11–12 | Reliability, tracing and regression gates | Accessibility, end-to-end tests and rubric scoring | Rerun the fixed suite against integrated commit |
 | 13–14 | Fix blockers, reproduce installation | Document results, record demo and limitations | Fresh reviewer verifies release commit |
 
 Write tests with each feature. Cut dedicated history, evaluation and trace screens first if the schedule slips, followed by extra external adapters. Keep all five bounded checks, the working agent path, safety controls and evaluations.
 
+### Contract status and freeze exception
+
+This plan first required a frozen response contract before parallel work. [Charlie's ruling of 29 December 2026, D-009,](../TASKS.md#w04-preparation--authorised-by-charlie--29-december-2026) supersedes that rule. Phase 1 closed as foundation complete. Contract 1.0.0-draft.5 is **not frozen**. Parallel work may use a recorded draft revision.
+
+Any contract change needs a new draft revision, updated examples, regenerated OpenAPI and frontend types, consumer regression tests and independent review.
+
 ## 9. Coordination and approval
 
 Charlie owns scope and release decisions. From W02, CA-00 coordinates Session A and shared status. CB-00 runs Session B. ChatGPT supports planning and technical review. Follow the [dispatch](../TASKS.md#dispatch-log) for exact assignments and [review protocol](REVIEW_PROTOCOL.md) for independent evidence. Use isolated worktrees, separate branches, scoped files and one owner per shared contract or migration sequence. Before each task, read COMMON.md, assigned feature sections and the accepted contract revision. Each task report records decisions, changed interfaces, commit, tests and unresolved issues. One integration owner consolidates approved changes into COMMON.md and links the decision history. A fresh reviewer verifies the integrated diff and reruns acceptance cases. Review work is independent of implementation.
 
-**First milestone** — Demonstrate Q-001 through a seeded API response and matching ECharts view. Freeze the response shape before independent backend and UI work. The first connected smoke test must verify schema adherence and read-only tool selection before relying on the model.
+**First milestone** — Demonstrate Q-001 through a seeded API response and matching ECharts view. Backend and UI work share one recorded draft revision, under the [freeze exception](#contract-status-and-freeze-exception). The first connected smoke test must verify schema adherence and read-only tool selection before relying on the model.

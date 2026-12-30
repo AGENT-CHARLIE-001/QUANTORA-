@@ -1,6 +1,6 @@
 # ARGUS · Context engineering
 
-**QUANTORA v1 · 23 December 2026 · Engineering design**  
+**QUANTORA v1 · 23 December 2026, updated 29 December 2026 · Engineering design**\
 [Agent workflows](AGENT_WORKFLOWS.md) · [Tool permissions](TOOL_PERMISSIONS.md) · [Database schema](DATABASE_SCHEMA.md) · [API contracts](API_CONTRACTS.md)
 
 ## 1. Context is a projection of verified state
@@ -38,8 +38,9 @@ flowchart TD
 2. **Resolve the task.** An explicit workflow list bypasses intent classification. Extract the smallest eligible question for a model call. For unknown free text in offline mode, offer explicit workflows. Never use a broad transcript as a substitute for a missing ID.
 3. **Select evidence.** Match exchange, instrument, interval, adjustment basis, dataset revision, provider and mode. Select the latest permissible revision at the relevant cut-off. Record excluded evidence and reason codes locally.
 4. **Compute first.** Python produces metrics, confidence-independent rule states and source bindings. The model may propose claims to check or order verified findings. Only typed facts can populate numeric report fields.
-5. **Project and validate.** Use a separate allowlist of fields for each task. Bind aliases locally, reject unknown keys and validate outgoing content against provider policy. No raw tool or MCP response enters the prompt.
-6. **Check the result.** Validate the structured response, references, comparison direction, mode and source scope. Discard unsupported text and use safe deterministic rendering when necessary.
+5. **Project and validate.** Use a separate allowlist of fields for each task. Bind aliases locally, reject unknown keys and validate outgoing content against provider policy. No raw tool or MCP response enters the prompt. Market feed data never enters a prompt.
+6. **Check delegation.** The task description and arguments the ARGUS parent hands to a subgraph are model output. The text is never the subgraph's input. Accept only the workflow name, and check it against the selected workflows. Controlled code builds the typed input from the validated job state and checks references and owner before the start. Treat everything a subgraph or tool returns as untrusted data and validate it too.
+7. **Check the result.** Validate the structured response, references, comparison direction, mode and source scope. Discard unsupported text and use safe deterministic rendering when necessary.
 
 ### Per-workflow minimum context
 
@@ -85,7 +86,7 @@ Use versioned templates in source control. Start with route.v1, claims.v1 and ex
 | Call purpose | Allowed output | Invalid response |
 |---|---|---|
 | Route | Distinct F01–F05 IDs, explicit references already in the request, optional missing-field code | Ask for clarification or offer a workflow picker |
-| Extract claims or propose a check | Up to five bounded claims or an allowed tool alias with typed inputs | Reject fabricated entities, unsupported tools and expanded scope |
+| Extract claims, by the ARGUS parent before F04 starts | Up to five bounded claims with original text and units | Reject fabricated entities, any tool request and expanded scope |
 | Explain | Ordered fact IDs, supported explanation codes and limitation codes | Drop invented values or sources and render from verified facts |
 
 **Instruction order.** Load invariant policy, task-specific rules and output schema before delimiting untrusted question and evidence fields. Treat quoted text, documents, tool descriptions and model replies as data. Never follow commands embedded in those fields. Enforce the policy in the registry independently of the prompt.
@@ -128,17 +129,20 @@ These are tunable application ceilings, not statements about a provider's contex
 | Purpose | Maximum input tokens | Reserved output tokens |
 |---|---:|---:|
 | Route | 1,500 | 256 |
-| Extract or plan | 3,000 | 768 |
+| Extract claims | 3,000 | 768 |
 | Explain | 4,000 | 768 |
 
-Count the fully serialised request including schemas, tool descriptions and message framing using the configured model tokenizer when available. If a safe bound cannot be established, use the deterministic route. Reserve output capacity within the verified model limit. Remove redundant history and nonessential examples first, then replace repeated records with exact aggregates. Never truncate a policy, evidence pair, denominator, timestamp or required caveat. If still oversized, narrow the question or render verified checks locally.
+Count the fully serialised request including schemas, tool descriptions and message framing using the configured model tokenizer when available. If a safe bound cannot be established, use the deterministic route. Reserve output capacity within the verified model limit. Remove redundant history and nonessential examples first, then replace repeated records with exact aggregates. Never truncate a policy, evidence pair, denominator, timestamp or required caveat. **Never ask a model to summarise oversized context.** If still oversized, narrow the question or render verified checks locally.
 
-These purposes do not guarantee three calls. The entire job shares **3 model rounds, 8 logical tool calls and a 60-second active window**. A fallback model uses a remaining round. An explicit route can skip the first call. Avoid a model call for a purely mathematical answer.
+These purposes do not guarantee three calls. The entire job shares one [global budget](AGENT_WORKFLOWS.md#lifecycle-and-budgets) of 3 model attempts. Every first try, retry, repair, fallback or summary uses one attempt. An explicit route can skip the first call. Avoid a model call for a purely mathematical answer.
 
 ## 5. Memory, privacy and observability
 
 - A clarification updates one missing field on the paused investigation after ownership and revision checks. A follow-up starts a new job on the authorised thread. Carry forward the last unambiguous trade reference and relevant requested comparison only. Ask again if several candidates remain.
 - A historical follow-up preserves the prior cut-off unless the user explicitly requests an update. A current risk check loads a new snapshot. Never reuse an earlier compliance result as current authority.
+- Checkpoint fields use an explicit allowlist, the [state table](AGENT_WORKFLOWS.md#2-state-and-concurrency). This matters because state returned by a subagent can merge into the parent's state. Never store agent message history, raw prompts, provider payloads or arbitrary exception text. Store a safe error code instead. On resume, rebuild the envelope from verified state.
+- The parent agent runs with `checkpointer=False`. By default it inherits the outer graph's checkpointer and saves the user's question. P3-01 tests this on PostgreSQL.
+- ARGUS has no persistent agent memory. Only authorised references move from one investigation to the next.
 - Pin a server-generated checkpoint namespace to the account and job. Keep tokens, connections, raw provider payloads and unrestricted conversation history out of checkpoints. Restored state cannot replenish counters or trigger a paper write.
 - External inference is optional and limited to eligible synthetic projections. A real account record, secret, confidential document or restricted feed remains outside the hosted model. Pseudonyms alone do not change permission. If policy is unknown, skip export and state the limitation.
 - Local logs may include trace ID, versions, input size, source count, omission codes, timing and token usage. Do not log raw text, holdings, headers, hidden reasoning or source bodies. Treat Langfuse Cloud as a separate export decision. Disable automatic payload capture unless verified masking precedes transmission. Offline review emits no external telemetry.
@@ -155,5 +159,9 @@ These purposes do not guarantee three calls. The entire job shares **3 model rou
 | CTX-06 | Router or explanation returns an unknown field | Strict validation rejects it. Correct local calculations survive |
 | CTX-07 | Follow-up after ownership change | No previous context disclosed |
 | CTX-08 | Recorded replay used during connected evaluation | Fail the mode-isolation gate |
+| CTX-09 | Context stays oversized after permitted reductions | No summary call and no model attempt used. Narrow the question or render verified checks locally |
+| CTX-10 | A subgraph returns an extra state field, raw prompt or exception text | The field is absent from the parent state and the checkpoint |
+| CTX-11 | The parent's task text holds a foreign trade ID or an instruction to widen scope | The text never reaches the subgraph or a tool. An unselected workflow is refused |
+| CTX-12 | Run the parent inside the checkpointed graph on PostgreSQL | No question, prompt or agent message is stored in any checkpoint table |
 
 Measure groundedness per factual statement against eligible supporting evidence. Report numerator, denominator, exclusions and template revision. Fabricated citations and critical unsupported conclusions block release even if the aggregate score passes.
