@@ -28,6 +28,10 @@ const portfolio = {
   replay_at: '2026-12-15T10:00:00+05:30', simulated: true, cash: '100000.00', realised_gross_pnl: '0.00',
   unrealised_gross_pnl: '0.00', equity: '100000.00', positions: [], missing_marks: [],
 }
+const candles = {
+  instrument_id: 'sim_abc', interval: '1d', from_date: '2026-12-10', to_date: '2026-12-15',
+  as_of: '2026-12-15T12:00:00+05:30',
+} as const
 
 /** One call to every operation, with a reply that matches the contract. */
 const exchanges: { [Id in OperationId]: { options?: object; reply: unknown; url: string } } = {
@@ -46,6 +50,18 @@ const exchanges: { [Id in OperationId]: { options?: object; reply: unknown; url:
     options: { query: { symbol: 'M&M', segment: undefined, limit: 25 } },
     reply: { items: [], next_cursor: null },
     url: '/api/v1/trades?symbol=M%26M&limit=25',
+  },
+  listInstruments: {
+    options: { query: { symbol_prefix: 'A&' } },
+    reply: example('market-instruments'),
+    url: '/api/v1/market/instruments?symbol_prefix=A%26',
+  },
+  listCandles: {
+    options: { query: candles },
+    reply: example('market-candles'),
+    url:
+      '/api/v1/market/candles?instrument_id=sim_abc&interval=1d&from_date=2026-12-10&to_date=2026-12-15' +
+      '&as_of=2026-12-15T12%3A00%3A00%2B05%3A30',
   },
   createRuleVersion: {
     options: { body: { expected_version: 1, effective_at: '2026-12-16T09:15:00+05:30', config } },
@@ -93,8 +109,8 @@ const inContract = Object.entries(contract.paths).flatMap(([route, methods]) =>
 )
 
 describe('every operation in the contract', () => {
-  test('there are 13 and the client has exactly those', () => {
-    expect(inContract).toHaveLength(13)
+  test('there are 15 and the client has exactly those', () => {
+    expect(inContract).toHaveLength(15)
     expect(Object.keys(OPERATIONS).sort()).toEqual(inContract.map(({ operationId }) => operationId).sort())
   })
 
@@ -164,6 +180,45 @@ describe('Q-001', () => {
     expect(data).toEqual(example(name))
     expect(data.status).toBe(status)
     expect(traceId).toBe(data.trace_id)
+  })
+})
+
+describe('market candles', () => {
+  const load = async (name: string, query: object = {}) =>
+    (await connect(() => json(example(name))).client.request('listCandles', { query: { ...candles, ...query } })).data
+
+  test('bars keep the order and the exact strings of the server, and simulated data says so', async () => {
+    const { series, bars } = await load('market-candles')
+    expect(series).toMatchObject({ mode: 'offline_replay', provenance: 'synthetic' })
+    expect(bars.map(({ at, close }) => [at, close])).toEqual([
+      ['2026-12-10T15:30:00+05:30', '1494.00'], ['2026-12-11T15:30:00+05:30', '1478.00'], ['2026-12-14T15:30:00+05:30', '1498.00'],
+    ])
+  })
+
+  test('an empty range keeps its series, and an unavailable one has none', async () => {
+    const empty = await load('market-candles-empty', { from_date: '2026-12-12', to_date: '2026-12-13' })
+    expect(empty).toMatchObject({ series: { provenance: 'synthetic' }, bars: [] })
+    const day = '2026-11-16'
+    const unavailable = await load('market-candles-unavailable', { from_date: day, to_date: day, as_of: `${day}T12:00:00+05:30` })
+    expect(unavailable).toMatchObject({ series: null, bars: [] })
+  })
+
+  test('no market data is a 404, and a refused date names its field', async () => {
+    const read = (body: unknown, status: number) =>
+      failure(connect(() => json(body, status)).client.request('listCandles', { query: candles }))
+    expect(await read(example('q-001-denied-404'), 404)).toMatchObject({ kind: 'api', status: 404, fields: [] })
+    expect(await read(example('market-candles-422'), 422)).toMatchObject({
+      kind: 'api', status: 422, fields: [{ path: 'as_of', code: 'out_of_range' }],
+    })
+  })
+
+  test.each([
+    ['a live series', { series: { ...example('market-candles').series, mode: 'live' } }, 'series'],
+    ['a numeric price', { bars: [{ ...example('market-candles').bars[0], close: 1494 }] }, 'bars[0].close'],
+    ['an absent series', { series: undefined }, 'series'],
+  ])('refuses %s', async (_, change, at) => {
+    const { client } = connect(() => json({ ...example('market-candles'), ...change }))
+    expect(await failure(client.request('listCandles', { query: candles }))).toMatchObject({ reason: 'schema', issue: { path: at } })
   })
 })
 
