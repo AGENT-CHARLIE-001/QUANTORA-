@@ -73,6 +73,13 @@ A workflow must also have permission for every underlying read. F01, F02, F03 an
 
 **POST /auth/token** — Input `{"login":"demo-learner","password":"<local-password>"}`. Verify the server-generated local credential. Return `{"access_token":"<jwt>","token_type":"Bearer","expires_in":900}`. Proposed 15-minute lifetime. Verify signature, approved algorithm, issuer, audience, expiry and subject. Login again after expiry. Return the same 401 for unknown user or bad password. No sign-up or refresh endpoint in v1.
 
+**Signing key** — The backend signs and verifies these tokens with the server setting `JWT_SIGNING_KEY`. P2-01 adds it to the backend, Compose and `.env.example`.
+
+- **Required, without a default.** It is blank in `.env.example`, and no code, Compose file or document supplies a value. The backend refuses to start when it is missing, blank or too short, and the message names the setting only.
+- **Strength.** At least 32 random bytes, written as at least 64 hexadecimal characters. Generate a separate value for each checkout in the same way as the local passwords. HMAC signing with SHA-256 needs a key of at least 256 bits.
+- **Secret.** Never log it or return it, and keep it out of errors, settings output, reports, test output and the frontend build. Use it for nothing else.
+- **Replacing it** makes every issued token invalid, so users log in again. API keys are not affected.
+
 **GET /portfolio** — Optional as_of defaults to current replay_at. Reject a future replay instant with 422. Reconstruct historical balances from the ledger. Include current account revision for commands. A position shows the latest mark visible at as_of with its mark_at, however old. The mark is null only when none is visible. For incomplete marks return null totals and identify missing instruments. All amounts below are before fees.
 
 ```json
