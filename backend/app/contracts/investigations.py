@@ -167,6 +167,8 @@ class Job(Revision):
 
 
 class Accepted(Job):
+    # Only what stream_url can carry.
+    investigation_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$")]
     status: Literal["queued"]
     stream_url: Annotated[str, Field(pattern=r"^/api/v1/investigations/[A-Za-z0-9_-]+/events$")]
 
