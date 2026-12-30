@@ -149,8 +149,11 @@ describe('every operation in the contract', () => {
 })
 
 describe('Q-001', () => {
-  const load = async (name: string) =>
-    (await connect(() => json(example(name))).client.request('getInvestigation', { path })).data as Schemas['Report']
+  const load = async (name: string) => {
+    const reply = example(name)
+    const { client } = connect(() => json(reply))
+    return (await client.request('getInvestigation', { path: { id: reply.investigation_id } })).data as Schemas['Report']
+  }
 
   test('completed amounts are the exact strings the server sent', async () => {
     const report = await load('q-001-completed')
@@ -175,8 +178,9 @@ describe('Q-001', () => {
     ['q-001-needs-clarification', 'needs_clarification'], ['f02-partial', 'partial'], ['f03-completed', 'completed'],
     ['f04-completed', 'completed'], ['f05-violation', 'completed'],
   ])('%s arrives unchanged', async (name, status) => {
-    const { client } = connect(() => json(example(name)))
-    const { data, traceId } = await client.request('getInvestigation', { path })
+    const { client, calls } = connect(() => json(example(name)))
+    const { data, traceId } = await client.request('getInvestigation', { path: { id: example(name).investigation_id } })
+    expect(calls).toHaveLength(1)
     expect(data).toEqual(example(name))
     expect(data.status).toBe(status)
     expect(traceId).toBe(data.trace_id)
@@ -219,6 +223,58 @@ describe('market candles', () => {
   ])('refuses %s', async (_, change, at) => {
     const { client } = connect(() => json({ ...example('market-candles'), ...change }))
     expect(await failure(client.request('listCandles', { query: candles }))).toMatchObject({ reason: 'schema', issue: { path: at } })
+  })
+})
+
+describe('an answer to another request', () => {
+  const mismatch = (at: string) => ({ kind: 'invalid_response', reason: 'mismatch', issue: { path: at, rule: 'mismatch' }, status: 200 })
+  const answer = (change: object, query: object = {}) =>
+    connect(() => json({ ...example('market-candles'), ...change })).client.request('listCandles', { query: { ...candles, ...query } })
+
+  test.each([
+    ['instrument_id', { instrument: { ...example('market-candles').instrument, instrument_id: 'sim_secret' } }],
+    ['interval', { interval: '1m' }],
+    ['from_date', { from_date: '2026-12-09' }],
+    ['to_date', { to_date: '2026-12-14' }],
+    ['as_of', { as_of: '2026-12-15T11:59:59+05:30' }],
+    ['as_of', { as_of: '2026-12-15T12:00:00.000001+05:30' }],
+    ['as_of', { as_of: '2026-12-15T12:00:00Z' }],
+  ])('candles with another %s are refused', async (at, change) => {
+    expect(await failure(answer(change))).toMatchObject(mismatch(at))
+  })
+
+  test.each(['2026-12-15T06:30:00Z', '2026-12-15T12:00:00.000+05:30', '2026-12-15T12:00:00.000000+05:30'])(
+    'as_of %s is the same instant and is accepted',
+    async (as_of) => {
+      expect((await answer({ as_of })).data.as_of).toBe(as_of)
+    },
+  )
+
+  test('without as_of the answer must be at replay_at', async () => {
+    expect((await answer({}, { as_of: undefined })).data.bars).toHaveLength(3)
+    const earlier = answer({ as_of: '2026-12-14T12:00:00+05:30' }, { as_of: undefined })
+    expect(await failure(earlier)).toMatchObject(mismatch('as_of'))
+  })
+
+  test('an empty and an unavailable answer are compared too', async () => {
+    for (const name of ['market-candles-empty', 'market-candles-unavailable']) {
+      expect(await failure(answer(example(name)))).toMatchObject({ reason: 'mismatch' })
+    }
+  })
+
+  test('a foreign investigation is refused, and a command then has an unknown outcome', async () => {
+    const send = async (id: 'getInvestigation' | 'clarifyInvestigation' | 'cancelInvestigation') => {
+      const { options, reply } = exchanges[id]
+      const foreign = { ...(reply as object), investigation_id: 'inv_secret' }
+      const { client, calls } = connect(() => json(foreign, OPERATIONS[id].success))
+      const refusal = await failure(client.request(id as 'getInvestigation', options as { path: { id: string } }))
+      expect(calls).toHaveLength(1)
+      return refusal
+    }
+    const refused = { reason: 'mismatch', issue: { path: 'investigation_id' } }
+    expect(await send('getInvestigation')).toMatchObject({ ...refused, outcomeUnknown: false })
+    expect(await send('clarifyInvestigation')).toMatchObject({ ...refused, status: 202, outcomeUnknown: true })
+    expect(await send('cancelInvestigation')).toMatchObject({ ...refused, outcomeUnknown: true })
   })
 })
 

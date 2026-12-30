@@ -9,6 +9,8 @@ export type InvalidReason =
   | 'encoding'
   | 'invalid_json'
   | 'schema'
+  /** Valid, but it answers another request. */
+  | 'mismatch'
 
 /** Where a value broke the contract. Holds contract names and array positions only. */
 export type Issue = { path: string; rule: string }
