@@ -288,6 +288,7 @@ describe('malformed responses', () => {
     ['another success status', () => json({ status: 'ready' }, 201), 'unexpected_status'],
     ['no content', () => new Response(null, { status: 204 }), 'unexpected_status'],
     ['an unknown field', () => json({ status: 'ready', secret: 1 }), 'schema'],
+    ['a lone surrogate in an error', () => json({ ...example('error-409'), message: 'secret\ud800' }, 409), 'schema'],
     ['an envelope without a code', () => json({ message: 'secret' }, 500), 'schema'],
   ])('%s', async (_, reply, reason) => {
     expect(await failure(connect(reply).client.request('getHealth'))).toMatchObject({ kind: 'invalid_response', reason })
@@ -425,6 +426,40 @@ describe('requests', () => {
     const { client, calls } = connect(() => json({}))
     expect(await failure(client.request('getInvestigation', { path: { id } }))).toMatchObject({ path: 'path.id' })
     expect(calls).toHaveLength(0)
+  })
+
+  test.each([
+    ['symbol', '\ud800secret'], ['symbol', 'secret\udc00'], ['limit', NaN], ['limit', Infinity],
+  ])('refuses the query value %s=%j', async (name, value) => {
+    const { client, calls } = connect(() => json({ items: [], next_cursor: null }))
+    expect(await failure(client.request('listTrades', { query: { [name]: value } }))).toMatchObject({
+      kind: 'invalid_request', path: `query.${name}`,
+    })
+    expect(calls).toHaveLength(0)
+  })
+
+  test.each(['😀', 'दाम', 'é', 'NaN'])('sends the text %s unchanged', async (text) => {
+    const trades = connect(() => json({ items: [], next_cursor: null }))
+    await trades.client.request('listTrades', { query: { symbol: text } })
+    expect(new URL(trades.calls[0]!.url).searchParams.get('symbol')).toBe(text)
+    const jobs = connect(() => json(example('q-001-accepted'), 202))
+    await jobs.client.request('createInvestigation', { body: { question: text } })
+    expect(JSON.parse(String(jobs.calls[0]!.init.body))).toEqual({ question: text })
+  })
+
+  test('refuses a lone surrogate in a body, at any depth', async () => {
+    const { client, calls } = connect(() => json(example('q-001-accepted'), 202))
+    const send = (body: Schemas['InvestigationCommand']) => failure(client.request('createInvestigation', { body }))
+    expect(await send({ question: 'secret\ud800' })).toMatchObject({ kind: 'invalid_request', path: 'question', rule: 'surrogate' })
+    const claims = await send({ workflows: ['F04'], inputs: { F04: { claims: ['ABC rose 2%', '\udc00secret'] } } })
+    expect(claims).toMatchObject({ kind: 'invalid_request' })
+    expect(calls).toHaveLength(0)
+  })
+
+  test('refuses a lone surrogate in a response, and keeps valid text', async () => {
+    const read = (account_id: string) => connect(() => json({ ...portfolio, account_id })).client.request('getPortfolio')
+    expect(await failure(read('secret\ud800'))).toMatchObject({ reason: 'schema', issue: { path: 'account_id', rule: 'surrogate' } })
+    expect((await read('दाम😀')).data.account_id).toBe('दाम😀')
   })
 
   test('an ID cannot change the route', async () => {

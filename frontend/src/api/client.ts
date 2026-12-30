@@ -5,7 +5,7 @@ import { readFrames, readText, UnreadableBody } from './events'
 import schemas from './generated/schemas.json'
 import { OPERATIONS } from './operations'
 import type { CallOptions, OperationId, RequestOptions, ResponseData, Schemas } from './operations'
-import { createValidator } from './validator'
+import { createValidator, LONE_SURROGATE } from './validator'
 
 export const validate = createValidator(schemas)
 
@@ -177,7 +177,12 @@ function buildUrl(origin: string, template: string, { path = {}, query = {} }: U
   })
   const url = new URL(pathname, origin)
   for (const [name, value] of Object.entries(query)) {
-    if (value !== undefined) url.searchParams.set(name, String(value))
+    if (value === undefined) continue
+    // Both would be sent as something else: U+FFFD, or the text NaN or Infinity.
+    if (typeof value === 'number' ? !Number.isFinite(value) : LONE_SURROGATE.test(String(value))) {
+      throw invalidRequest(`query.${name}`, 'invalid')
+    }
+    url.searchParams.set(name, String(value))
   }
   return url.href
 }

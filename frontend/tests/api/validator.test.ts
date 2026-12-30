@@ -123,6 +123,12 @@ describe('values', () => {
     expect(validate('Error', { ...error, [key]: '😀'.repeat(limit + 1) })).toEqual({ path: key, rule: 'maxLength' })
   })
 
+  test('text must be valid Unicode', () => {
+    const check = one({ type: 'string' })
+    for (const good of ['', '😀', 'दाम', '\ud83d\ude00', '\ufffd', '\ufeff']) expect(check(good)).toBeNull()
+    for (const bad of ['\ud83d', '\ude00', '\ude00\ud83d', 'a\ud83d😀']) expect(check(bad)).toEqual({ path: 'body', rule: 'surrogate' })
+  })
+
   test('lengths count code points', () => {
     const check = one({ type: 'string', minLength: 2, maxLength: 3 })
     expect(check('😀😀😀')).toBeNull()

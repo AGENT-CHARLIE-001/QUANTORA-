@@ -90,6 +90,7 @@ describe('frames', () => {
   test.each([
     ['unknown event', tool(1).replace('tool_completed', 'secret'), 'schema'],
     ['unknown data field', tool(1).replace('"tool"', '"secret":1,"tool"'), 'schema'],
+    ['lone surrogate', queued(1, 'secret\\ud800'), 'schema'],
     ['missing ID', tool(1).replace('id: 1\n', ''), 'schema'],
     ['zero ID', tool(0), 'schema'],
     ['ID in another form', tool(1).replace('id: 1', 'id: 0x1'), 'schema'],

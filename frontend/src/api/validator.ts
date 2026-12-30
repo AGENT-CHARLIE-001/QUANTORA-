@@ -50,6 +50,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Half of a character. It has no UTF-8 form, so encoding would silently replace it. */
+export const LONE_SURROGATE = /\p{Surrogate}/u
+
 const isScalar = (value: unknown) => value === null || ['string', 'number', 'boolean'].includes(typeof value)
 
 function isRealDate(text: string) {
@@ -143,6 +146,7 @@ export function createValidator(schemas: Record<string, unknown>) {
     if (schema.enum && !schema.enum.includes(value)) return fail('enum')
 
     if (typeof value === 'string') {
+      if (LONE_SURROGATE.test(value)) return fail('surrogate')
       const { minLength, maxLength, pattern, format } = schema
       if (minLength !== undefined || maxLength !== undefined) {
         const length = [...value].length // Code points, as in JSON Schema and Python.
