@@ -154,12 +154,12 @@ describe('preview', () => {
     const table = await screen.findByRole('table', { name: /Checks/ })
     const rows = within(table).getAllByRole('row').slice(1).map((row) => [...row.children].map((cell) => cell.textContent))
     expect(rows).toEqual([
-      ['Stop below the price', '₹190.00', '₹200.00', 'Pass'],
-      ['Planned risk', '₹1,000.00', '₹1,000.00', 'Pass'],
-      ['Projected loss for the day', '₹1,000.00', '₹3,000.00', 'Pass'],
-      ['Entries for the day', '1', '5', 'Pass'],
-      ['Exposure', '20.00%', '25.00%', 'Pass'],
-      ['Cash needed', '₹20,000.00', '₹1,00,000.00', 'Pass'],
+      ['Stop below the price', 'Pass', '₹190.00', '₹200.00'],
+      ['Planned risk', 'Pass', '₹1,000.00', '₹1,000.00'],
+      ['Projected loss for the day', 'Pass', '₹1,000.00', '₹3,000.00'],
+      ['Entries for the day', 'Pass', '1', '5'],
+      ['Exposure', 'Pass', '20.00%', '25.00%'],
+      ['Cash needed', 'Pass', '₹20,000.00', '₹1,00,000.00'],
     ])
     const preview = within(screen.getByRole('region', { name: 'Preview' }))
     expect(preview.getByText('Price').nextElementSibling).toHaveTextContent('₹200.00')
@@ -174,8 +174,8 @@ describe('preview', () => {
     const table = screen.getByRole('table', { name: /Checks/ })
     expect(table).toHaveTextContent('₹1,000.00 (exactly ₹1,000.004)')
     const exposure = within(table).getByText('Exposure').closest('tr')!
-    expect([...exposure.children].map((cell) => cell.textContent)).toEqual(['Exposure', 'Unavailable', '25.00%', 'Unknown'])
-    expect(within(table).getByText('Position already open').closest('tr')).toHaveTextContent('YesNoViolation')
+    expect([...exposure.children].map((cell) => cell.textContent)).toEqual(['Exposure', 'Unknown', 'Unavailable', '25.00%'])
+    expect(within(table).getByText('Position already open').closest('tr')).toHaveTextContent('ViolationYesNo')
     expect(screen.queryByRole('button', { name: REVIEW })).toBeNull()
   })
 

@@ -96,6 +96,8 @@ export function chartOption(candles: Candles, placed: PlacedFill[], stop: string
     type: 'line',
     data: [slotsOf('buy')[0] ?? 0, slotsOf('sell').at(-1) ?? slots.length - 1].map((slot) => [slot, Number(stop)]),
     symbol: 'diamond',
+    // Otherwise ECharts hides the end points, with their label, between two axis labels.
+    showAllSymbol: true,
     symbolSize: 9,
     z: 4,
     itemStyle: { color: INK },
@@ -143,7 +145,7 @@ export function chartOption(candles: Candles, placed: PlacedFill[], stop: string
     },
     xAxis: [
       { ...axis, axisLabel: { show: false } },
-      { ...axis, gridIndex: 1, axisLabel: { color: MUTED, hideOverlap: true } },
+      { ...axis, gridIndex: 1, axisLabel: { color: MUTED, hideOverlap: true, alignMaxLabel: 'right' } },
     ],
     yAxis: [
       { scale: true, splitNumber: 5, axisLabel: { color: MUTED }, splitLine: { lineStyle: { color: RULE } } },
@@ -151,7 +153,14 @@ export function chartOption(candles: Candles, placed: PlacedFill[], stop: string
     ],
     dataZoom:
       slots.length > 60
-        ? [{ type: 'slider', xAxisIndex: [0, 1], top: 376, height: 24, brushSelect: false, showDetail: false }]
+        ? [
+            {
+              type: 'slider', xAxisIndex: [0, 1], top: 376, height: 24, brushSelect: false, showDetail: false,
+              borderColor: RULE, fillerColor: 'rgb(10 85 102 / 12%)', handleStyle: { borderColor: ACCENT }, moveHandleSize: 0,
+              dataBackground: { lineStyle: { color: MUTED }, areaStyle: { color: RULE } },
+              selectedDataBackground: { lineStyle: { color: ACCENT }, areaStyle: { color: RULE } },
+            },
+          ]
         : [],
     series: [
       {

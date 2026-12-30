@@ -65,21 +65,22 @@ export function PreviewDetails({ preview, command, symbol }: { preview: Preview;
       {preview.checks.length > 0 ? (
         <Table
           caption="Checks made by the server"
-          columns={[{ name: 'Check' }, { name: 'This order', numeric: true }, { name: 'Limit', numeric: true }, { name: 'Result' }]}
+          // The result comes second, so that a narrow screen shows it without scrolling.
+          columns={[{ name: 'Check' }, { name: 'Result' }, { name: 'This order', numeric: true }, { name: 'Limit', numeric: true }]}
         >
           {preview.checks.map(({ rule, actual, threshold, state }) => {
             const { name, Icon: ResultIcon } = RESULTS[state]
             return (
               <tr key={rule}>
                 <RowHeader>{RULES[rule]}</RowHeader>
-                <Cell numeric>{value(rule, actual)}</Cell>
-                <Cell numeric>{value(rule, threshold)}</Cell>
                 <Cell>
                   <span className={`inline-flex items-center gap-1.5 ${state === 'pass' ? '' : 'font-bold'}`}>
                     <ResultIcon aria-hidden="true" className="size-4 shrink-0" />
                     {name}
                   </span>
                 </Cell>
+                <Cell numeric>{value(rule, actual)}</Cell>
+                <Cell numeric>{value(rule, threshold)}</Cell>
               </tr>
             )
           })}

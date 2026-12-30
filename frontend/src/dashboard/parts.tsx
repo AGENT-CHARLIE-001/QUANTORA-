@@ -134,7 +134,7 @@ export function AccountStatus({ account, onRefresh }: { account: Load<Schemas['P
           ['Account', data ? `${data.account_id}, revision ${data.account_revision}` : mark],
         ]}
       />
-      <button type="button" className={`${button} sm:ml-auto`} onClick={onRefresh}>
+      <button type="button" className={`${button} @3xl:ml-auto`} onClick={onRefresh}>
         Refresh
       </button>
     </section>
