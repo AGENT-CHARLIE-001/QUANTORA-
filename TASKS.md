@@ -1,12 +1,16 @@
 # QUANTORA · Implementation register
 
-**30 December 2026 · 8 of 35 tasks done · W04 preparation merged to main · contract draft.6, not frozen · W04 proposed and on hold**
+**30 December 2026 · 8 of 35 tasks done · W04 preparation merged to main · contract draft.6, not frozen · W04 dispatched and active**
 
 ## Dispatch log
 
 ### W04 dispatch proposal · ON HOLD · 30 December 2026
 
-**Nothing below may start.** Every row waits for Charlie's separate dispatch. Task P2-00-DISPATCH, owner CA-00, reviewer a fresh CB-R, branch `docs/claude-w04-dispatch`, base fe70c7f89d560b2b41dd668925e9b1150e0e521a. It replaces `docs/claude-w04-prep` as the coordination branch and changes documents only. Paths: COMMON.md, TASKS.md, CLAUDE.md, AGENTS.md, docs/DEVELOPMENT_PLAN.md, docs/SUBAGENT_EXECUTION_PLAN.md, docs/EVALUATION_STRATEGY.md. CB-00 also released QUANTORA-PRD, QUANTORA-Feature-Specifications, HLD, PROVIDER_ARCHITECTURE, PROVIDER_VALIDATION and TOOL_PERMISSIONS for the sentences of W04P-COMB-F1 and Q-2 only.
+**DISPATCHED on 30 December 2026. The heading keeps its old text so that links stay valid.** Charlie gave two separate approvals: merge c27ad5b55a4b76499ef7e398b1bfe1114638b953, then start Wave 04 after independent verification of main. CA-00 fast-forwarded main from fe70c7f to c27ad5b55a4b76499ef7e398b1bfe1114638b953, tree 9d4c3d92ae2a42c6ccffd30c8200381475d32b87. [Main CI run 52783661568](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/52783661568) succeeded with 1,447 tests. CB-00 verified it in W04-MERGE-CB-verdict.md, and the dispatch took effect at 21:16 IST.
+
+HOLD is lifted for P2-00-CI, P2-02-DOC, P2-01, P2-02, P2-03 and P2-06 only. **Base for all six: c27ad5b55a4b76499ef7e398b1bfe1114638b953.** CA-00 may build the combined review candidate from verified commits. Merging it into main needs a separate decision by Charlie. Still not authorised: W05, live providers, model inference, MCP, Cohere, tracing, real trading and a contract freeze. Charlie also permits CA-00 to add one new JWT_SIGNING_KEY to the owner's local .env when the approved local login needs it and no valid one exists. It is generated locally, never shown and never reused.
+
+**Record of the proposal.** Task P2-00-DISPATCH, owner CA-00, reviewer a fresh CB-R, branch `docs/claude-w04-dispatch`, base fe70c7f89d560b2b41dd668925e9b1150e0e521a. It replaces `docs/claude-w04-prep` as the coordination branch and changes documents only. Paths: COMMON.md, TASKS.md, CLAUDE.md, AGENTS.md, docs/DEVELOPMENT_PLAN.md, docs/SUBAGENT_EXECUTION_PLAN.md, docs/EVALUATION_STRATEGY.md. CB-00 also released QUANTORA-PRD, QUANTORA-Feature-Specifications, HLD, PROVIDER_ARCHITECTURE, PROVIDER_VALIDATION and TOOL_PERMISSIONS for the sentences of W04P-COMB-F1 and Q-2 only.
 
 **Preparation merge evidence.** Charlie approved the exact candidate. CA-00 fast-forwarded main from 11a630daf425059f0e0e05c556aec6dbdf6bfd47 to fe70c7f89d560b2b41dd668925e9b1150e0e521a, tree 7115b3098ba7f9c14252c264f4fa5af03f9f5099, with no squash, merge commit or edit. [Main CI run 52775086068](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/52775086068) succeeded on that commit: 727 non-database, 385 database, 7 generator and 328 frontend tests, none skipped. Its two warnings are expected: backend/tests/integration and evals/run.py do not exist yet. CB-00 verified main independently in W04P-MAIN-CB-verdict.md. All P2-00 tasks are done within their verified scope. The contract is 1.0.0-draft.6 with 15 operations and is **not frozen**.
 
@@ -108,7 +112,7 @@ A row is closed only for the part named. Runtime parts keep their owner and due 
 | FRP-F14 | Low | The automatic close did not say when its quote must be visible | CA-02 for the text, CB-02 for the test | P2-02-DOC, P2-04 |
 | FRP-F15 | Low | No case has a confirming quote older than 15 s beside a streamed price | Future streaming task | Before live use |
 
-**Coordination review.** CB-R-W04-COORD reviewed cfb56b6d89527155c03796481ab010fc585f1e24 in W04-DISPATCH-CB-R-COORD-verdict.md and requested changes. All eight findings are corrected in the commit after it and await the same reviewer.
+**Coordination review.** CB-R-W04-COORD reviewed cfb56b6d89527155c03796481ab010fc585f1e24 in W04-DISPATCH-CB-R-COORD-verdict.md and requested changes. All eight findings are corrected in c27ad5b55a4b76499ef7e398b1bfe1114638b953, which the same reviewer passed in W04-DISPATCH-CB-R-COORD-r2-verdict.md. That review added DISP-R2-F1, Low, owner CA-00: one older line implied that the owner's local file matches the example. Corrected in this update.
 
 | ID | Severity | Finding | Owner | State |
 |---|---|---|---|---|
@@ -133,13 +137,13 @@ Base for every row: main fe70c7f89d560b2b41dd668925e9b1150e0e521a. If Charlie me
 
 | Task | Owner | Reviewer | Branch | After | State |
 |---|---|---|---|---|---|
-| P2-00-CI | CA-03 | CB-R, fresh | feature/p2-00-ci-ca03 | Dispatch | HOLD |
-| P2-02-DOC | CA-02 | CB-R, fresh, not the freshness author | docs/p2-02-contract-text-ca02 | Merge of this branch | HOLD |
-| P2-01 | CA-01 | CB-R, fresh | feature/p2-01-access-ca01 | Dispatch. Review needs P2-00-CI and the W03-G2 text | HOLD |
-| P2-02 | CA-02 | CB-R, fresh | feature/p2-02-market-ca02 | Freshness and W03-G2 text of P2-02-DOC committed. The no-account answer and the new revision may follow and do not hold it. Review needs P2-00-CI | HOLD |
-| P2-03 | CA-03 | CB-R, fresh | feature/p2-03-analytics-ca03 | P2-00-CI submitted, same writer | HOLD |
-| P2-06 | CB-01 | CA-R, fresh | feature/p2-06-dashboard-cb01 | Dispatch | HOLD |
-| P2-W04-COMB | CA-00 | CB-R with no part in these tasks | feature/p2-w04-combined | All six verified | HOLD |
+| P2-00-CI | CA-03 | CB-R, fresh | feature/p2-00-ci-ca03 | Dispatch | ACTIVE |
+| P2-02-DOC | CA-02 | CB-R, fresh, not the freshness author | docs/p2-02-contract-text-ca02 | Merge of this branch | ACTIVE |
+| P2-01 | CA-01 | CB-R, fresh | feature/p2-01-access-ca01 | Dispatch. Review needs P2-00-CI and the W03-G2 text | ACTIVE |
+| P2-02 | CA-02 | CB-R, fresh | feature/p2-02-market-ca02 | Freshness and W03-G2 text of P2-02-DOC committed. The no-account answer and the new revision may follow and do not hold it. Review needs P2-00-CI | Dispatched, waits for the After column |
+| P2-03 | CA-03 | CB-R, fresh | feature/p2-03-analytics-ca03 | P2-00-CI submitted, same writer | Dispatched, waits for the After column |
+| P2-06 | CB-01 | CA-R, fresh | feature/p2-06-dashboard-cb01 | Dispatch | ACTIVE |
+| P2-W04-COMB | CA-00 | CB-R with no part in these tasks | feature/p2-w04-combined | All six verified | Dispatched, waits for the After column |
 
 ```yaml
 - task: "P2-00-CI"
@@ -201,7 +205,7 @@ No path appears twice. These lists replace the Paths column of the P2 table for 
 - *Accept:* login, bearer token and API key, scopes, revocation, ownership and dataset checks, 64 KiB body limit, rate limits, X-Request-ID, no-store, CORS, /health. A local setup step creates the learner and reviewer credentials with the migration role, because the app role can only read them and the seed's passwords are random. One defined answer for a principal without an account, using only a status and code the contract already exports for every account route, for example 403. Anything else needs draft.7 and stops the task. One shared check refuses repeated query parameters with 422 duplicate. JWT_SIGNING_KEY is blank in .env.example, has no default anywhere, and a missing or short value stops the backend. Merge P2-00-CI before making it a required Compose variable, or CI breaks.
 - *Required tests:* S01, S02, S03 for reads, S11, S14 for logs. Real handlers in a test app, HEAD on protected and limited routes, two accounts and two datasets, migration from empty and from 0002.
 - *Negative tests:* expired, wrong audience, wrong algorithm and unsigned tokens, revoked key, both credentials at once, missing scope, foreign and unknown object with the same 404, sixth login in a minute, Redis full or down gives 503 and never lifts a limit, unknown origin, a canary in a refused body that must not appear in any log.
-- *Integration:* exports the principal, clock, error mapping and query check for P2-02, P2-04, P2-05 and P2-07. The login and health routers stay in modules/access and are tested in a test-only app. main.py and routes/ belong to P2-07, which mounts them and repeats the CORS, size-limit and duplicate-parameter tests. The owner's local .env needs a JWT_SIGNING_KEY later, which only Charlie can permit.
+- *Integration:* exports the principal, clock, error mapping and query check for P2-02, P2-04, P2-05 and P2-07. The login and health routers stay in modules/access and are tested in a test-only app. main.py and routes/ belong to P2-07, which mounts them and repeats the CORS, size-limit and duplicate-parameter tests. The owner's local .env needs a JWT_SIGNING_KEY for local login. Only CA-00 may add it, as permitted above.
 
 **P2-02 · Market data.** GAP-H2 service part, Q-5 with GAP-M8, GAP-M6 replay part, GAP-M7, P200A-S1, P200A-S2, P200D-F3 if Tenacity is used. Its share of D-8 and P200D-F2 moves to P2-01 and P2-07, because it has no handler.
 - *Accept:* services for the two market reads exactly as API_CONTRACTS section 8, from stored rows only, built through the contract models. One freshness function with the stored-data rules of D-018 and an injected clock. Inactive read ports for Upstox and the NSE servers that are refused in every mode.
@@ -302,7 +306,7 @@ This is an explicit exception to the PRD requirement for a frozen response contr
 
 The verdict files in the shared QUANTORA-worktrees folder hold the evidence. A verified branch is read-only. Verdicts given after this commit are recorded there and in the combined review.
 
-**Owner's local configuration, 30 December.** After P2-00-ENV was verified, CA-00 changed seven OpenRouter model lines in the Git-ignored .env. Charlie had permitted this for CA-00 only and for this one task. It is not a standing permission, and no other session or agent may edit or read that file. Every other line is byte-identical and every activation flag is false. The Upstox limits there differed from the example until Charlie settled Q-6 on 30 December (D-019). The documented cap for a data attempt is 5 seconds. Policy allows two transient read retries through the dispatcher, and 0 is only the template value for a client's own retries.
+**Owner's local configuration, 30 December.** After P2-00-ENV was verified, CA-00 changed seven OpenRouter model lines in the Git-ignored .env. Charlie had permitted this for CA-00 only and for this one task. It is not a standing permission, and no other session or agent may edit or read that file. Every other line is byte-identical and every activation flag is false. The Upstox limits there were discussed as Q-6, which Charlie settled on 30 December in D-019. This register does not verify that file. The documented cap for a data attempt is 5 seconds. Policy allows two transient read retries through the dispatcher, and 0 is only the template value for a client's own retries.
 
 No path appears twice. compose.yaml, CI, migrations, probes and frontend manifests are unreserved and read-only. At most three writers per session at once, each in its own worktree.
 

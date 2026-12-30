@@ -1,6 +1,6 @@
 # QUANTORA · Subagent execution plan
 
-**Status, 30 December 2026 — W01 to W03 and W04 preparation merged. W04 proposed, on hold.** Use this guide with the [task register](../TASKS.md), [shared decisions](../COMMON.md), [delivery gates](DEVELOPMENT_PLAN.md) and [review protocol](REVIEW_PROTOCOL.md). The register controls exact write paths, dependencies and acceptance IDs. This plan schedules the work. A slot is a role that can be filled by a new session each wave.
+**Status, 30 December 2026 — W01 to W03 and W04 preparation merged. W04 active.** Use this guide with the [task register](../TASKS.md), [shared decisions](../COMMON.md), [delivery gates](DEVELOPMENT_PLAN.md) and [review protocol](REVIEW_PROTOCOL.md). The register controls exact write paths, dependencies and acceptance IDs. This plan schedules the work. A slot is a role that can be filled by a new session each wave.
 
 ## Command and review
 
