@@ -2,8 +2,10 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from functools import cached_property
 from itertools import pairwise
 from statistics import median
 from typing import Any, Literal
@@ -29,6 +31,7 @@ from app.modules.analytics.amounts import (
     visible,
 )
 from app.modules.analytics.position import (
+    Position,
     distinct_fills,
     executed,
     first_available,
@@ -38,6 +41,7 @@ from app.modules.rules.versions import CitedRule, effective_rule
 
 WINDOW_DAYS = 30
 MINIMUM = 5
+NEVER = datetime.max.replace(tzinfo=UTC)
 # One reason per trade. The reasons add up to the reported number of excluded trades.
 EXCLUSIONS = {
     "break_even": "Excluded, broke even: {}.",
@@ -54,55 +58,82 @@ class CitedTrade(Wire):
     evidence: References
 
 
-class _Closed:
-    """A closed trade, recalculated from distinct fills. A record that differs is refused."""
-
-    def __init__(self, cited: CitedTrade, closed_at: str) -> None:
-        trade = cited.trade
-        position = read_position(trade.fills)
-        self.gross = position.proceeds - position.cost
-        if position.bought != position.sold or self.gross != Decimal(trade.gross_pnl or "NaN"):
-            raise RecordError(f"The fills of trade {trade.trade_id} do not match its result.")
-        self.trade, self.id, self.evidence = trade, trade.trade_id, cited.evidence
-        self.entry_value = position.cost
-        self.opened, self.closed = _at(trade.opened_at), _at(closed_at)
-        self.session = session_date(trade.opened_at)
-        if self.opened != executed(position.buys[0]):
-            raise RecordError(
-                f"The opening time of trade {self.id} does not match its first purchase."
-            )
-        if self.closed != executed(position.fills[-1]):
-            raise RecordError(f"The closing time of trade {self.id} does not match its last sale.")
-
-
 def _at(instant: str) -> datetime:
     return datetime.fromisoformat(instant)
 
 
-def _openings(trade: Trade) -> set[str]:
-    """The recorded opening and the first purchase. In a wrong record they are two instants."""
-    bought = [fill.executed_at for fill in trade.fills if fill.side == "buy"]
-    return {trade.opened_at, min(bought, key=_at, default=trade.opened_at)}
+@dataclass(frozen=True)
+class _Known:
+    """One trade cut to what was known at as_of. Nothing after the cut sees the original.
+
+    The state is left out, because it may have changed later. Copies that are equal here are one
+    record, whatever happened to them afterwards.
+    """
+
+    id: str
+    segment: Segment
+    names: tuple[str, str]
+    opened_at: str | None
+    closed_at: str | None
+    gross: str | None
+    fills: tuple[Fill, ...]
+    evidence: References = field(compare=False)
+
+    @property
+    def openings(self) -> set[str]:
+        """The recorded opening, first fill and first purchase. In a sound record they are one."""
+        groups = (self.fills, [fill for fill in self.fills if fill.side == "buy"])
+        first = {min(group, key=executed).executed_at for group in groups if group}
+        return first | {self.opened_at} if self.opened_at else first
+
+    @cached_property
+    def sessions(self) -> set[str]:
+        return {session_date(time) for time in self.openings}
+
+    @cached_property
+    def opened(self) -> datetime:
+        return min(map(_at, self.openings))
+
+    @cached_property
+    def closed(self) -> datetime:
+        """The latest closing the record allows. NEVER with shares left or no recorded end."""
+        shares = {f.fill_id: f.quantity if f.side == "buy" else -f.quantity for f in self.fills}
+        left = sum(shares.values())
+        if left or not self.closed_at:
+            return NEVER
+        return max(_at(self.closed_at), *map(executed, self.fills))
 
 
-def _opened(trade: Trade) -> datetime:
-    return min(map(_at, _openings(trade)))
+def _cut(cited: CitedTrade, cutoff: datetime) -> _Known:
+    trade = cited.trade
+    closed = trade.closed_at if trade.closed_at and _at(trade.closed_at) <= cutoff else None
+    return _Known(
+        id=trade.trade_id,
+        segment=trade.segment,
+        names=(trade.instrument_id, trade.symbol),
+        opened_at=trade.opened_at if _at(trade.opened_at) <= cutoff else None,
+        closed_at=closed,
+        gross=trade.gross_pnl if closed else None,
+        fills=tuple(fill for fill in trade.fills if executed(fill) <= cutoff),
+        evidence=cited.evidence,
+    )
 
 
-def _sessions(trade: Trade) -> set[str]:
-    return set(map(session_date, _openings(trade)))
-
-
-def _ended(trade: Trade, cutoff: datetime) -> bool:
-    """Closed by the cutoff according to the record or, if that names a later time, the fills."""
-    if not trade.closed_at or _at(trade.closed_at) <= cutoff:
-        return bool(trade.closed_at)
-    shares = {
-        fill.fill_id: fill.quantity if fill.side == "buy" else -fill.quantity
-        for fill in trade.fills
-        if executed(fill) <= cutoff
-    }
-    return bool(shares) and not sum(shares.values())
+def _read_closed(trade: _Known) -> Position | None:
+    """The position of a closed trade, or None for an open one. Any other record is refused."""
+    position = read_position(trade.fills)
+    left = position.bought - position.sold
+    if not trade.opened_at or _at(trade.opened_at) != executed(position.buys[0]):
+        raise RecordError("The opening time does not match the first purchase.")
+    if not trade.closed_at:
+        if left:
+            return None
+        raise RecordError("All shares are sold, but the trade is not recorded as closed.")
+    if left or not trade.gross or position.gross != Decimal(trade.gross):
+        raise RecordError("The fills do not match the recorded result.")
+    if _at(trade.closed_at) != executed(position.fills[-1]):
+        raise RecordError("The closing time does not match the last sale.")
+    return position
 
 
 @exact
@@ -122,66 +153,71 @@ def compare_groups(
 
     trades: every trade of the account entered in the range, in both segments, open ones too. The
         range is by entry session. The segment limits the comparisons only. A repeat of the same
-        record counts once. Differing records of one trade are failed work.
+        record counts once. A record that contradicts itself or another copy is failed work.
     entries: every entry fill of the account in the range, whatever the segment. None if unknown.
         Name a session in incomplete_sessions when its fills are not all there.
     rules: every rule version of the account up to as_of. None if they could not be read.
     openings: session date to opening time. Leave out a session whose opening is unknown.
+
+    Nothing after as_of changes the result. It is cut from every input before the first use.
     """
     cutoff = _at(as_of)
     last = to_date or session_date(as_of)
     first = from_date or _days_before(last, WINDOW_DAYS - 1)
-    given: defaultdict[str, list[CitedTrade]] = defaultdict(list)
+    given: defaultdict[str, list[_Known]] = defaultdict(list)
     for cited in sorted(trades, key=lambda cited: (cited.trade.trade_id, cited.evidence)):
-        if all(cited.trade != other.trade for other in given[cited.trade.trade_id]):
-            given[cited.trade.trade_id].append(cited)
+        cut = _cut(cited, cutoff)
+        if cut.openings and cut not in given[cut.id]:
+            given[cut.id].append(cut)
+    entries = entries and [source for source in entries if visible(source, cutoff)]
+    rules = rules and [cited for cited in rules if visible(cited.source, cutoff)]
+    openings = {day: time for day, time in openings.items() if _at(time) <= cutoff}
+    incomplete_sessions = {day for day in incomplete_sessions if day <= session_date(as_of)}
+
     # Differing records of one trade all stay here, so each still blocks the pairs around it.
-    known = [c for same in given.values() for c in same if _opened(c.trade) <= cutoff]
+    known = [trade for copies in given.values() for trade in copies]
     failed: list[str] = []
     limitations: list[str] = []
-    closed: list[_Closed] = []
-    for cited in known:
-        record = cited.trade
-        if segment not in (None, record.segment) or not any(
-            first <= day <= last for day in _sessions(record)
+    closed: list[tuple[_Known, Position]] = []
+    for trade in known:
+        if segment not in (None, trade.segment) or not any(
+            first <= day <= last for day in trade.sessions
         ):
             continue
-        if len(given[record.trade_id]) > 1:
-            failed.append(f"Trade {record.trade_id} is recorded twice with different details.")
-            continue
-        if not record.closed_at or not _ended(record, cutoff):
+        if len(given[trade.id]) > 1:
+            failed.append(f"Trade {trade.id} is recorded twice with different details.")
             continue
         try:
-            closed.append(_Closed(cited, record.closed_at))
+            if position := _read_closed(trade):
+                closed.append((trade, position))
         except RecordError as error:
-            failed.append(str(error))
-    closed.sort(key=lambda t: (t.opened, t.closed, t.id))
+            failed.append(f"Trade {trade.id}: {error}")
+    closed.sort(key=lambda row: (row[0].opened, row[0].closed, row[0].id))
 
-    excluded = {trade.id: "break_even" for trade in closed if not trade.gross}
+    excluded = {trade.id: "break_even" for trade, position in closed if not position.gross}
     # Keys: did the trade, or for sizes the previous trade, win?
     holding: dict[bool, list[Decimal]] = {True: [], False: []}
     held: list[str] = []
-    for trade in closed:
-        if trade.gross:
+    for trade, position in closed:
+        if position.gross:
             microseconds = (trade.closed - trade.opened) // timedelta(microseconds=1)
-            holding[trade.gross > 0].append(Decimal(microseconds) / 1_000_000)
+            holding[position.gross > 0].append(Decimal(microseconds) / 1_000_000)
             held += trade.evidence
 
     sizes: dict[bool, list[Decimal]] = {True: [], False: []}
     paired: list[str] = []
     across = 0
-    intraday: defaultdict[str, list[Trade]] = defaultdict(list)
-    for cited in known:
-        if cited.trade.segment == "intraday":
-            for day in _sessions(cited.trade):
-                intraday[day].append(cited.trade)
-    for previous, after in pairwise(t for t in closed if t.trade.segment == "intraday"):
-        if previous.session != after.session:
+    intraday = [trade for trade in known if trade.segment == "intraday"]
+    pairs = pairwise(row for row in closed if row[0].segment == "intraday")
+    for (previous, before), (after, position) in pairs:
+        if previous.sessions != after.sessions:
             across += 1
-        elif refusal := _refusal(previous, after, intraday[after.session]):
+        elif refusal := _refusal(previous, after, intraday):
             excluded.setdefault(after.id, refusal)
+        elif not before.gross:
+            excluded.setdefault(after.id, "after_break_even")
         else:
-            sizes[previous.gross > 0].append(after.entry_value)
+            sizes[before.gross > 0].append(position.cost)
             paired += [*previous.evidence, *after.evidence]
 
     counted = Counter(excluded.values())
@@ -193,7 +229,7 @@ def compare_groups(
     frequency: list[Frequency] = []
     try:
         frequency = _frequency(
-            known, entries, rules, openings, cutoff, (first, last), incomplete_sessions, limitations
+            known, entries, rules, openings, (first, last), incomplete_sessions, limitations
         )
     except RecordError as error:
         failed.append(str(error))
@@ -215,24 +251,19 @@ def _days_before(day: str, days: int) -> str:
     return (date.fromisoformat(day) - timedelta(days)).isoformat()
 
 
-def _refusal(previous: _Closed, following: _Closed, session: Sequence[Trade]) -> str | None:
-    """Why the pair cannot be compared. session holds every intraday trade of that session."""
-    if following.opened in (previous.opened, previous.closed):
+def _refusal(previous: _Known, after: _Known, intraday: Sequence[_Known]) -> str | None:
+    """Why this pair of one session cannot be compared. intraday holds every intraday trade."""
+    if after.opened in (previous.opened, previous.closed):
         return "tie"
-    if following.opened < previous.closed:
+    # Another trade of the session, open at any instant from the previous opening to the next one,
+    # both included. A trade that closed exactly at the previous opening does not count.
+    if after.opened < previous.closed or any(
+        other.opened <= after.opened and other.closed > previous.opened
+        for other in intraday
+        if other.id not in (previous.id, after.id) and other.sessions & after.sessions
+    ):
         return "overlap"
-    for other in session:
-        if other.trade_id in (previous.id, following.id):
-            continue
-        # Open at any instant from the previous opening to the next one, both included. A trade
-        # that closed exactly at the previous opening does not count. A record and fills that
-        # differ block the longest time that either allows.
-        if _opened(other) <= following.opened and not (
-            other.closed_at
-            and max(_at(other.closed_at), *map(executed, other.fills)) <= previous.opened
-        ):
-            return "overlap"
-    return None if previous.gross else "after_break_even"
+    return None
 
 
 def _comparison(
@@ -268,11 +299,10 @@ def _group(values: Sequence[Decimal], middle: Decimal | None, places: int) -> Gr
 
 
 def _frequency(
-    trades: Sequence[CitedTrade],
+    trades: Sequence[_Known],
     entries: Sequence[Source] | None,
     rules: Sequence[CitedRule] | None,
     openings: Mapping[str, str],
-    cutoff: datetime,
     window: tuple[str, str],
     incomplete: Collection[str],
     limitations: list[str],
@@ -286,7 +316,7 @@ def _frequency(
     for source in sorted(entries, key=first_available):
         if not isinstance(source.details, Fill):
             raise TypeError("an entry source needs fill details")
-        if source.details.side == "buy" and visible(source, cutoff):
+        if source.details.side == "buy":
             cited.setdefault(source.details.fill_id, source.id)
             seen.append(source.details)
     days: defaultdict[str, list[Fill]] = defaultdict(list)
@@ -295,9 +325,9 @@ def _frequency(
     # A trade whose own entry fill is absent proves that the list has a gap.
     missing = {
         session_date(fill.executed_at)
-        for item in trades
-        for fill in item.trade.fills
-        if fill.side == "buy" and executed(fill) <= cutoff and fill.fill_id not in cited
+        for trade in trades
+        for fill in trade.fills
+        if fill.side == "buy" and fill.fill_id not in cited
     } | set(incomplete)
     rows = []
     for day in sorted(days.keys() | missing):

@@ -7,6 +7,7 @@ from functools import wraps
 
 from app.contracts.common import MAX_MONEY
 from app.contracts.investigations import Source
+from app.contracts.portfolio import Fill
 
 SIX_PLACES = Decimal("0.000001")
 
@@ -48,8 +49,9 @@ def shown_if_it_fits(value: Decimal) -> str | None:
 
 
 def visible(source: Source, at: datetime) -> bool:
-    """Observed and available by this instant."""
-    times = (source.at, source.available_at)
+    """Observed, available and, for a fill, executed by this instant."""
+    executed_at = source.details.executed_at if isinstance(source.details, Fill) else None
+    times = (source.at, source.available_at, executed_at)
     return all(datetime.fromisoformat(time) <= at for time in times if time)
 
 

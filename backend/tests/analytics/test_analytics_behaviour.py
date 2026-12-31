@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from app.contracts.investigations import Report, Source
+from app.contracts.portfolio import Fill
 from app.contracts.results import Behaviour, Comparison, Frequency, Unavailable
 from app.modules.analytics.behaviour import CitedTrade, compare_groups
 from app.modules.rules.versions import CitedRule
@@ -197,7 +198,7 @@ def test_fills_that_contradict_the_stored_result_are_failed_work() -> None:
     altered = wrong.trade.model_copy(update={"gross_pnl": "101.00"})
     result = run([wrong.model_copy(update={"trade": altered}), trade("B", "10:20", "10:30")])
     assert counts(holding(result)) == (1, 0)
-    assert len(result.failed_work) == 1 and "trade A" in result.failed_work[0]
+    assert len(result.failed_work) == 1 and "Trade A" in result.failed_work[0]
 
 
 def test_an_identical_repeat_changes_nothing() -> None:
@@ -264,11 +265,20 @@ def restated(
     return record.model_copy(update={"trade": record.trade.model_copy(update=changes)})
 
 
-@pytest.mark.parametrize("closed", ["10:09:59", "10:10:01", "12:00:01", "13:00"])
-def test_the_closing_time_must_match_the_last_sale(closed: str) -> None:
+@pytest.mark.parametrize(
+    ("closed", "problem"),
+    [
+        ("10:09:59", "The closing time does not match the last sale."),
+        ("10:10:01", "The closing time does not match the last sale."),
+        # A closing after as_of is not known yet.
+        ("12:00:01", "All shares are sold, but the trade is not recorded as closed."),
+        ("13:00", "All shares are sold, but the trade is not recorded as closed."),
+    ],
+)
+def test_the_closing_time_must_match_the_last_sale(closed: str, problem: str) -> None:
     result = run([restated(trade("A", "10:00", "10:10"), closed=at(closed))])
     assert counts(holding(result)) == (0, 0)
-    assert result.failed_work == ("The closing time of trade A does not match its last sale.",)
+    assert result.failed_work == (f"Trade A: {problem}",)
 
 
 @pytest.mark.parametrize("closed", ["11:50", "12:00"])
@@ -309,7 +319,7 @@ def test_a_trade_with_wrong_times_still_blocks_the_pair(opened: str, closed: str
     others = [trade("A", "10:18", "10:19"), trade("B", "10:28", "10:29")]
     wrong = restated(trade("X", "10:20", "10:50"), at(opened), closed and at(closed))
     result = run([*others, wrong])
-    assert len(result.failed_work) == 1 and "trade X" in result.failed_work[0]
+    assert len(result.failed_work) == 1 and "Trade X" in result.failed_work[0]
     assert counts(holding(result)) == (2, 0) and counts(sizes(result)) == (0, 0)
 
 
@@ -317,6 +327,62 @@ def test_the_earlier_of_two_opening_times_blocks_the_pair() -> None:
     others = [trade("A", "10:18", "10:19"), trade("B", "10:28", "10:29")]
     wrong = restated(trade("X", "10:35", "10:50"), at("10:25"))
     assert counts(sizes(run([*others, wrong]))) == (0, 0)
+
+
+def test_a_failed_trade_blocks_until_the_later_of_its_two_ends() -> None:
+    others = [trade("A", "10:20", "10:21"), trade("B", "10:30", "10:31")]
+    sound = trade("X", "10:00", "10:10")
+    late = run([*others, restated(sound, closed=at("10:50"))])
+    assert len(late.failed_work) == 1 and counts(sizes(late)) == (0, 0)
+    # A wrong result says nothing about time, and a repeated sale is no second sale.
+    twice = (*sound.trade.fills, sound.trade.fills[-1])
+    wrong = sound.trade.model_copy(update={"gross_pnl": "1.00", "fills": twice})
+    ended = run([*others, sound.model_copy(update={"trade": wrong})])
+    assert len(ended.failed_work) == 1 and counts(sizes(ended)) == (1, 0)
+
+
+def test_a_trade_recorded_closed_with_shares_left_is_refused_and_still_blocks() -> None:
+    others = [trade("A", "10:20", "10:21"), trade("B", "10:30", "10:31")]
+    future = restated(trade("X", "10:00", "12:30"), closed=at("10:10"))
+    # Two bought at 10, one sold at 120. The cash flow of 100 equals the recorded result.
+    fills = (fill("b", "buy", 2, "10.00", "10:00"), fill("s", "sell", 1, "120.00", "10:10"))
+    left = trade("X", "10:00", "10:10").trade.model_copy(
+        update={"fills": tuple(source.details for source in fills)}
+    )
+    for wrong in (future, CitedTrade(trade=left, evidence=("T-X",))):
+        result = run([*others, wrong])
+        assert result.failed_work == ("Trade X: The fills do not match the recorded result.",)
+        assert counts(holding(result)) == (2, 0) and counts(sizes(result)) == (0, 0)
+
+
+def test_the_first_purchase_is_found_by_time_and_not_by_text() -> None:
+    # 04:30 UTC is 10:00 in India. As text it sorts before 09:50.
+    others = [trade("A", "09:45", "09:46"), trade("B", "09:55", "09:56")]
+    first = fill("b1", "buy", 1, "10.00", "09:50").details
+    again = fill("b2", "buy", 1, "10.00", "10:00").details
+    assert isinstance(first, Fill) and isinstance(again, Fill)
+    again = again.model_copy(update={"executed_at": f"{DAY}T04:30:00Z"})
+    held = trade("X", "10:05", None).trade.model_copy(update={"fills": (again, first)})
+    result = run([*others, CitedTrade(trade=held, evidence=("T-X",))])
+    assert len(result.failed_work) == 1 and counts(sizes(result)) == (0, 0)
+
+
+def test_a_sale_before_the_purchase_counts_as_a_possible_opening() -> None:
+    others = [trade("A", "09:45", "09:46"), trade("B", "09:55", "09:56")]
+    sold = fill("s", "sell", 1, "10.00", "09:50").details
+    bought = fill("b", "buy", 2, "10.00", "10:05").details
+    held = trade("X", "10:05", None).trade.model_copy(update={"fills": (sold, bought)})
+    result = run([*others, CitedTrade(trade=held, evidence=("T-X",))])
+    assert len(result.failed_work) == 1 and counts(sizes(result)) == (0, 0)
+
+
+def test_a_failure_is_reported_when_only_the_first_purchase_lies_in_the_range() -> None:
+    sold = fill("s", "sell", 1, "10.00", "2026-12-10T10:00").details
+    bought = fill("b", "buy", 2, "10.00", "2026-12-12T10:00").details
+    record = trade("X", "2026-12-14T10:05", None).trade.model_copy(update={"fills": (sold, bought)})
+    given = [CitedTrade(trade=record, evidence=("T-X",))]
+    assert len(run(given, from_date="2026-12-12", to_date="2026-12-12").failed_work) == 1
+    assert run(given, from_date="2026-12-11", to_date="2026-12-11").failed_work == ()
 
 
 def test_a_wrong_opening_date_does_not_hide_the_failure() -> None:
@@ -337,7 +403,7 @@ def test_the_opening_time_must_match_the_first_purchase() -> None:
         result = run([restated(record, at(wrong))])
         assert counts(holding(result)) == (0, 0)
         assert result.failed_work == (
-            "The opening time of trade A does not match its first purchase.",
+            "Trade A: The opening time does not match the first purchase.",
         )
     # The same instant in another notation is no difference.
     assert counts(holding(run([restated(record, "2026-12-15T04:30:00Z")]))) == (1, 0)

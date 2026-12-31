@@ -51,7 +51,9 @@ def evaluate_strategy(
     as_of: str,
     lookup_failures: Sequence[Unassessed] = (),
 ) -> Strategy:
-    """One outcome for every trade given. The caller applies any date range before this call.
+    """One outcome for every trade entered by as_of. The caller applies any date range before.
+
+    Anything not visible at as_of is ignored. A trade whose fills all come later is left out.
 
     rules holds every version of the account that a plan names or that was effective at an entry.
     A trade that is not closed at as_of, or with an entry fill that became available only after its
@@ -61,9 +63,14 @@ def evaluate_strategy(
     cutoff = datetime.fromisoformat(as_of)
     assessments: list[TradeAssessment] = []
     unassessed = list(lookup_failures)
+    rules = [cited for cited in rules if visible(cited.source, cutoff)]
     for trade in trades:
+        fills = tuple(source for source in trade.fills if visible(source, cutoff))
+        if trade.fills and not fills:
+            continue
+        plan = trade.plan if trade.plan and visible(trade.plan, cutoff) else None
         try:
-            outcome = _assess(trade, rules, cutoff)
+            outcome = _assess(trade.model_copy(update={"fills": fills, "plan": plan}), rules)
         except RecordError as error:
             outcome = Unassessed(
                 trade_id=trade.trade_id, outcome="lookup_failed", reason=str(error)
@@ -88,10 +95,8 @@ def _fraction(numerator: int, denominator: int, empty: str) -> Fraction | Unavai
     return Fraction(numerator=numerator, denominator=denominator)
 
 
-def _assess(
-    trade: StrategyTrade, rules: Sequence[CitedRule], cutoff: datetime
-) -> TradeAssessment | Unassessed:
-    position, cited = read_cited(trade.fills, cutoff)
+def _assess(trade: StrategyTrade, rules: Sequence[CitedRule]) -> TradeAssessment | Unassessed:
+    position, cited = read_cited(trade.fills)
     if position.bought != position.sold:
         raise RecordError("The trade is not closed.")
     decision = position.buys[-1]

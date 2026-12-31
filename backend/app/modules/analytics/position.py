@@ -23,6 +23,10 @@ class Position:
     weighted_entry: Decimal
 
     @property
+    def gross(self) -> Decimal:
+        return self.proceeds - self.cost
+
+    @property
     def buys(self) -> tuple[Fill, ...]:
         return tuple(fill for fill in self.fills if fill.side == "buy")
 
@@ -82,8 +86,8 @@ def first_available(source: Source) -> tuple[datetime, str]:
     return datetime.fromisoformat(source.available_at or source.at), source.id
 
 
-def read_cited(fills: Sequence[Source], as_of: datetime) -> tuple[Position, dict[str, str]]:
-    """The position visible at as_of, and the source ID that cites each of its fills.
+def read_cited(fills: Sequence[Source]) -> tuple[Position, dict[str, str]]:
+    """The position of these fills, and the source ID that cites each of them.
 
     When a fill is given twice, the copy available first is cited.
     """
@@ -92,9 +96,8 @@ def read_cited(fills: Sequence[Source], as_of: datetime) -> tuple[Position, dict
     for source in sorted(fills, key=first_available):
         if not isinstance(source.details, Fill):
             raise TypeError("a fill source needs fill details")
-        if visible(source, as_of):
-            cited.setdefault(source.details.fill_id, source.id)
-            seen.append(source.details)
+        cited.setdefault(source.details.fill_id, source.id)
+        seen.append(source.details)
     return read_position(seen), cited
 
 

@@ -49,8 +49,10 @@ def reconstruct(
     or the report contract takes it for the plan at entry. A plan of another trade raises
     RecordError, which the caller must answer as a failed lookup.
     """
+    cutoff = datetime.fromisoformat(as_of)
+    plan = plan if plan and visible(plan, cutoff) else None
     try:
-        position, cited = read_cited(fills, datetime.fromisoformat(as_of))
+        position, cited = read_cited([source for source in fills if visible(source, cutoff)])
     except RecordError as error:
         return FailedSection(status="failed", reason=str(error))
     timeline = tuple(cited[fill.fill_id] for fill in position.fills)
@@ -62,7 +64,7 @@ def reconstruct(
             reason=f"Open quantity {left}. Select a closed trade for a full autopsy.",
             evidence=timeline,
         )
-    gross = position.proceeds - position.cost
+    gross = position.gross
     recorded = plan_at_entry(trade_id, plan, executed(position.buys[0]))
     if plan is None or recorded is None or recorded.stop is None:
         risk: Decimal | str = LATE_PLAN if plan and not recorded else NO_STOP
