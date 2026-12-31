@@ -515,6 +515,45 @@ def test_a_later_source_that_is_no_bar_is_ignored(time: str, refused: bool) -> N
             assert calculate(odd) == calculate(bars)
 
 
+def observed_later(source: Source) -> Source:
+    """Available at 11:00, but its own time is 12:30, after as_of. A fill keeps its execution."""
+    return source.model_copy(update={"at": at("12:30"), "available_at": at("11:00")})
+
+
+@pytest.mark.parametrize("function", ["F01 plan", "F02 plan", "F02 rule", "F03 rule", "F03 entry"])
+def test_a_source_dated_after_as_of_is_unknown_even_if_available_before(function: str) -> None:
+    # Bought at 11:15, so that a source available at 11:00 would count at entry.
+    fills = (fill("b", "buy", 1, "100.00", "11:15"), fill("s", "sell", 1, "90.00", "11:45"))
+    bare = StrategyTrade(trade_id="X", instrument_id="sim_abc", fills=fills, plan=None)
+    late_plan = observed_later(plan("90.00", "10:00"))
+    stricter = rule(2, "09:15", max_entries=1, earliest_entry_ist="11:30")
+    late_rule = stricter.model_copy(update={"source": observed_later(stricter.source)})
+    first = fill("e1", "buy", 1, "1.00", "10:00")
+    late_entry = observed_later(fill("e2", "buy", 1, "1.00", "10:30"))
+
+    def limits(entries: list[Source], rules: list[CitedRule]) -> object:
+        return compare_groups([], entries, rules, {}, as_of=NOON)
+
+    results: dict[str, tuple[object, object]] = {
+        "F01 plan": (
+            reconstruct("X", fills, late_plan, as_of=NOON),
+            reconstruct("X", fills, None, as_of=NOON),
+        ),
+        "F02 plan": (
+            evaluate_strategy([bare.model_copy(update={"plan": late_plan})], [rule()], as_of=NOON),
+            evaluate_strategy([bare], [rule()], as_of=NOON),
+        ),
+        "F02 rule": (
+            evaluate_strategy([bare], [rule(), late_rule], as_of=NOON),
+            evaluate_strategy([bare], [rule()], as_of=NOON),
+        ),
+        "F03 rule": (limits([first], [late_rule]), limits([first], [])),
+        "F03 entry": (limits([first, late_entry], []), limits([first], [])),
+    }
+    given, without = results[function]
+    assert given == without
+
+
 def test_a_later_rule_does_not_create_an_entry_limit() -> None:
     entries = [fill("b", "buy", 1, "1.00", "10:00")]
     later = rule(1, "12:00:01")
