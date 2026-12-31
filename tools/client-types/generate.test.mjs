@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import fs, {
+  cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync,
+} from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -106,6 +109,31 @@ test("check reports a changed or missing file and a changed contract", async (t)
   await generate(repo.root);
   repo.edit(CONTRACT, (text) => text.replace('"maxLength":500', '"maxLength":501'));
   assert.ok((await check(repo.root)).includes(`${SCHEMAS} is out of date`));
+});
+
+test("check reports an extra file", async (t) => {
+  const repo = repository(t, EXAMPLE);
+  await generate(repo.root);
+  const extra = "frontend/src/api/generated/old.ts";
+  writeFileSync(repo.path(extra), "");
+  assert.deepEqual(await check(repo.root), [`${extra} is not generated. Remove it`]);
+});
+
+test("the command exits 1 on drift and 0 without", (t) => {
+  const repo = repository(t, EXAMPLE);
+  const tool = "tools/client-types";
+  mkdirSync(repo.path(tool), { recursive: true });
+  cpSync(join(import.meta.dirname, "generate.mjs"), repo.path(`${tool}/generate.mjs`));
+  // A junction needs no extra rights on Windows. Other systems ignore the type.
+  symlinkSync(join(import.meta.dirname, "node_modules"), repo.path(`${tool}/node_modules`), "junction");
+  const run = (...options) =>
+    spawnSync(process.execPath, [repo.path(`${tool}/generate.mjs`), ...options], { encoding: "utf8" });
+  assert.equal(run().status, 0);
+  assert.equal(run("--check").status, 0);
+  repo.edit(TYPES, (text) => `${text} `);
+  const drift = run("--check");
+  assert.equal(drift.status, 1);
+  assert.match(drift.stderr, /schema\.ts is out of date/);
 });
 
 test("check writes nothing, whether it passes or fails", async (t) => {
