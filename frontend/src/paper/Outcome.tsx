@@ -21,7 +21,12 @@ function Content({ outcome, onRepeat, onRefresh }: Parameters<typeof Outcome>[0]
   const refresh = <button type="button" className={button} onClick={onRefresh}>Refresh the account</button>
 
   if (phase === 'sending') {
-    return <StatePanel kind="loading" title="Placing the simulated order">{confirmation.summary}. Stay on this page until the answer arrives.</StatePanel>
+    return (
+      <StatePanel kind="loading" title="Placing the simulated order">
+        <p>{confirmation.summary}.</p>
+        <p className="mt-1">If you open another section, the answer is shown when you come back. Do not close or reload the page before it arrives.</p>
+      </StatePanel>
+    )
   }
 
   if (phase === 'done') {

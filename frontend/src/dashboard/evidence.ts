@@ -39,10 +39,26 @@ export function fillEvidence({ sources }: Report, { fill_id, order_id }: Schemas
   return source?.id ?? null
 }
 
-/** Whether the report examined this trade at all. */
+/** Whether the report says anything about this trade by name. */
 export function covers({ workflow_results: { F01, F02 } }: Report, tradeId: string) {
   if (F01 && 'trade_id' in F01 && F01.trade_id === tradeId) return true
-  return !!F02 && 'assessments' in F02 && F02.assessments.some(({ trade_id }) => trade_id === tradeId)
+  return !!F02 && 'assessments' in F02 && [...F02.assessments, ...(F02.unassessed ?? [])].some(({ trade_id }) => trade_id === tradeId)
+}
+
+/** Why a part of the report has no result for this trade. A failed section names no trade, so it is never tied to one. */
+export function gapsFor({ workflow_results: { F01, F02 } }: Report, tradeId: string) {
+  const gaps: { title: string; reason: string; named: boolean }[] = []
+  if (F01 && 'status' in F01) gaps.push({ title: 'The trade autopsy in this report failed', reason: F01.reason, named: false })
+  if (F01 && 'open_quantity' in F01 && F01.trade_id === tradeId) {
+    gaps.push({ title: 'This trade was still open, so it has no trade autopsy', reason: F01.reason, named: true })
+  }
+  if (F02 && 'status' in F02) gaps.push({ title: 'The rule check in this report failed', reason: F02.reason, named: false })
+  const unassessed = F02 && 'assessments' in F02 ? F02.unassessed?.find(({ trade_id }) => trade_id === tradeId) : undefined
+  if (unassessed) {
+    const title = unassessed.outcome === 'lookup_failed' ? 'The rules of this trade could not be read' : 'No rule applied to this trade'
+    gaps.push({ title, reason: unassessed.reason, named: true })
+  }
+  return gaps
 }
 
 /**

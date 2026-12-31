@@ -3,7 +3,7 @@ import daily from '../../../../contracts/examples/market-candles.json'
 import instruments from '../../../../contracts/examples/market-instruments.json'
 import stale from '../../../../contracts/examples/error-409.json'
 import type { Schemas } from '../../../src/api/operations'
-import { f02Report } from '../f02'
+import { f02Report, failedF01, openF01, unassessedReport, withF01 } from '../f02'
 
 const CLOCK = '2026-12-15T12:00:00+05:30'
 const rupees = (paise: number) => (paise / 100).toFixed(2)
@@ -40,6 +40,13 @@ const position = {
   average_entry: '200.00', mark: '205.00', mark_at: '2026-12-15T10:30:00+05:30', source: 'fixture-a', unrealised_gross_pnl: '500.00',
 }
 const unpriced = { ...position, trade_id: 'trd_009', symbol: 'XYZ', segment: 'delivery', state: 'unresolved', mark: null, mark_at: null, source: null, unrealised_gross_pnl: null }
+
+const reports: Record<string, () => Schemas['Report']> = {
+  f02: f02Report,
+  unassessed: unassessedReport,
+  'f01-failed': () => withF01(failedF01),
+  'f01-open': () => withF01(openF01),
+}
 
 const check = (rule: string, actual: unknown, threshold: unknown, state = 'pass') => ({ rule, actual, threshold, state })
 
@@ -80,11 +87,11 @@ export function createServer(name: string, paper: boolean) {
           ...q001, trade_id: 'Q-002',
           fills: q001.fills.map((fill, i) => ({ ...fill, fill_id: `f2${i + 1}`, order_id: `o2${i + 1}` })),
         }
-        if (name === 'f02') return answer({ items: [q001, second], next_cursor: null })
+        if (name in reports) return answer({ items: [q001, second], next_cursor: null })
         return answer({ items: name === 'empty' ? [] : name === 'hostile' ? [hostile] : [q001], next_cursor: null })
       }
       case '/investigations/inv_001':
-        return answer(name === 'f02' ? f02Report() : completed)
+        return answer(reports[name]?.() ?? completed)
       case '/market/instruments':
         return answer({ ...instruments, replay_at: clock })
       case '/market/candles': {
@@ -117,6 +124,10 @@ export function createServer(name: string, paper: boolean) {
         })
       }
       case '/paper/orders':
+        if (name === 'late-refused') {
+          await new Promise((resolve) => setTimeout(resolve, 3000))
+          return answer(stale, 409)
+        }
         if (name === 'stale') return answer(stale, 409)
         // The first order is filled, but its answer takes 3 s. Every repeat is refused with a 401.
         if (name === 'late') {

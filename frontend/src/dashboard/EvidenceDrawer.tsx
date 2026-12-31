@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Schemas } from '../api/operations'
 import { StateMark, StatePanel } from '../shell/StatePanel'
-import { covers, evidenceFor, isReport, unfinished } from './evidence'
+import { covers, evidenceFor, gapsFor, isReport, unfinished } from './evidence'
 import { count, inr, timeText } from './format'
 import { button, Facts, FailureNotice, linkButton, Modal } from './parts'
 import type { Load } from './useRequest'
@@ -84,6 +84,22 @@ function Withheld({ count: hidden, name }: { count: number; name: string }) {
   )
 }
 
+/** The report's own reasons for what it has no result for. */
+function Gaps({ report, tradeId }: { report: Schemas['Report']; tradeId: string }) {
+  const gaps = gapsFor(report, tradeId)
+  if (gaps.length === 0) return null
+  return (
+    <div className="space-y-3 py-4">
+      {gaps.map(({ title, reason, named }) => (
+        <StatePanel key={title} kind="unavailable" title={title}>
+          <p>{reason}</p>
+          {!named && <p className="mt-1">The report does not say which trade this was about.</p>}
+        </StatePanel>
+      ))}
+    </div>
+  )
+}
+
 function ReportView({ report, trade, focusSource }: { report: Schemas['Report']; trade: Schemas['Trade']; focusSource: string | null }) {
   const [target, setTarget] = useState({ id: focusSource })
   const sources = useRef<HTMLUListElement>(null)
@@ -106,6 +122,7 @@ function ReportView({ report, trade, focusSource }: { report: Schemas['Report'];
 
   return (
     <>
+      <Gaps report={report} tradeId={trade.trade_id} />
       <Section title="Findings">
         {findings.length > 0 && (
           <ul className="divide-y divide-rule border border-rule">
@@ -224,7 +241,17 @@ export function EvidenceDrawer({
             )}
             {investigation.state === 'ready' &&
               (isReport(investigation.data) ? (
-                <StatePanel kind="unavailable" title="The loaded investigation does not cover this trade" />
+                <>
+                  <StatePanel
+                    kind="unavailable"
+                    title={
+                      gapsFor(investigation.data, tradeId).length
+                        ? 'The loaded investigation names no result for this trade'
+                        : 'The loaded investigation does not cover this trade'
+                    }
+                  />
+                  <Gaps report={investigation.data} tradeId={tradeId} />
+                </>
               ) : (
                 <StatePanel kind="unavailable" title="There is no report yet">{unfinished(investigation.data)}</StatePanel>
               ))}

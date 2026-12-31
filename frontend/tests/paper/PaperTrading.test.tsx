@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode, Suspense, startTransition, use } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createClient } from '../../src/api/client'
 import type { Schemas } from '../../src/api/operations'
@@ -559,4 +561,259 @@ describe('confirmation', () => {
     await waitFor(() => expect(cash()).toHaveTextContent('₹1,00,500.00'))
     expect(await screen.findByText('ord_009')).toBeVisible()
   })
+})
+
+describe('an answer that arrives while no paper screen is open', () => {
+  const REPEAT = 'Send the same confirmation again'
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  /** The account of the server moves on when it fills an order, whoever is watching. */
+  function away() {
+    const answers: ReturnType<typeof later>[] = []
+    let filled = false
+    const backend = server({
+      'GET /portfolio': () => json(filled ? account({ account_revision: 8, cash: '80000.00' }) : account()),
+      'POST /paper/orders': () => {
+        answers.push(later())
+        return answers.at(-1)!.response
+      },
+    })
+    const open = () => render(<StrictMode><PaperTrading client={backend.client} /></StrictMode>)
+    const answer = async (attempt: number, response: Response) => {
+      if (response.status === 201) filled = true
+      answers[attempt]!.release(response)
+      await settle()
+    }
+    return { ...backend, open, answer, orders: () => backend.to('POST /paper/orders') }
+  }
+  const filled = () => json(receipt, 201)
+  const RECEIPT = /ord_008.*trd_008.*fill_008/
+  const NOT_PLACED = /The order was not placed.*Refused by the server/
+  const STALE = /The preview is out of date.*Refused by the server/
+  const UNKNOWN = /The outcome is unknown/
+  const answers: [string, () => Response, RegExp][] = [
+    ['a 201', filled, RECEIPT],
+    ['a 409', () => refuse(409, 'PREVIEW_STALE'), STALE],
+    ['a 401', () => refuse(401, 'UNAUTHENTICATED'), NOT_PLACED],
+    ['a 500', () => refuse(500, 'INTERNAL'), UNKNOWN],
+  ]
+  const result = () => screen.getByRole('region', { name: 'Preview' })
+
+  test.each(answers)('%s to the only attempt is shown on return', async (_, reply, text) => {
+    const { open, answer, orders } = away()
+    const first = open()
+    await confirmOnce()
+    first.unmount()
+    await answer(0, reply())
+    open()
+    expect(result()).toHaveTextContent(text)
+    expect(screen.queryByText('No order has been checked')).toBeNull()
+    await settle()
+    expect(result()).toHaveTextContent(text)
+    expect(orders()).toHaveLength(1)
+    expect(window.localStorage.length + window.sessionStorage.length).toBe(0)
+    expect(document.cookie).toBe('')
+  })
+
+  test('the account is read again when the receipt is shown', async () => {
+    const { open, answer, to } = away()
+    const first = open()
+    await confirmOnce()
+    first.unmount()
+    await answer(0, filled())
+    const before = to('GET /portfolio').length
+    open()
+    const figures = within(screen.getByRole('region', { name: 'Account' }))
+    await waitFor(() => expect(figures.getByText('Cash').nextElementSibling).toHaveTextContent('₹80,000.00'))
+    expect(to('GET /portfolio').length).toBeGreaterThan(before)
+  })
+
+  test.each([
+    ...answers.slice(0, 2),
+    ['a 401', () => refuse(401, 'UNAUTHENTICATED'), UNKNOWN],
+    ['a 500', () => refuse(500, 'INTERNAL'), UNKNOWN],
+  ] as typeof answers)('%s to a repeat is shown on return', async (_, reply, text) => {
+    const { open, answer, orders } = away()
+    const first = open()
+    await confirmOnce()
+    await answer(0, refuse(500, 'INTERNAL'))
+    await user.click(button(REPEAT))
+    first.unmount()
+    await answer(1, reply())
+    open()
+    expect(result()).toHaveTextContent(text)
+    expect(screen.queryByText(/The order was not placed/)).toBeNull()
+    expect(orders()).toHaveLength(2)
+    expect(orders()[1]!.key).toBe(orders()[0]!.key)
+  })
+
+  test.each([
+    ['a 409', () => refuse(409, 'PREVIEW_CONSUMED')],
+    ['a 401', () => refuse(401, 'UNAUTHENTICATED')],
+    ['a 500', () => refuse(500, 'INTERNAL')],
+  ])('a receipt wins over %s to the other attempt, in either order', async (_, reply) => {
+    for (const receiptFirst of [true, false]) {
+      const { open, answer } = away()
+      const first = open()
+      await confirmOnce()
+      first.unmount()
+      const second = open()
+      await screen.findByText('acct_demo, revision 7')
+      await user.click(button(REPEAT))
+      second.unmount()
+      if (receiptFirst) await answer(0, filled())
+      await answer(1, reply())
+      if (!receiptFirst) await answer(0, filled())
+      const third = open()
+      expect(result()).toHaveTextContent(RECEIPT)
+      expect(screen.queryByText(/not placed|outcome is unknown|already used/)).toBeNull()
+      third.unmount()
+    }
+  })
+
+  test('a result is shown once, and a later order is neither blocked nor replaced by it', async () => {
+    const { open, answer, orders } = away()
+    const first = open()
+    await confirmOnce()
+    first.unmount()
+    await answer(0, refuse(401, 'UNAUTHENTICATED'))
+    const second = open()
+    expect(result()).toHaveTextContent(NOT_PLACED)
+    second.unmount()
+    const third = open()
+    expect(screen.getByText('No order has been checked')).toBeVisible()
+    await confirmOnce()
+    expect(orders()).toHaveLength(2)
+    expect(orders()[1]!.key).not.toBe(orders()[0]!.key)
+    third.unmount()
+    await answer(1, json({ ...receipt, order_id: 'ord_009' }, 201))
+    open()
+    expect(result()).toHaveTextContent('ord_009')
+  })
+
+  test('a new order can follow on the screen that shows the old result', async () => {
+    const { open, answer, orders } = away()
+    const first = open()
+    await confirmOnce()
+    first.unmount()
+    await answer(0, refuse(401, 'UNAUTHENTICATED'))
+    const second = open()
+    await confirmOnce()
+    await answer(1, refuse(500, 'INTERNAL'))
+    expect(result()).toHaveTextContent(UNKNOWN)
+    second.unmount()
+    open()
+    expect(result()).toHaveTextContent(UNKNOWN)
+    expect(orders()).toHaveLength(2)
+  })
+
+  test.each(answers)('%s is never shown under another client', async (_, reply, text) => {
+    const { open, answer } = away()
+    const first = open()
+    await confirmOnce()
+    first.unmount()
+    await answer(0, reply())
+    const other = render(<StrictMode><PaperTrading client={server().client} /></StrictMode>)
+    await settle()
+    expect(screen.getByText('No order has been checked')).toBeVisible()
+    other.unmount()
+    open()
+    expect(result()).toHaveTextContent(text)
+  })
+
+  test('a drawing that React throws away does not use the result up', async () => {
+    const { client, open, answer } = away()
+    const first = open()
+    await confirmOnce()
+    first.unmount()
+    await answer(0, filled())
+    const never = new Promise<never>(() => {})
+    const Waits = () => use(never)
+    const box = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(box)
+    await act(async () => root.render(<Suspense fallback="Waiting"><PaperTrading client={client} /><Waits /></Suspense>))
+    expect(screen.getByText('Waiting')).toBeVisible()
+    await act(async () => root.unmount())
+    box.remove()
+    open()
+    expect(result()).toHaveTextContent(RECEIPT)
+  })
+
+  test('an answer between drawing the screen and showing it is not lost', async () => {
+    const { client, open, answer } = away()
+    const first = open()
+    await confirmOnce()
+    first.unmount()
+    // A transition is drawn in slices, and other work runs between them.
+    const drawn: string[] = []
+    const Slow = ({ name }: { name: number }) => {
+      if (name === 0 && !drawn.length) void answer(0, filled())
+      drawn.push(document.querySelector('[aria-label="Preview"]') ? 'committed' : 'pending')
+      now += 10
+      return null
+    }
+    const box = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(box)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+    try {
+      startTransition(() => root.render(<><PaperTrading client={client} />{Array.from({ length: 60 }, (_, i) => <Slow key={i} name={i} />)}</>))
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(box).toHaveTextContent(RECEIPT)
+      expect(new Set(drawn)).toEqual(new Set(['pending']))
+      root.unmount()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    } finally {
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+      box.remove()
+    }
+    open()
+    expect(screen.getByText('No order has been checked')).toBeVisible()
+  })
+
+  test('while an order is on its way, the screen says that leaving is safe and reloading is not', async () => {
+    const { open } = away()
+    open()
+    await confirmOnce()
+    expect(result()).toHaveTextContent('Placing the simulated order')
+    expect(result()).not.toHaveTextContent('Stay on this page')
+    expect(result()).toHaveTextContent('If you open another section, the answer is shown when you come back.')
+    expect(result()).toHaveTextContent('Do not close or reload the page')
+  })
+})
+
+test('fast clicks on the repeat button send one request', async () => {
+  let attempts = 0
+  const { client, to } = server({ 'POST /paper/orders': () => (attempts++ ? later().response : refuse(500, 'INTERNAL')) })
+  render(<PaperTrading client={client} />)
+  await confirmOnce()
+  const again = await screen.findByRole('button', { name: 'Send the same confirmation again' })
+  // All three reach the same button before React draws again.
+  act(() => {
+    fireEvent.click(again)
+    fireEvent.click(again)
+    fireEvent.click(again)
+  })
+  expect(await screen.findByText('Placing the simulated order')).toBeVisible()
+  expect(to('POST /paper/orders')).toHaveLength(2)
+})
+
+test('a second open screen cannot send another order while the first one is unsettled', async () => {
+  const answer = later()
+  const { client, to } = server({ 'POST /paper/orders': () => answer.response })
+  const box = () => document.body.appendChild(document.createElement('div'))
+  const one = render(<PaperTrading client={client} />, { container: box() })
+  await openConfirmation()
+  // The second screen prepares its own order. The first one is hidden so that the helpers find one screen.
+  const place = button(PLACE)
+  one.container.remove()
+  const two = render(<PaperTrading client={client} />, { container: box() })
+  await openConfirmation()
+  document.body.append(one.container)
+  fireEvent.click(place)
+  await within(one.container).findByText('Placing the simulated order')
+  fireEvent.click(within(two.container).getByRole('button', { name: PLACE }))
+  expect(within(two.container).getByText('The outcome is unknown')).toBeVisible()
+  expect(to('POST /paper/orders')).toHaveLength(1)
+  await act(async () => answer.release(refuse(500, 'INTERNAL')))
+  expect(await within(one.container).findByText('The outcome is unknown')).toBeVisible()
+  expect(screen.queryByText('Placing the simulated order')).toBeNull()
 })

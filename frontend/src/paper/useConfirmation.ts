@@ -23,19 +23,18 @@ export type Outcome = { confirmation: Confirmation } & (
 )
 
 /**
- * Confirmations without a certain answer. They outlive the screen, so that leaving the page does
- * not lose the only key that can settle them. In memory only, and gone with the client.
+ * What a client still has to be told: a confirmation without a certain answer, as unknown, or the
+ * answer that settled it, until a screen has shown that. It outlives the screen, so that leaving the
+ * page loses neither the key nor the answer. In memory only, and gone with the client.
  */
-const unsettled = new WeakMap<Client, Confirmation>()
+const kept = new WeakMap<Client, Outcome>()
 
 /** The mounted screens. The answer to a confirmation can arrive after the screen that sent it is gone. */
 const screens = new Set<(from: Client, settled: Outcome) => void>()
 
 export function useConfirmation(client: Client, onReceipt: () => void) {
-  const [outcome, setOutcome] = useState<Outcome | null>(() => {
-    const confirmation = unsettled.get(client)
-    return confirmation ? { phase: 'unknown', confirmation } : null
-  })
+  // Only read here: React may draw a screen twice, or throw the drawing away.
+  const [outcome, setOutcome] = useState<Outcome | null>(() => kept.get(client) ?? null)
   // The same value without waiting for a render, which is too late for the second click of a double click.
   const current = useRef(outcome)
   const show = (next: Outcome | null) => {
@@ -43,7 +42,11 @@ export function useConfirmation(client: Client, onReceipt: () => void) {
     setOutcome(next)
   }
 
-  // A layout effect, so that no answer can arrive between the first render and listening.
+  // Layout effects run only for a screen that is really shown.
+  useLayoutEffect(() => {
+    if (outcome && outcome.phase !== 'unknown' && kept.get(client) === outcome) kept.delete(client)
+  }, [client, outcome])
+
   useLayoutEffect(() => {
     const listen = (from: Client, settled: Outcome) => {
       const shown = current.current
@@ -52,16 +55,18 @@ export function useConfirmation(client: Client, onReceipt: () => void) {
       if (settled.phase === 'done') onReceipt()
     }
     screens.add(listen)
+    // An answer can arrive between drawing this screen and listening.
+    const missed = kept.get(client)
+    if (missed && missed.phase !== 'unknown') listen(client, missed)
     return () => void screens.delete(listen)
   })
 
   async function send(confirmation: Confirmation) {
-    unsettled.set(client, confirmation)
+    kept.set(client, { phase: 'unknown', confirmation })
     show({ phase: 'sending', confirmation })
-    // A late answer to an older confirmation must not settle a newer one.
-    const isOpen = () => unsettled.get(client) === confirmation
     const publish = (settled: Outcome) => {
-      if (isOpen()) unsettled.delete(client)
+      // A late answer to an older confirmation must not settle a newer one.
+      if (kept.get(client)?.confirmation === confirmation) kept.set(client, settled)
       screens.forEach((listen) => listen(client, settled))
     }
     try {
@@ -72,7 +77,8 @@ export function useConfirmation(client: Client, onReceipt: () => void) {
       publish({ phase: 'done', confirmation, receipt })
     } catch (error) {
       // Another attempt with the same key already settled it.
-      if (!isOpen()) return
+      const open = kept.get(client)
+      if (open?.confirmation !== confirmation || open.phase !== 'unknown') return
       const failure = toFailure(error)
       // The server looks up a stored receipt before it answers 409. Any other refusal, such as a
       // 401, is only about its own attempt, so it settles nothing once there was more than one.
@@ -88,6 +94,9 @@ export function useConfirmation(client: Client, onReceipt: () => void) {
     confirm: (previewId: string, summary: string) => {
       const phase = current.current?.phase
       if (phase === 'sending' || phase === 'unknown') return
+      // Another open screen may have sent an order that is not settled yet.
+      const open = kept.get(client)
+      if (open?.phase === 'unknown') return show(open)
       void send({ previewId, summary, key: crypto.randomUUID(), repeated: false })
     },
     repeat: () => {

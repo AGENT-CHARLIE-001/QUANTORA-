@@ -1,9 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Schemas } from '../../src/api/operations'
 import { Dashboard } from '../../src/dashboard/Dashboard'
-import { candlesFor, chart, example, f02Report, init, json, later, minuteBars, observers, portfolio, q001, refuse, serve } from './support'
+import { candlesFor, chart, example, f02Report, failedF01, init, json, later, minuteBars, observers, openF01, portfolio, q001, refuse, serve, unassessedReport, withF01 } from './support'
 import type { Call } from './support'
 
 vi.mock('echarts/core', async (original) => ({
@@ -540,6 +540,83 @@ describe('Q-001', () => {
     expect(drawer.queryByText('Loss beyond the plan')).toBeNull()
     expect(drawer.queryByRole('heading', { name: 'Hypothetical sale at the stop' })).toBeNull()
     expect(sourceIds(dialog)).toEqual(['E4', 'E5'])
+  })
+
+  const UNNAMED = 'The report does not say which trade this was about.'
+
+  test('a trade left out of the rule check shows its own reason, and no other one', async () => {
+    const { dialog, drawer } = await openEvidence(unassessedReport())
+    const gap = drawer.getByText('The rules of this trade could not be read').closest('[role]')!
+    expect(gap).toHaveTextContent('The rule lookup timed out.')
+    expect(dialog).not.toHaveTextContent('No rule version was effective at entry.')
+    expect(dialog).not.toHaveTextContent(/does not cover this trade/)
+    expect(dialog).not.toHaveTextContent('₹2,000.00')
+    expect(drawer.queryByRole('heading', { name: 'Rule check of this trade' })).toBeNull()
+  })
+
+  test('a trade without an active rule says so', async () => {
+    const report = unassessedReport()
+    ;(report.workflow_results.F02 as Schemas['Strategy']).unassessed!.forEach((entry) => {
+      entry.trade_id = entry.trade_id === 'Q-001' ? 'T-201' : 'Q-001'
+    })
+    const { dialog, drawer } = await openEvidence(report)
+    const gap = drawer.getByText('No rule applied to this trade').closest('[role]')!
+    expect(gap).toHaveTextContent('No rule version was effective at entry.')
+    expect(dialog).not.toHaveTextContent('The rule lookup timed out.')
+  })
+
+  test('the reasons of unassessed trades stay away from an assessed one', async () => {
+    const { dialog } = await openEvidence(unassessedReport(), 'Q-002')
+    expect(dialog).not.toHaveTextContent('The rule lookup timed out.')
+    expect(dialog).not.toHaveTextContent('No rule version was effective at entry.')
+  })
+
+  test.each(['Q-001', 'Q-002'])('a failed F01 shows its reason to %s without tying it to that trade', async (trade) => {
+    const { drawer } = await openEvidence(withF01(failedF01), trade)
+    const gap = drawer.getByText('The trade autopsy in this report failed').closest('[role]')!
+    expect(gap).toHaveTextContent('The trade could not be read.')
+    expect(gap).toHaveTextContent(UNNAMED)
+  })
+
+  test('a failed F01 also shows its reason to a trade that the report does not name', async () => {
+    const report = withF01(failedF01)
+    const strategy = report.workflow_results.F02 as Schemas['Strategy']
+    strategy.assessments.find(({ trade_id }) => trade_id === 'Q-001')!.trade_id = 'Q-003'
+    render(<Dashboard client={serve().client} investigation={report} />)
+    await openQ001()
+    await user.click(await screen.findByRole('button', { name: 'Show evidence' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('The loaded investigation names no result for this trade')).toBeVisible()
+    expect(dialog).toHaveTextContent('The trade could not be read.')
+    expect(dialog).toHaveTextContent(UNNAMED)
+    expect(dialog).not.toHaveTextContent('₹')
+  })
+
+  test('a failed rule check shows its reason beside the findings of F01', async () => {
+    const { drawer } = await openEvidence({ ...example('q-001-partial'), investigation_id: 'inv_001' })
+    const gap = drawer.getByText('The rule check in this report failed').closest('[role]')!
+    expect(gap).toHaveTextContent('The strategy rules could not be read in time.')
+    expect(drawer.getByText('Loss beyond the plan').closest('li')).toHaveTextContent('₹2,500.00')
+  })
+
+  test('an F01 about an open trade shows its reason under that trade only', async () => {
+    const own = await openEvidence(withF01(openF01))
+    const gap = own.drawer.getByText('This trade was still open, so it has no trade autopsy').closest('[role]')!
+    expect(gap).toHaveTextContent(openF01.reason)
+    expect(gap).not.toHaveTextContent(UNNAMED)
+    cleanup()
+    const other = await openEvidence(withF01(openF01), 'Q-002')
+    expect(other.dialog).not.toHaveTextContent(openF01.reason)
+  })
+
+  test('an unknown rule amount is unavailable and never zero', async () => {
+    const { drawer } = await openEvidence({ ...example('q-001-missing-stop'), investigation_id: 'inv_001' })
+    const rule = within(drawer.getByRole('heading', { name: 'Rule check of this trade' }).closest('section')!)
+    expect(rule.getByText('Result').nextElementSibling).toHaveTextContent('Unknown')
+    expect(rule.getByText('This trade').nextElementSibling).toHaveTextContent(/^Unavailable$/)
+    expect(rule.getByText('Limit').nextElementSibling).toHaveTextContent('₹1,000.00')
+    expect(rule.getByText('Above the limit').nextElementSibling).toHaveTextContent(/^Unavailable$/)
+    expect(rule.getByText('No recorded stop at entry.')).toBeVisible()
   })
 
   test('the full Q-001 report withholds nothing', async () => {

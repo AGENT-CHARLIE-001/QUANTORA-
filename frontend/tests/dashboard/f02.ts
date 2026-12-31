@@ -30,3 +30,25 @@ export function f02Report(): Schemas['Report'] {
   // JSON imports have wide types. The client validates the report in every use.
   return built as unknown as Schemas['Report']
 }
+
+/** The same report with Q-001 left unassessed, beside another trade that has its own reason. */
+export function unassessedReport(): Schemas['Report'] {
+  const report = f02Report()
+  const strategy = report.workflow_results.F02 as Schemas['Strategy']
+  strategy.assessments = strategy.assessments.filter(({ trade_id }) => trade_id !== 'Q-001')
+  strategy.unassessed = [
+    { trade_id: 'Q-001', outcome: 'lookup_failed', reason: 'The rule lookup timed out.' },
+    { trade_id: 'T-201', outcome: 'no_applicable_rule', reason: 'No rule version was effective at entry.' },
+  ]
+  strategy.coverage = { numerator: 1, denominator: 3 }
+  strategy.compliance = { numerator: 0, denominator: 1 }
+  return report
+}
+
+/** The two-trade report with an F01 section that has no result. */
+export function withF01(F01: Schemas['OpenTrade'] | Schemas['FailedSection']): Schemas['Report'] {
+  const report = f02Report()
+  return { ...report, workflows: ['F01', 'F02'], workflow_results: { ...report.workflow_results, F01 } }
+}
+export const failedF01: Schemas['FailedSection'] = { status: 'failed', reason: 'The trade could not be read.' }
+export const openF01: Schemas['OpenTrade'] = { trade_id: 'Q-001', open_quantity: 100, reason: 'The position was still open at the replay time.', evidence: ['E4'] }
