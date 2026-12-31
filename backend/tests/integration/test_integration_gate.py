@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from psycopg import errors
 from sqlalchemy import Engine, func, insert, select, text
-from sqlalchemy.exc import IntegrityError, ProgrammingError
+from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.engine import session_factory
@@ -73,6 +73,19 @@ def test_cleanup_after_an_error_removes_only_its_own_rows(setup_engine: Engine) 
         assert counts(setup_engine) == before
 
 
+def test_cleanup_gives_up_on_a_session_left_open(setup_engine: Engine) -> None:
+    with tagged_rows(setup_engine) as mine:
+        for table in ("principals", "datasets", "accounts"):
+            mine.add(table)
+        with setup_engine.connect() as left_open:
+            # The server ends this session, so a cleanup without a limit fails here, not hangs.
+            left_open.execute(text("SET idle_in_transaction_session_timeout = '30s'"))
+            left_open.execute(insert(TABLES["threads"]).values(rows(mine.tag)["threads"]))
+            with pytest.raises(OperationalError) as refused:
+                mine.remove()
+            assert isinstance(refused.value.orig, errors.LockNotAvailable)
+
+
 def test_setup_refuses_rows_it_does_not_own(setup_rows: SetupRows) -> None:
     with pytest.raises(AssertionError, match="must contain setup_rows.tag"):
         setup_rows.add("datasets", dataset_id="other")
@@ -105,11 +118,7 @@ def run_child(tmp_path: Path, source: str, *options: str) -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
-def test_strict_run_fails_when_a_passing_run_is_incomplete(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setenv("QUANTORA_DB_TESTS_STRICT", "1")
-    source = f"""
+INCOMPLETE = f"""
 {PASSING}
 @pytest.mark.skip
 def test_skip(): pass
@@ -118,9 +127,32 @@ def test_xfail(): assert False
 @pytest.mark.xfail
 def test_xpass(): pass
 """
-    status, output = run_child(tmp_path, source)
-    assert "1 passed, 1 skipped, 1 xfailed, 1 xpassed" in output
-    assert status == 1 and "Strict run: 3 tests" in output
+DESELECTED = f"""
+{PASSING}
+def test_broken(): assert False
+"""
+
+
+@pytest.mark.parametrize(
+    ("source", "options", "summary", "strict"),
+    [
+        (INCOMPLETE, [], "1 passed, 1 skipped, 1 xfailed, 1 xpassed", "Strict run: 3 tests"),
+        (DESELECTED, ["-k", "test_it"], "1 passed, 1 deselected", "Strict run: 1 tests"),
+    ],
+    ids=["skipped", "deselected"],
+)
+def test_strict_run_fails_when_a_passing_run_is_incomplete(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    source: str,
+    options: list[str],
+    summary: str,
+    strict: str,
+) -> None:
+    monkeypatch.setenv("QUANTORA_DB_TESTS_STRICT", "1")
+    status, output = run_child(tmp_path, source, *options)
+    assert summary in output
+    assert status == 1 and strict in output
 
 
 def test_unreachable_server_is_an_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -138,6 +170,18 @@ def test_wrong_role_is_an_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     assert "code under test must connect as quantora_app" in output
 
 
+@pytest.mark.parametrize("name", [None, "some_other_database"], ids=["unset", "wrong"])
+def test_every_test_needs_the_disposable_database(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str | None
+) -> None:
+    monkeypatch.delenv("QUANTORA_DISPOSABLE_DB")
+    if name:
+        monkeypatch.setenv("QUANTORA_DISPOSABLE_DB", name)
+    status, output = run_child(tmp_path, PASSING)
+    assert status == 1 and "1 error" in output
+    assert "Set QUANTORA_DISPOSABLE_DB to a throwaway" in output
+
+
 @pytest.mark.parametrize("variable", ["PGPASSWORD", "QUANTORA_MIGRATOR_PASSWORD"])
 def test_failed_login_never_prints_the_password(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, variable: str
@@ -151,7 +195,7 @@ def test_failed_login_never_prints_the_password(
 
 ENVIRONMENT = """
 import os
-def test_compare(): assert os.environ.get("QUANTORA_DISPOSABLE_DB") == "other"
+def test_compare(): assert os.environ.get("NOT_SET") == "other"
 def test_missing(): os.environ["NOT_SET"]
 def test_local():
     everything = os.environ
@@ -160,8 +204,12 @@ def test_local():
 
 
 @pytest.mark.parametrize(
-    ("source", "message"),
-    [(ENVIRONMENT, "3 failed"), (FAILING, "Set QUANTORA_DISPOSABLE_DB to a throwaway")],
+    ("source", "unset", "message"),
+    [
+        (ENVIRONMENT, "NOT_SET", "3 failed"),
+        # CBRCI-F1 appeared with the variable unset. A wrong value did not show it.
+        (FAILING, "QUANTORA_DISPOSABLE_DB", "Set QUANTORA_DISPOSABLE_DB to a throwaway"),
+    ],
     ids=["test", "fixture"],
 )
 @pytest.mark.parametrize("options", OUTPUT_OPTIONS, ids=" ".join)
@@ -169,14 +217,19 @@ def test_failure_that_involves_the_environment_never_prints_it(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     source: str,
+    unset: str,
     message: str,
     options: list[str],
 ) -> None:
+    monkeypatch.setenv("JWT_SIGNING_KEY", CANARY)
     monkeypatch.setenv("AAA_SECRET", CANARY)  # Sorted or not, long output is not cut before it.
-    monkeypatch.setenv("QUANTORA_DISPOSABLE_DB", "some_other_database")
+    monkeypatch.delenv(unset, raising=False)
     status, output = run_child(tmp_path, source, *options)
-    assert status == 1 and message in output
-    assert CANARY not in output
+    # The child must sign in, so the two passwords are the real ones. Name a leak, never show it.
+    names = ("PGPASSWORD", "QUANTORA_MIGRATOR_PASSWORD", "JWT_SIGNING_KEY", "AAA_SECRET")
+    leaked = [name for name in names if os.environ[name] in output]
+    if leaked or status != 1 or message not in output:
+        pytest.fail(f"exit {status}, printed the value of {leaked}", pytrace=False)
 
 
 def test_failing_test_leaves_no_rows(setup_engine: Engine, tmp_path: Path) -> None:

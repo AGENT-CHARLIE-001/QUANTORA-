@@ -25,9 +25,11 @@ its primary key. Seeded rows therefore cannot be added, changed or removed here.
 the rows added, plus everything belonging to an account added here, so let application code write
 only for such an account. Leftover rows that still refer to a removed one make cleanup fail loudly.
 
-QUANTORA_DISPOSABLE_DB must name the connected database, and QUANTORA_MIGRATOR_PASSWORD holds the
-setup password. CI also passes a random JWT_SIGNING_KEY. With QUANTORA_DB_TESTS_STRICT set, a skip
-or an expected failure fails the run. pytest itself fails when nothing is collected.
+QUANTORA_DISPOSABLE_DB must name the connected database for every test, and
+QUANTORA_MIGRATOR_PASSWORD holds the setup password. CI also passes a random JWT_SIGNING_KEY. With
+QUANTORA_DB_TESTS_STRICT set, a skipped or deselected test or an expected failure fails the run.
+pytest itself fails when nothing is collected. Setup waits at most 10 seconds for a lock, so close
+every session, or cleanup fails and leaves the rows.
 Never put os.environ or a value read from it inside an assert.
 The commands are in .github/workflows/offline.yml, step "Check private services".
 """
@@ -40,7 +42,7 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import Engine, Table, delete, insert, or_, select, text, tuple_, update
+from sqlalchemy import Connection, Engine, Table, delete, insert, or_, select, text, tuple_, update
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
@@ -53,18 +55,29 @@ from tests.db.world import Row, rows
 TABLES = Base.metadata.tables
 
 # A failing test that touches os.environ would otherwise print every password in it. Copies such as
-# dict(os.environ) are not covered, so never keep one in a test.
+# dict(os.environ) are not covered, so never keep one in a test. For the same reason no test in this
+# process can notice application code that prints os.environ: run such a test in a child process
+# without this conftest, or look for a value the code read itself.
 setattr(type(os.environ), "__repr__", lambda _: "environ(values hidden)")  # noqa: B010
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
     reporter = session.config.pluginmanager.get_plugin("terminalreporter")
     assert isinstance(reporter, pytest.TerminalReporter)
-    outcomes = ("skipped", "xfailed", "xpassed")
+    outcomes = ("skipped", "deselected", "xfailed", "xpassed")
     incomplete = sum(len(reporter.stats.get(outcome, [])) for outcome in outcomes)
     if incomplete and os.environ.get("QUANTORA_DB_TESTS_STRICT"):
-        reporter.write_line(f"\nStrict run: {incomplete} tests skipped or expected to fail")
+        reporter.write_line(f"\nStrict run: {incomplete} tests skipped, deselected or xfail")
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+def _require_disposable(connection: Connection) -> None:
+    database = connection.scalar(text("SELECT current_database()"))
+    if os.environ.get("QUANTORA_DISPOSABLE_DB") != database:
+        pytest.fail(
+            "These tests commit rows. Set QUANTORA_DISPOSABLE_DB to a throwaway database name",
+            pytrace=False,
+        )
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -72,6 +85,7 @@ def seeded_database_as_app() -> None:
     """Prove what every test here relies on."""
     engine = create_sync_engine(URL, poolclass=NullPool, connect_args={"connect_timeout": 10})
     with engine.connect() as connection:
+        _require_disposable(connection)
         role = connection.scalar(text("SELECT current_user"))
         assert role == "quantora_app", "code under test must connect as quantora_app"
         stored = connection.execute(select(Dataset.dataset_id, Dataset.content_hash)).all()
@@ -98,7 +112,11 @@ def setup_engine(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Engine]:
         pytest.fail("setup_rows needs QUANTORA_MIGRATOR_PASSWORD", pytrace=False)
     service = tmp_path_factory.mktemp("setup") / "pg_service.conf"
     service.touch(mode=0o600)
-    options = {"service": "quantora_setup", "connect_timeout": 10}
+    options = {
+        "service": "quantora_setup",
+        "connect_timeout": 10,
+        "options": "-c lock_timeout=10s",
+    }
     engine = create_sync_engine(URL, poolclass=NullPool, connect_args=options, hide_parameters=True)
     try:
         with service.open("w") as file:
@@ -107,12 +125,7 @@ def setup_engine(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Engine]:
         with pytest.MonkeyPatch.context() as patch:
             patch.setenv("PGSERVICEFILE", str(service))
             with engine.connect() as connection:
-                database = connection.scalar(text("SELECT current_database()"))
-            if os.environ.get("QUANTORA_DISPOSABLE_DB") != database:
-                pytest.fail(
-                    "setup_rows commits. Set QUANTORA_DISPOSABLE_DB to a throwaway database name",
-                    pytrace=False,
-                )
+                _require_disposable(connection)
             yield engine
     finally:
         service.unlink()
