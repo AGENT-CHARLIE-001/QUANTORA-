@@ -23,29 +23,24 @@ jobs:
       - name: Check Python without external network
         run: |
           docker run --rm --network none -v "$PWD:/work:ro" quantora-ci-backend sh -ec '
-            if find . -name "*.py" | grep -q .; then
-              uv run --no-sync ruff check .
-              uv run --no-sync ruff format --check .
-            else
-              echo "::warning::Pending Ruff (Python sources absent)"
-            fi
-            if [ -d app ]; then
-              uv run --no-sync mypy .
-            else
-              echo "::warning::Pending mypy (backend/app absent)"
-            fi
+            uv run --no-sync ruff check .
+            uv run --no-sync ruff format --check .
+            uv run --no-sync mypy .
             uv run --no-sync mypy scripts
             uv run --no-sync python scripts/export_openapi.py --check
-            if [ ! -d tests/contracts ]; then
-              echo "::warning::Pending contract tests (backend/tests/contracts absent)"
+            # Two test files with one name stop collection once they share a run.
+            repeated=$(find tests -name "test_*.py" -o -name "*_test.py" | sed "s|.*/||" | sort | uniq -d)
+            if [ -n "$repeated" ]; then
+              echo "::error::Test file names must be unique across backend/tests:" $repeated
+              exit 1
             fi
-            if [ -d tests ] && find tests -type f \
-                ! -path "tests/db/*" ! -path "tests/integration/*" \
-                \( -name "test_*.py" -o -name "*_test.py" \) | grep -q .; then
-              uv run --no-sync pytest -o cache_dir=/tmp/pytest \
-                --ignore=tests/db --ignore=tests/integration
-            else
-              echo "::warning::Pending offline Python tests"
+            test -d tests/contracts
+            uv run --no-sync pytest -o cache_dir=/tmp/pytest --junitxml=/tmp/offline.xml \
+              --ignore=tests/db --ignore=tests/integration
+            # The report counts expected failures as skipped too.
+            if ! grep -q " skipped=\"0\"" /tmp/offline.xml; then
+              echo "::error::Offline tests were skipped or expected to fail"
+              exit 1
             fi
           '
 
@@ -54,6 +49,8 @@ jobs:
           export POSTGRES_PASSWORD=$(openssl rand -hex 32)
           export MIGRATOR_PASSWORD=$(openssl rand -hex 32)
           export APP_PASSWORD=$(openssl rand -hex 32)
+          # Signs login tokens. Compose does not read it yet, so the integration run passes it on.
+          export JWT_SIGNING_KEY=$(openssl rand -hex 32)
           compose() { docker compose --env-file .env.example -p quantora-ci "$@"; }
           compose --profile app config --quiet
           trap 'compose --profile app stop' EXIT
@@ -76,73 +73,56 @@ jobs:
               assert probe.connect_ex(("192.0.2.1", 443)) == errno.ENETUNREACH
           PY
 
-          if [ -f backend/alembic.ini ]; then
-            compose run --rm --no-deps -T migrate
-          else
-            echo "::warning::Pending migration upgrade (backend/alembic.ini absent)"
-          fi
+          compose run --rm --no-deps -T migrate
 
-          for suite in db integration; do
-            if [ ! -d "backend/tests/$suite" ]; then
-              echo "::warning::Pending backend/tests/$suite"
-              continue
-            fi
-            # Only the database upgrade suite gets the migration role. It also signs in as the
-            # application and drops this run's own unseeded database, and may not skip a test.
-            service=backend
-            options=()
-            if [ "$suite" = db ]; then
-              service=migrate
-              export QUANTORA_APP_PASSWORD="$APP_PASSWORD"
-              QUANTORA_DISPOSABLE_DB=$(compose exec -T postgres printenv POSTGRES_DB)
-              export QUANTORA_DISPOSABLE_DB
-              options=(-e QUANTORA_APP_PASSWORD -e QUANTORA_DISPOSABLE_DB -e QUANTORA_DB_TESTS_STRICT=1)
-            fi
-            compose run --rm --no-deps -T -v "$PWD:/work:ro" "${options[@]}" "$service" \
-              uv run --no-sync pytest -o cache_dir=/tmp/pytest "tests/$suite"
-          done
+          # Both suites may drop or fill this run's own database, and may not skip a test.
+          # Passwords go by name, so no command line contains one.
+          QUANTORA_DISPOSABLE_DB=$(compose exec -T postgres printenv POSTGRES_DB)
+          export QUANTORA_DISPOSABLE_DB
+          export QUANTORA_APP_PASSWORD="$APP_PASSWORD" QUANTORA_MIGRATOR_PASSWORD="$MIGRATOR_PASSWORD"
+          suite=(-v "$PWD:/work:ro" -e QUANTORA_DISPOSABLE_DB -e QUANTORA_DB_TESTS_STRICT=1)
+
+          # Schema, migrations and grants, as the migration role. Also signs in as the application.
+          compose run --rm --no-deps -T "${suite[@]}" -e QUANTORA_APP_PASSWORD migrate \
+            uv run --no-sync pytest -o cache_dir=/tmp/pytest tests/db
+
+          # Recreate the schema and seed it. The downgrade refuses if tests/db left rows behind.
+          compose run --rm --no-deps -T migrate sh -ec '
+            alembic downgrade base
+            alembic upgrade head
+            python -m app.db.seed
+          '
+
+          # Application code, as the application role. The migration role only sets up test rows.
+          compose run --rm --no-deps -T "${suite[@]}" \
+            -e QUANTORA_MIGRATOR_PASSWORD -e JWT_SIGNING_KEY backend \
+            uv run --no-sync pytest -o cache_dir=/tmp/pytest tests/integration
 
       - name: Check generated client types without external network
         run: |
           contract=(--mount "type=bind,src=$PWD/contracts/openapi.json,dst=/work/contracts/openapi.json,readonly")
           docker run --rm --network none --read-only --tmpfs /tmp "${contract[@]}" quantora-client-types npm test
-          if [ -d frontend/src/api ]; then
-            docker run --rm --network none --read-only "${contract[@]}" \
-              --mount "type=bind,src=$PWD/frontend/src/api,dst=/work/frontend/src/api,readonly" \
-              quantora-client-types npm run check
-          else
-            echo "::warning::Pending generated client types (frontend/src/api absent)"
+          if [ ! -d frontend/src/api ]; then
+            echo "::error::frontend/src/api is missing"
+            exit 1
           fi
+          docker run --rm --network none --read-only "${contract[@]}" \
+            --mount "type=bind,src=$PWD/frontend/src/api,dst=/work/frontend/src/api,readonly" \
+            quantora-client-types npm run check
 
       - name: Check TypeScript and components without external network
         run: |
-          if [ ! -d frontend/tests/api ]; then
-            echo "::warning::Pending frontend contract compatibility tests (frontend/tests/api absent)"
-          fi
-          mounts=(--mount "type=bind,src=$PWD/contracts/openapi.json,dst=/work/contracts/openapi.json,readonly")
-          if [ -d contracts/examples ]; then
-            mounts+=(--mount "type=bind,src=$PWD/contracts/examples,dst=/work/contracts/examples,readonly")
-          else
-            echo "::warning::Pending canonical examples (contracts/examples absent)"
-          fi
+          test -d frontend/tests/api
+          mounts=(--mount "type=bind,src=$PWD/contracts/openapi.json,dst=/work/contracts/openapi.json,readonly"
+            --mount "type=bind,src=$PWD/contracts/examples,dst=/work/contracts/examples,readonly")
           docker run --rm --network none -v "$PWD/frontend:/source:ro" "${mounts[@]}" quantora-node sh -ec '
             test -r ../contracts/openapi.json
             test ! -w ../contracts/openapi.json
-            if [ -d ../contracts/examples ]; then
-              test -r ../contracts/examples/q-001-completed.json
-              test ! -w ../contracts/examples/q-001-completed.json
-            fi
+            test -r ../contracts/examples/q-001-completed.json
+            test ! -w ../contracts/examples/q-001-completed.json
             cp -R /source/. .
-            if [ -d src ]; then
-              npm run build
-            else
-              echo "::warning::Pending TypeScript and Vite (frontend/src absent)"
-            fi
-            if [ -d tests ]; then
-              npm test
-            else
-              echo "::warning::Pending Vitest (frontend/tests absent)"
-            fi
+            npm run build
+            npm test
           '
 
       - name: Check offline evaluation availability
