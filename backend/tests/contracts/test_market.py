@@ -98,7 +98,8 @@ def test_candles_query_requires_every_bound(name: str) -> None:
         ({"instrument_id": ""}, "instrument_id", "string_pattern_mismatch"),
         ({"provider": "x"}, "provider", "extra_forbidden"),
         ({"account_id": "x"}, "account_id", "extra_forbidden"),
-        # The transport passes a repeated parameter as a list, so it can never pass silently.
+        # A list is refused, but the model rarely sees one. FastAPI keeps the last value of a
+        # repeated parameter by default, so the shared query check of P2-01 must refuse repeats.
         ({"interval": ["1d", "1d"]}, "interval", "literal_error"),
         ({"to_date": ["2026-12-15"] * 2}, "to_date", "string_type"),
     ],
@@ -151,6 +152,35 @@ def test_one_minute_bars_may_share_a_date() -> None:
     accept(
         mk.Candles, with_bars(*bars, interval="1m", from_date="2026-12-14", to_date="2026-12-15")
     )
+
+
+def minute_bars(*closes: str, **top: Any) -> dict[str, Any]:
+    dates = {"from_date": "2026-12-14", "to_date": "2026-12-14"}
+    bars = [{"at": at, "available_at": at} for at in closes]
+    return with_bars(*bars, interval="1m", **(dates | top))
+
+
+def test_two_one_minute_bars_cannot_share_a_close() -> None:
+    """P200A-S1. One instant in two notations is one close."""
+    accept(mk.Candles, minute_bars(CLOSE, LATER))
+    for same in (CLOSE, "2026-12-14T10:00:00Z"):
+        reject(mk.Candles, minute_bars(CLOSE, same))
+
+
+def test_a_bar_belongs_to_its_date_in_india() -> None:
+    """P200A-S1. 18:30 UTC is midnight in India, so the UTC date is a day behind."""
+    late = {"at": "2026-12-10T19:00:00Z", "available_at": "2026-12-10T19:00:00Z"}
+    accept(mk.Candles, with_bars(late, from_date="2026-12-11", to_date="2026-12-11"))
+    reject(mk.Candles, with_bars(late, from_date="2026-12-10", to_date="2026-12-10"))
+    before, midnight = "2026-12-14T18:29:59Z", "2026-12-14T18:30:00Z"
+    fifteenth = {"from_date": "2026-12-15", "to_date": "2026-12-15"}
+    accept(mk.Candles, minute_bars(before))
+    accept(mk.Candles, minute_bars(midnight, **fifteenth))
+    reject(mk.Candles, minute_bars(midnight))
+    reject(mk.Candles, minute_bars(before, **fifteenth))
+    # Two daily bars on one UTC date but on two dates in India.
+    pair = [{"at": at, "available_at": at} for at in (before, midnight)]
+    accept(mk.Candles, with_bars(*pair))
 
 
 @pytest.mark.parametrize(
