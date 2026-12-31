@@ -82,7 +82,7 @@ CLI equivalent — `quantora investigate --trade Q-001 --workflow F01,F02 --as-o
 
 **Default limits** — 64 KiB JSON body, 4,000-character question, 10 investigations/minute per principal, three model attempts, eight logical tool calls and 60 seconds of execution per investigation, retries included. [Agent workflows](AGENT_WORKFLOWS.md#lifecycle-and-budgets) defines how they are counted and what a clarification does. Cap data calls at 5 seconds per attempt and model calls at 25 seconds or the remaining deadline, whichever is smaller. Retry transient read failures at most twice with jitter and respect Retry-After. No automatic retry of an order write. Cancel queued work on explicit cancellation and suppress late results. Stop safely on budget exhaustion.
 
-**Error contract** — Return code, human-readable message, retryable flag and trace_id. Use 401 for invalid credentials, 403 for missing scope, 404 for inaccessible resources, 409 for stale/conflicting previews, 413 for oversized bodies, 422 for invalid fields, 429 for throttling and 503 for unavailable required services. A valid investigation with inconclusive evidence is a domain result.
+**Error contract** — Return code, human-readable message, retryable flag and trace_id. Use 401 for invalid credentials, 403 for a missing scope or a principal without an account, 404 for inaccessible resources, 409 for stale/conflicting previews, 413 for oversized bodies, 422 for invalid fields, 429 for throttling and 503 for unavailable required services. A valid investigation with inconclusive evidence is a domain result.
 
 ## 3. Core workflows
 
