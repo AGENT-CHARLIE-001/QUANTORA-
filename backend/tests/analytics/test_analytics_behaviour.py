@@ -208,7 +208,10 @@ def test_an_identical_repeat_changes_nothing() -> None:
     ]
     once = run(trades, entries, [rule()])
     assert counts(holding(once)) == (4, 5) and len(once.frequency) == 1
-    again = trades[1].model_copy(update={"evidence": ("T-again",)})
+    # Of two source IDs the first in sorted order is cited, whatever the input order.
+    again = trades[1].model_copy(update={"evidence": ("T-H01-again",)})
+    double = entries[1].model_copy(update={"id": "E1-again"})
+    assert run([again, *trades], [double, *entries], [rule()]) == once
     for repeated in ([*trades, trades[1]], [*trades, again], [*trades, *trades]):
         assert run(repeated, entries, [rule()]) == once
     flat = trade("Z", "13:00", None)
@@ -235,6 +238,92 @@ def test_a_conflicting_repeat_is_refused(second: CitedTrade) -> None:
         assert counts(sizes(result)) == (0, 0)
 
 
+def test_every_copy_of_a_conflicting_trade_blocks_pairs() -> None:
+    # One copy closed before A opened, the other never closed.
+    copies = [trade("X", "09:30", "09:40"), trade("X", "09:30", None)]
+    others = [trade("A", "10:00", "10:10"), trade("B", "10:40", "10:50")]
+    assert counts(sizes(run([*others, copies[0]]))) == (2, 0)
+    for order in (copies, copies[::-1]):
+        assert counts(sizes(run([*others, *order]))) == (0, 0)
+
+
+def test_conflicting_copies_of_an_open_trade_are_reported() -> None:
+    copies = [trade("X", "10:20", None), trade("X", "10:20", None, value="1.00")]
+    assert run(copies).failed_work == ("Trade X is recorded twice with different details.",)
+    assert run([copies[0], copies[0]]).failed_work == ()
+    outside = run(copies, from_date="2026-12-01", to_date="2026-12-14")
+    assert outside.failed_work == run(copies, segment="delivery").failed_work == ()
+
+
+def restated(
+    record: CitedTrade, opened: str | None = None, closed: str | None = None
+) -> CitedTrade:
+    """The same fills under another recorded opening or closing time."""
+    times = {"opened_at": opened, "closed_at": closed}
+    changes = {name: time for name, time in times.items() if time}
+    return record.model_copy(update={"trade": record.trade.model_copy(update=changes)})
+
+
+@pytest.mark.parametrize("closed", ["10:09:59", "10:10:01", "12:00:01", "13:00"])
+def test_the_closing_time_must_match_the_last_sale(closed: str) -> None:
+    result = run([restated(trade("A", "10:00", "10:10"), closed=at(closed))])
+    assert counts(holding(result)) == (0, 0)
+    assert result.failed_work == ("The closing time of trade A does not match its last sale.",)
+
+
+@pytest.mark.parametrize("closed", ["11:50", "12:00"])
+def test_a_sale_after_as_of_never_closes_a_trade(closed: str) -> None:
+    result = run([restated(trade("A", "11:40", "12:30"), closed=at(closed))])
+    assert counts(holding(result)) == (0, 0) and len(result.failed_work) == 1
+    # A consistent record is simply still open at as_of.
+    assert run([trade("A", "11:40", "12:30")]).failed_work == ()
+
+
+def test_a_trade_bought_and_sold_in_steps_uses_its_first_and_last_fill() -> None:
+    record = trade("A", "10:00", "10:10")
+    fills = [
+        fill("b1", "buy", 1, "10.00", "10:00"),
+        fill("b2", "buy", 1, "10.00", "10:02"),
+        fill("s1", "sell", 1, "60.00", "10:05"),
+        fill("s2", "sell", 1, "60.00", "10:10"),
+    ]
+    steps = record.trade.model_copy(update={"fills": tuple(source.details for source in fills)})
+    for item in (steps, steps.model_copy(update={"fills": steps.fills[::-1]})):
+        # 04:40 UTC is 10:10 in India, the same instant.
+        result = run([restated(CitedTrade(trade=item, evidence=("T",)), closed=f"{DAY}T04:40:00Z")])
+        assert result.failed_work == () and counts(holding(result)) == (1, 0)
+        assert holding(result).after_win.median == "600"
+
+
+@pytest.mark.parametrize(
+    ("opened", "closed"),
+    [
+        ("10:30", None),  # really opened at 10:20
+        ("10:45", "10:55"),
+        ("12:30", "12:40"),  # after as_of
+        ("2026-12-14T10:20", None),  # another session
+        ("10:15", "10:16"),
+    ],
+)
+def test_a_trade_with_wrong_times_still_blocks_the_pair(opened: str, closed: str | None) -> None:
+    others = [trade("A", "10:18", "10:19"), trade("B", "10:28", "10:29")]
+    wrong = restated(trade("X", "10:20", "10:50"), at(opened), closed and at(closed))
+    result = run([*others, wrong])
+    assert len(result.failed_work) == 1 and "trade X" in result.failed_work[0]
+    assert counts(holding(result)) == (2, 0) and counts(sizes(result)) == (0, 0)
+
+
+def test_the_earlier_of_two_opening_times_blocks_the_pair() -> None:
+    others = [trade("A", "10:18", "10:19"), trade("B", "10:28", "10:29")]
+    wrong = restated(trade("X", "10:35", "10:50"), at("10:25"))
+    assert counts(sizes(run([*others, wrong]))) == (0, 0)
+
+
+def test_a_wrong_opening_date_does_not_hide_the_failure() -> None:
+    wrong = restated(trade("X", "10:20", "10:50"), at("2026-11-01T10:20"))
+    assert len(run([wrong]).failed_work) == 1
+
+
 def test_a_delivery_trade_never_joins_a_pair() -> None:
     delivery = trade("D", "10:20", "10:30", segment="delivery")
     result = run([trade("A", "10:00", "10:10"), delivery, trade("B", "10:40", "10:50")])
@@ -244,13 +333,14 @@ def test_a_delivery_trade_never_joins_a_pair() -> None:
 
 def test_the_opening_time_must_match_the_first_purchase() -> None:
     record = trade("A", "10:00", "10:10")
-    early = record.trade.model_copy(update={"opened_at": at("09:00")})
-    result = run([record.model_copy(update={"trade": early})])
-    assert counts(holding(result)) == (0, 0)
-    assert result.failed_work == ("The opening time of trade A does not match its first purchase.",)
+    for wrong in ("09:00", "10:05"):
+        result = run([restated(record, at(wrong))])
+        assert counts(holding(result)) == (0, 0)
+        assert result.failed_work == (
+            "The opening time of trade A does not match its first purchase.",
+        )
     # The same instant in another notation is no difference.
-    same = record.trade.model_copy(update={"opened_at": "2026-12-15T04:30:00Z"})
-    assert counts(holding(run([record.model_copy(update={"trade": same})]))) == (1, 0)
+    assert counts(holding(run([restated(record, "2026-12-15T04:30:00Z")]))) == (1, 0)
 
 
 def orders(number: int, time: str = "10:00") -> list[Source]:

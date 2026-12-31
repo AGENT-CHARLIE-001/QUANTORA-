@@ -21,11 +21,12 @@ def effective_rule(
 ) -> CitedRule | None:
     """The latest version effective and visible at this instant. A later edit never counts.
 
-    With version, that one, if it was effective and visible then.
+    With version, that one, if it was effective and visible then. Raises RecordError when the
+    version found is given with two contents. Of equal copies the lowest source ID is cited.
     """
     known = [
         cited
-        for cited in rules
+        for cited in sorted(rules, key=lambda cited: cited.source.id)
         if datetime.fromisoformat(cited.rule.effective_at) <= at
         and visible(cited.source, at)
         and version in (None, cited.rule.version)

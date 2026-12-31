@@ -46,7 +46,8 @@ def reconstruct(
     """Fills and plan as read for one trade. Anything not visible at as_of is ignored.
 
     A plan recorded after the first purchase is no plan. Leave it out of the report's sources too,
-    or the report contract takes it for the plan at entry.
+    or the report contract takes it for the plan at entry. A plan of another trade raises
+    RecordError, which the caller must answer as a failed lookup.
     """
     try:
         position, cited = read_cited(fills, datetime.fromisoformat(as_of))

@@ -77,6 +77,11 @@ def read_position(fills: Iterable[Fill]) -> Position:
     )
 
 
+def first_available(source: Source) -> tuple[datetime, str]:
+    """Sort key. Of several copies the one available first is cited, then the lowest source ID."""
+    return datetime.fromisoformat(source.available_at or source.at), source.id
+
+
 def read_cited(fills: Sequence[Source], as_of: datetime) -> tuple[Position, dict[str, str]]:
     """The position visible at as_of, and the source ID that cites each of its fills.
 
@@ -84,7 +89,7 @@ def read_cited(fills: Sequence[Source], as_of: datetime) -> tuple[Position, dict
     """
     cited: dict[str, str] = {}
     seen: list[Fill] = []
-    for source in sorted(fills, key=lambda s: datetime.fromisoformat(s.available_at or s.at)):
+    for source in sorted(fills, key=first_available):
         if not isinstance(source.details, Fill):
             raise TypeError("a fill source needs fill details")
         if visible(source, as_of):

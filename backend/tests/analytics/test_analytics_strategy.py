@@ -171,6 +171,24 @@ def test_the_version_at_the_first_purchase_judges_later_ones() -> None:
     assert {item.rule_version for item in result.rules} == {1}
 
 
+def test_a_plan_cannot_apply_a_rule_effective_between_two_purchases() -> None:
+    fills = [
+        fill("b1", "buy", 1, "200.00", "10:00"),
+        fill("b2", "buy", 1, "200.00", "10:15"),
+        fill("s", "sell", 2, "200.00", "11:00"),
+    ]
+    trade = record(fills=fills, recorded=plan("190.00", "09:50", version=2))
+    assert pick(assess(trade, rule(), rule(2, "10:00")), RiskRule).rule_version == 2
+    (failed,) = run(trade, rules=(rule(), rule(2, "10:00:01"))).unassessed
+    assert failed.outcome == "lookup_failed" and "not in force and known at entry" in failed.reason
+
+
+def test_a_missing_rule_version_is_not_called_out_of_force() -> None:
+    (failed,) = run(record(recorded=plan("190.00", "10:10", version=7))).unassessed
+    assert failed.outcome == "lookup_failed"
+    assert failed.reason == "Rule version 7 of the plan could not be read."
+
+
 def test_the_entry_time_is_read_in_india() -> None:
     # 04:00 UTC is 09:30 in India.
     utc = "2026-12-15T04:00:00Z"
@@ -213,6 +231,12 @@ def test_only_the_last_purchase_dates_the_decision() -> None:
     assert assess(record(fills=fills)).decision_at == at("10:15")
     fills[0] = fill("b1", "buy", 1, "200.00", "10:00", available="10:15:00.001")
     assert run(record(fills=fills)).unassessed[0].outcome == "lookup_failed"
+    # The first purchase is in time here and the second is not.
+    fills[:2] = [
+        fill("b1", "buy", 1, "200.00", "10:00"),
+        fill("b2", "buy", 1, "200.00", "10:15", available="10:15:00.001"),
+    ]
+    assert run(record(fills=fills)).unassessed[0].outcome == "lookup_failed"
 
 
 def test_the_earliest_available_copy_of_a_fill_is_cited() -> None:
@@ -221,6 +245,19 @@ def test_the_earliest_available_copy_of_a_fill_is_cited() -> None:
     late = fill("b", "buy", 100, "200.00", "10:15", available="10:20", cite="LATE")
     for fills in ([early, late, sold], [late, early, sold]):
         assert pick(assess(record(fills=fills)), TimeRule).evidence == ("S-b", "R1")
+
+
+def test_the_order_of_equal_copies_never_decides_the_citation() -> None:
+    sold = fill("s", "sell", 100, "200.00", "11:30")
+    copies = [fill("b", "buy", 100, "200.00", "10:15", cite=cite) for cite in ("C1", "C2")]
+    named = [
+        rule().model_copy(update={"source": rule().source.model_copy(update={"id": cite})})
+        for cite in ("V1", "V2")
+    ]
+    for fills in (copies, copies[::-1]):
+        for rules in (named, named[::-1]):
+            checked = pick(assess(record(fills=[*fills, sold]), *rules), TimeRule)
+            assert checked.evidence == ("C1", "V1")
 
 
 def test_an_open_trade_is_not_assessed() -> None:

@@ -113,7 +113,9 @@ def _assess(
         # The plan froze its version, so a rule edited later cannot change this result.
         rule = effective_rule(rules, entry, plan.rule_version)
         if rule is None:
-            raise RecordError(f"Rule version {plan.rule_version} of the plan was not in force.")
+            given = any(cited.rule.version == plan.rule_version for cited in rules)
+            problem = "was not in force and known at entry" if given else "could not be read"
+            raise RecordError(f"Rule version {plan.rule_version} of the plan {problem}.")
         if Decimal(plan.max_risk) != Decimal(rule.rule.config.max_risk):
             raise RecordError("The plan and its rule version state different risk limits.")
     found: list[Any] = [

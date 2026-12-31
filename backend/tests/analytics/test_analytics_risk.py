@@ -176,6 +176,12 @@ def test_no_position_differs_from_an_unread_one() -> None:
         run(active_position=None)
 
 
+def test_the_position_may_not_be_left_out() -> None:
+    snapshot = {key: value for key, value in FRESH.items() if key != "active_position"}
+    with pytest.raises(ValidationError, match="active_position"):
+        RiskSnapshot.model_validate(snapshot)
+
+
 def test_two_contents_of_one_rule_version_are_refused() -> None:
     proposal = GuardInput(entry="200.00", stop="190.00", quantity=1, segment="intraday")
     snapshot = RiskSnapshot.model_validate(FRESH)
