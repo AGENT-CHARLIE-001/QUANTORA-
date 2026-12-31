@@ -173,8 +173,9 @@ configs:
       GRANT CREATE, USAGE ON SCHEMA public TO quantora_migrator;
       SQL
 
-  # PostgreSQL runs this once, on a new volume. For a volume made before 30 December 2026, run it
-  # by hand. It keeps all data, and repeating it changes nothing:
+  # PostgreSQL runs this once, on a new volume. A volume made before this script was added needs it
+  # once by hand. Set JWT_SIGNING_KEY in .env first, or the first command stops. Never delete the
+  # volume for this. The step keeps all data, and repeating it changes nothing:
   #   docker compose up -d --wait postgres
   #   docker compose exec -T postgres sh /docker-entrypoint-initdb.d/02-rights.sh
   # The migration role cannot do this, because it does not own the database.
