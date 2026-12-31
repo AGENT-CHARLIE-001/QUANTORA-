@@ -13,7 +13,7 @@ from app.contracts.investigations import Source
 from app.contracts.portfolio import Fill, Trade
 from app.contracts.results import Behaviour
 from app.modules.analytics.amounts import RecordError
-from app.modules.analytics.autopsy import reconstruct
+from app.modules.analytics.autopsy import compare_benchmark, reconstruct
 from app.modules.analytics.behaviour import CitedTrade, compare_groups
 from app.modules.analytics.strategy import StrategyTrade, evaluate_strategy
 from app.modules.rules.versions import CitedRule
@@ -22,6 +22,14 @@ from tests.analytics.records import DAY, NOON, at, bar, fill, plan, rule, trade
 SEEDS = range(120)
 LATER = ["12:00:01", "12:15", "13:00", "14:30", "2026-12-16T10:00"]
 World = dict[str, Any]
+
+
+def foreign(source: Source) -> Source:
+    """The same plan, recorded for another trade."""
+    assert source.details
+    return source.model_copy(
+        update={"details": source.details.model_copy(update={"trade_id": "OTHER"})}
+    )
 
 
 def moment(rng: Random, first: int = 0, last: int = 330) -> str:
@@ -127,6 +135,8 @@ def world(rng: Random, *, wrong: bool = True) -> World:
         ]
         entries += [s for s in cited if isinstance(s.details, Fill) and s.details.side == "buy"]
         recorded = plan("90.00", moment(rng, 0, 200), version=rng.choice([1, 1, 2]))
+        if wrong and rng.random() < 0.2:
+            recorded = foreign(recorded)
         strategies.append(
             StrategyTrade(
                 trade_id=key,
@@ -214,7 +224,8 @@ def other_future(rng: Random, given: World) -> World:
     for item in given["strategies"]:
         recorded = item.plan
         if recorded is None or future_source(recorded):
-            recorded = rng.choice([None, plan("80.00", rng.choice(LATER), version=5)])
+            unseen = plan("80.00", rng.choice(LATER), version=5)
+            recorded = rng.choice([None, unseen, foreign(unseen)])
         if not all(map(future_source, item.fills)) or rng.random() < 0.5:
             fills = other_sources(rng, item.fills, item.trade_id)
             later = bar("LATE", "900.00", rng.choice(LATER))
@@ -379,6 +390,32 @@ def test_a_trade_open_at_as_of_is_silent_with_and_without_its_later_fills(state:
     assert section(build("X", [bought, part, rest], "intraday", changes)) == now
 
 
+def test_an_opening_after_as_of_with_shares_held_is_failed_work() -> None:
+    held = trade("X", "10:00", None).trade.model_copy(update={"opened_at": at("12:30")})
+    result = section(CitedTrade(trade=held, evidence=("T-X",)))
+    problem = "Trade X: The opening time does not match the first purchase."
+    assert (figures(result), result.failed_work) == ((0, 0), (problem,))
+
+
+def test_a_sold_trade_not_recorded_as_closed_blocks_every_later_pair() -> None:
+    filled = [fill("b", "buy", 1, "100.00", "10:00"), fill("s", "sell", 1, "90.00", "10:05")]
+    unclosed = build(
+        "X", filled, "intraday", {"state": "open", "closed_at": None, "gross_pnl": None}
+    )
+    others = [trade("A", "11:00", "11:01"), trade("B", "11:10", "11:11")]
+    assert section(*others, build("X", filled, "intraday", {})).comparisons[1].after_win.count == 1
+    assert section(*others, unclosed).comparisons[1].after_win.count == 0
+
+
+@pytest.mark.parametrize("name", ["instrument_id", "symbol"])
+def test_copies_that_name_different_instruments_are_a_conflict(name: str) -> None:
+    first = trade("X", "10:00", "10:10")
+    other = first.model_copy(update={"trade": first.trade.model_copy(update={name: "OTHER"})})
+    result = section(first, other)
+    assert figures(result) == (0, 0)
+    assert result.failed_work == ("Trade X is recorded twice with different details.",)
+
+
 def test_copies_that_differ_only_after_as_of_are_one_trade() -> None:
     early, late = trade("X", "10:00", None), trade("X", "10:00", "12:30")
     for given in ((early, late), (late, early)):
@@ -425,6 +462,57 @@ def test_no_reason_mentions_a_later_plan_or_rule() -> None:
     assert reconstruct("X", (*fills, odd), None, as_of=NOON) == reconstruct(
         "X", fills, None, as_of=NOON
     )
+
+
+@pytest.mark.parametrize(("time", "refused"), [("12:00", True), ("12:00:01", False)])
+def test_a_later_plan_of_another_trade_has_the_effect_of_no_plan(time: str, refused: bool) -> None:
+    # Bought at 09:20, before the earliest time of 09:30, so the trade is a violation.
+    fills = (fill("b", "buy", 1, "100.00", "09:20"), fill("s", "sell", 1, "90.00", "11:00"))
+    bare = StrategyTrade(trade_id="X", instrument_id="sim_abc", fills=fills, plan=None)
+    recorded = foreign(plan("90.00", time))
+    planned = bare.model_copy(update={"plan": recorded})
+    result = evaluate_strategy([planned], [rule()], as_of=NOON)
+    if refused:
+        assert [item.outcome for item in result.unassessed] == ["lookup_failed"]
+        with pytest.raises(RecordError, match="another trade"):
+            reconstruct("X", fills, recorded, as_of=NOON)
+    else:
+        assert result == evaluate_strategy([bare], [rule()], as_of=NOON)
+        assert [item.state for item in result.assessments] == ["violation"]
+        assert reconstruct("X", fills, recorded, as_of=NOON) == reconstruct(
+            "X", fills, None, as_of=NOON
+        )
+
+
+@pytest.mark.parametrize(
+    ("time", "refused"), [("10:00", True), ("11:00", True), ("12:00", True), ("12:00:01", False)]
+)
+def test_a_later_source_that_is_no_bar_is_ignored(time: str, refused: bool) -> None:
+    # Bought at 10:15. A wrong source from after that, but known at as_of, is not skipped.
+    fills = (fill("b", "buy", 1, "100.00", "10:15"), fill("s", "sell", 1, "90.00", "11:00"))
+    bars = [
+        bar(f"{name}{day}", "100.00", f"2026-12-{day}T15:30", instrument=name)
+        for name in ("sim_abc", "sim_index", "sim_other")
+        for day in (10, 11)
+    ]
+    odd = [*bars, plan(None, time)]
+    average = [rule(require_above_sma20=True)]
+
+    def strategy(given: list[Source]) -> object:
+        item = StrategyTrade(
+            trade_id="X", instrument_id="sim_abc", fills=fills, plan=None, bars=tuple(given)
+        )
+        return evaluate_strategy([item], average, as_of=NOON)
+
+    def benchmark(given: list[Source]) -> object:
+        return compare_benchmark("sim_abc", "sim_index", given, as_of=NOON)
+
+    for calculate in (strategy, benchmark):
+        if refused:
+            with pytest.raises(TypeError, match="bar details"):
+                calculate(odd)
+        else:
+            assert calculate(odd) == calculate(bars)
 
 
 def test_a_later_rule_does_not_create_an_entry_limit() -> None:

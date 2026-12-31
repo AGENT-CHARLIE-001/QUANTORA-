@@ -116,10 +116,12 @@ def compare_benchmark(
     if instrument_id == benchmark_id:
         return unavailable("The benchmark is the traded instrument itself.")
     for source in bars:
+        if not visible(source, cutoff):
+            continue
         bar = source.details
         if not isinstance(bar, Bar):
             raise TypeError("a bar source needs bar details")
-        if bar.instrument_id not in closes or not visible(source, cutoff):
+        if bar.instrument_id not in closes:
             continue
         series, at = closes[bar.instrument_id], datetime.fromisoformat(source.at)
         if at in series:

@@ -54,6 +54,8 @@ def evaluate_strategy(
     """One outcome for every trade entered by as_of. The caller applies any date range before.
 
     Anything not visible at as_of is ignored. A trade whose fills all come later is left out.
+    Leave out a trade that has no fill by as_of. An empty list means that the fills could not be
+    read.
 
     rules holds every version of the account that a plan names or that was effective at an entry.
     A trade that is not closed at as_of, or with an entry fill that became available only after its
@@ -69,8 +71,10 @@ def evaluate_strategy(
         if trade.fills and not fills:
             continue
         plan = trade.plan if trade.plan and visible(trade.plan, cutoff) else None
+        bars = tuple(source for source in trade.bars if visible(source, cutoff))
+        known = trade.model_copy(update={"fills": fills, "plan": plan, "bars": bars})
         try:
-            outcome = _assess(trade.model_copy(update={"fills": fills, "plan": plan}), rules)
+            outcome = _assess(known, rules)
         except RecordError as error:
             outcome = Unassessed(
                 trade_id=trade.trade_id, outcome="lookup_failed", reason=str(error)

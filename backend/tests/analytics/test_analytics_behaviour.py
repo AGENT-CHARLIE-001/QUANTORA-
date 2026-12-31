@@ -165,6 +165,15 @@ def test_every_excluded_trade_counts_once_with_its_reason() -> None:
     assert counts(holding(result)) == (2, 0)
 
 
+def test_an_overlap_is_the_reason_before_a_break_even_predecessor() -> None:
+    pair = [trade("A", "10:00", "10:10", "0.00"), trade("B", "10:20", "10:30")]
+    broke_even = "Excluded from next entry values, the previous trade broke even: 1."
+    overlap = "Excluded from next entry values, another trade was open: 1."
+    assert run(pair).sample_limitations[1] == broke_even
+    limits = run([*pair, trade("X", "10:15", None)]).sample_limitations
+    assert limits[1] == overlap and broke_even not in limits
+
+
 def test_segment_limits_comparisons_but_not_the_entry_count() -> None:
     trades = [
         trade("A", "09:30", "09:40"),

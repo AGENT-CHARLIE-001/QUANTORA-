@@ -68,6 +68,10 @@ class _Known:
 
     The state is left out, because it may have changed later. Copies that are equal here are one
     record, whatever happened to them afterwards.
+
+    A trade sold out by as_of but not recorded as closed by then is failed work, also when it is
+    bought again later. So whoever stores a close must give the last sale and closed_at the same
+    instant.
     """
 
     id: str
@@ -154,6 +158,8 @@ def compare_groups(
     trades: every trade of the account entered in the range, in both segments, open ones too. The
         range is by entry session. The segment limits the comparisons only. A repeat of the same
         record counts once. A record that contradicts itself or another copy is failed work.
+        Pass only copies known at as_of. A later copy changes no figure, but if it is the one
+        cited, the Report model refuses the whole report.
     entries: every entry fill of the account in the range, whatever the segment. None if unknown.
         Name a session in incomplete_sessions when its fills are not all there.
     rules: every rule version of the account up to as_of. None if they could not be read.
