@@ -10,12 +10,12 @@ from typing import Any, get_args
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr, TypeAdapter, ValidationError
 from sqlalchemy import Select, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.contracts.common import AuthHeaders, Scope
+from app.contracts.common import AuthHeaders, Id, Scope
 from app.core.clock import now
 from app.core.errors import Unauthenticated, Unavailable
 from app.core.http import Caller
@@ -24,6 +24,7 @@ from app.db.models import Account, ApiKey, Principal
 ALGORITHM, ISSUER, AUDIENCE = "HS256", "quantora", "quantora-api"
 LIFETIME = 900
 KEY_PREFIX = "qk_"
+_ID = TypeAdapter[str](Id)
 
 ROLE_SCOPES: dict[str, frozenset[str]] = {
     "learner": frozenset(get_args(Scope)) - {"diagnostics:read"},
@@ -131,9 +132,11 @@ class Access:
                 issuer=ISSUER,
                 options={"require": ["exp", "iat", "sub", "aud", "iss", "ver"]},
             )
-        except jwt.PyJWTError:
+            # PostgreSQL refuses some characters, which would look like an outage.
+            subject = _ID.validate_python(claims["sub"])
+        except (jwt.PyJWTError, ValidationError):
             raise Unauthenticated(reason="token") from None
-        row = await self._first(_caller().where(Principal.principal_id == claims["sub"]))
+        row = await self._first(_caller().where(Principal.principal_id == subject))
         if row is None or not row.active or row.token_version != claims["ver"]:
             raise Unauthenticated(reason="principal")
         return _as_caller(row, ROLE_SCOPES[row.role])

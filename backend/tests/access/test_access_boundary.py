@@ -1,10 +1,13 @@
 """The request boundary with real routing and a stub for the credential store."""
 
+import asyncio
 import json
+import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial, wraps
 from typing import Annotated, Any, get_args
 
 import pytest
@@ -21,8 +24,10 @@ from app.contracts.market import CandlesQuery
 from app.contracts.paper import Confirm, PreviewCommand
 from app.contracts.portfolio import RuleCommand, TradesQuery
 from app.contracts.routes import PREFIX, ROUTES
+from app.core import http
 from app.core.errors import NotFound, RateLimited, Unauthenticated, Unavailable
 from app.core.http import Caller, CurrentAccount, build_app, contract_router
+from app.db import engine
 
 ORIGIN = "http://127.0.0.1:5173"
 CANARY = "canary-7f3a"
@@ -249,9 +254,8 @@ def test_head_gets_the_same_checks_as_get(client: TestClient, handlers: Handlers
     for route in ACCOUNT_ROUTES:
         path = route.path.replace("{id}", "inv_1")
         if route.method == "POST":
-            if path != "/investigations":
-                reply = call(client, "HEAD", path, "owner")
-                assert (reply.status_code, reply.content) == (405, b"")
+            reply = call(client, "HEAD", path, "owner")
+            assert (reply.status_code, reply.content) == (405, b"")
             continue
         for who, status in [(None, 401), ("no-scope", 403), ("no-account", 403), ("down", 503)]:
             reply = call(client, "HEAD", path, who, headers=STREAM)
@@ -399,6 +403,9 @@ def test_header_problems(
 
 
 def test_malformed_path_id_is_the_generic_404(client: TestClient, handlers: Handlers) -> None:
+    # An invalid body is an earlier step than the ID.
+    both = call(client, "POST", "/investigations/a%20b/clarify", "owner", json={})
+    refused(both, 422, "VALIDATION_ERROR")
     malformed = refused(call(client, "GET", "/investigations/a%20b", "owner"), 404, "NOT_FOUND")
     handlers.failure = NotFound()
     foreign = refused(call(client, "GET", "/investigations/foreign", "owner"), 404, "NOT_FOUND")
@@ -450,6 +457,38 @@ def test_a_raising_handler_stays_safe_and_readable(
         assert "57014" in logged and "uq_example" in logged
 
 
+def test_the_deadline_lies_between_one_statement_and_the_client() -> None:
+    """The client gives up after 15 s: DEFAULT_TIMEOUT_MS in frontend/src/api/client.ts."""
+    assert engine.ANSWER < http.DEADLINE < http.DEADLINE + engine.CLEANUP < 15 - 1
+
+
+def test_the_deadline_ends_a_handler_and_not_a_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(http, "DEADLINE", 0.2)
+    router = contract_router()
+
+    async def late() -> None:
+        await asyncio.sleep(30)
+
+    async def stream(id: Annotated[Id, Path()]) -> StreamingResponse:
+        async def events() -> AsyncIterator[str]:
+            for n in range(4):
+                await asyncio.sleep(0.15)
+                yield f"id: {n}\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream")
+
+    router.add_api_route("/portfolio", late)
+    router.add_api_route("/investigations/{id}/events", stream)
+    with TestClient(build_app(ORIGIN, [router], lifespan)) as client:
+        start = time.monotonic()
+        reply = call(client, "GET", "/portfolio", "owner")
+        assert time.monotonic() - start < 10
+        assert refused(reply, 503, "UNAVAILABLE")["retryable"] is True
+        reply = call(client, "GET", "/investigations/i/events", "owner", headers=STREAM)
+        assert reply.status_code == 200
+        assert reply.text == "id: 0\n\nid: 1\n\nid: 2\n\nid: 3\n\n"
+
+
 def test_preflight(client: TestClient) -> None:
     def ask(origin: str, method: str = "POST", headers: str = "Authorization") -> Reply:
         asked = {
@@ -481,6 +520,35 @@ def test_unknown_origin_gets_no_permission_but_the_same_answer(client: TestClien
 
 
 async def nothing() -> None: ...
+
+
+def waits_in_a_thread() -> None: ...
+
+
+class AsyncByInstance:
+    async def __call__(self) -> None: ...
+
+
+def test_a_handler_the_deadline_cannot_stop_cannot_be_mounted() -> None:
+    @wraps(nothing)
+    async def decorated() -> None:
+        await nothing()
+
+    @wraps(nothing)
+    def plainly_decorated() -> Any:
+        return nothing()
+
+    for good in (nothing, partial(nothing), partial(partial(nothing)), decorated):
+        contract_router().add_api_route("/portfolio", good)
+    for bad in (
+        waits_in_a_thread,
+        partial(waits_in_a_thread),
+        plainly_decorated,
+        lambda: None,
+        AsyncByInstance(),
+    ):
+        with pytest.raises(RuntimeError, match="handler is not async: GET /api/v1/portfolio"):
+            contract_router().add_api_route("/portfolio", bad)
 
 
 def test_a_route_without_declared_access_cannot_be_mounted() -> None:

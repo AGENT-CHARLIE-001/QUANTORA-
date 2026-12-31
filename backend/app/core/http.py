@@ -5,6 +5,7 @@ mounted without declared access. build_app refuses anything else.
 """
 
 import asyncio
+import inspect
 import secrets
 import time
 from collections import Counter
@@ -41,8 +42,9 @@ from app.core.errors import (
     safe,
 )
 
-# Seconds for one request, apart from a stream's body. Longer than one database statement.
-DEADLINE = 20
+# Seconds for one request, apart from a stream's body. Above one 10 s database statement with its
+# 1 s answer margin, and below the 15 s after which the client gives up and never sees the answer.
+DEADLINE = 13
 CONTRACT = {(route.method, PREFIX + route.path): route for route in ROUTES}
 
 log = structlog.get_logger("quantora.http")
@@ -152,12 +154,20 @@ def _check_headers(request: Request, model: type[WriteHeaders] | type[StreamHead
 
 
 class ContractRoute(APIRoute):
-    """Checks access, then size, query and headers, before FastAPI reads the body."""
+    """Checks access, then size, query and headers, before FastAPI reads the body.
+
+    The deadline can stop only async code. A plain def runs in a thread, where a write could still
+    be stored after the caller got its 503. So a handler must be async, and so must every
+    dependency that waits or writes. A plain dependency may only read values already in memory.
+    """
 
     def __init__(self, path: str, endpoint: Callable[..., Any], **options: Any) -> None:
         methods = sorted(options.get("methods") or ["GET"])
         if len(methods) != 1 or (methods[0], path) not in CONTRACT:
             raise RuntimeError(f"not a contract operation: {' '.join(methods)} {path}")
+        # Sees through functools.partial. A decorator must itself be async.
+        if not inspect.iscoroutinefunction(endpoint):
+            raise RuntimeError(f"handler is not async: {methods[0]} {path}")
         self.contract = CONTRACT[methods[0], path]
         options["status_code"] = self.contract.status
         if self.contract.media_type == "application/json":

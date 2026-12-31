@@ -156,7 +156,11 @@ def test_frozen_server_ends_every_wait(engine: Engine, monkeypatch: pytest.Monke
     run(main())
 
 
-Step = Callable[[AsyncEngine], Awaitable[object]]
+async def nothing_left() -> None:
+    """Only the background request to stop a statement outlives a cancelled wait, and it ends."""
+    await asyncio.wait_for(asyncio.gather(*_cancels), CONNECT + SLACK)
+    ours = {task for task in asyncio.all_tasks() if "Freezer" not in repr(task)}
+    assert ours == {asyncio.current_task()}
 
 
 async def _select(own: AsyncEngine) -> object:
@@ -193,6 +197,7 @@ def test_deadline_holds_on_a_frozen_server(
                             await _select(own)
 
             assert 1 <= await elapsed(work()) < 1.5
+            await nothing_left()  # Also while the server stays frozen.
             freezer.running.set()
             assert await elapsed(asyncio.gather(*(c.close() for c in held))) < 1
             # Nothing broken is left in the pool.
@@ -237,38 +242,39 @@ def test_deadline_holds_while_leaving_a_block(
             pool = own.pool
             assert isinstance(pool, AsyncAdaptedQueuePool)
             assert (pool.checkedout(), pool.checkedin()) == (0, 1)
-            # Only the background request to stop the statement outlives the block, and it ends.
-            await asyncio.wait_for(asyncio.gather(*_cancels), CONNECT)
-            ours = {task for task in asyncio.all_tasks() if "Freezer" not in repr(task)}
-            assert ours == {asyncio.current_task()}
+            await nothing_left()
 
     run(main())
 
 
-def test_a_late_caller_of_a_healthy_server_keeps_the_connection(engine: Engine) -> None:
+def test_a_late_caller_of_a_healthy_server_keeps_the_connection(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Also: the next user of a connection is not stopped for the sake of the previous one."""
 
     async def main() -> None:
-        own = create_engine()
-        backend = text("SELECT pg_backend_pid()")
-        seen, opened = [], asyncio.Event()
+        async with frozen_engine(monkeypatch) as (own, freezer):
+            backend = text("SELECT pg_backend_pid()")
+            seen, opened = [], asyncio.Event()
 
-        async def late() -> None:
+            async def late() -> None:
+                async with own.connect() as connection:
+                    seen.append(await connection.scalar(backend))
+                    opened.set()
+                    await asyncio.sleep(30)
+
+            task = asyncio.create_task(late())
+            await opened.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert task.cancelling()
+            # The pool tests the connection before it has a new user. A slow answer is waited for.
+            freezer.running.clear()
+            asyncio.get_running_loop().call_later(CLEANUP + 0.5, freezer.running.set)
             async with own.connect() as connection:
-                seen.append(await connection.scalar(backend))
-                opened.set()
-                await asyncio.sleep(30)
-
-        task = asyncio.create_task(late())
-        await opened.wait()
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        assert task.cancelling()
-        async with own.connect() as connection:
-            await connection.execute(text(f"SELECT pg_sleep({CLEANUP + 0.5})"))
-            assert await connection.scalar(backend) == seen[0]
-        await own.dispose()
+                await connection.execute(text(f"SELECT pg_sleep({CLEANUP + 0.5})"))
+                assert await connection.scalar(backend) == seen[0]
 
     run(main())
 
