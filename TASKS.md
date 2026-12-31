@@ -1,6 +1,6 @@
 # QUANTORA · Implementation register
 
-**30 December 2026 · 8 of 35 tasks done · W04 preparation merged to main · contract draft.6, not frozen · W04 implemented, verified per task, not merged**
+**31 December 2026 · 8 of 35 tasks done · W04 preparation merged to main · contract draft.6, not frozen · W04 implemented, verified per task, not merged**
 
 ## Dispatch log
 
@@ -143,7 +143,7 @@ Base for every row: main fe70c7f89d560b2b41dd668925e9b1150e0e521a. If Charlie me
 | P2-02 | CA-02 | CB-R, fresh | feature/p2-02-market-ca02 | Freshness and W03-G2 text of P2-02-DOC committed. The no-account answer and the new revision may follow and do not hold it. Review needs P2-00-CI | VERIFIED |
 | P2-03 | CA-03 | CB-R, fresh | feature/p2-03-analytics-ca03 | P2-00-CI submitted, same writer | VERIFIED |
 | P2-06 | CB-01 | CA-R, fresh | feature/p2-06-dashboard-cb01 | Dispatch | VERIFIED |
-| P2-W04-COMB | CA-00 | CB-R with no part in these tasks | feature/p2-w04-combined | All six verified | BUILT, in combined review |
+| P2-W04-COMB | CA-00 | CB-R with no part in these tasks | feature/p2-w04-combined | All six verified | VERIFIED, not merged |
 
 ```yaml
 - task: "P2-00-CI"
@@ -241,17 +241,37 @@ All candidates start at main c27ad5b55a4b76499ef7e398b1bfe1114638b953. Every ver
 | P2-03 | 69ddfda2bee1519d6166826262ce6838c19f73dc | 52989567768 | W04-P2-03-CB-R-redesign-verdict.md |
 | P2-06 | d96eed7183e5e50d6ae0205072eff55f2880bd4b | 52922859261 | W04-P2-06-CA-R-delta2-verdict.md |
 
-**Combined review candidate:** feature/p2-w04-combined at 3ea9de02a404436246daf5bc8a510979ac17a9c4, tree c15a3301521757b10808f26bd98b716e263b4aa7. Six merge commits in the order of the table, no conflict, no edit, 89 files. Protected contract, client, lock and migration files 0001 and 0002 are unchanged. [CI run 53000394830](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/53000394830) succeeded with 2,239 tests: 1,208 offline, 426 database, 88 integration, 9 generator and 508 frontend. Reviewer CB-R-COMB. Merging it into main needs Charlie's separate decision.
+**Combined review candidate:** feature/p2-w04-combined at 3ea9de02a404436246daf5bc8a510979ac17a9c4, tree c15a3301521757b10808f26bd98b716e263b4aa7. Six merge commits in the order of the table, no conflict, no edit, 89 files. Protected contract, client, lock and migration files 0001 and 0002 are unchanged. [CI run 53000394830](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/53000394830) succeeded with 2,239 tests: 1,208 offline, 426 database, 88 integration, 9 generator and 508 frontend. **VERIFIED, not merged:** CB-R-COMB, W04-COMBINED-CB-R-verdict.md, no Critical, High or Medium finding from the combination. Nothing is connected yet: without main.py the backend cannot start before P2-07. Merging it into main needs Charlie's separate decision.
 
 **Serious findings, all closed on the commits above:** P203-C1 Critical (a sale after as_of could change a result). High: P201-S1-F1 (caller deadline ignored on a frozen server), CBRCI-F1 (a failing assert could print local passwords), P203-H1 to H4 and M4, P206-F1. The full history is in W04-01-dispatch.md in QUANTORA-worktrees.
 
 #### Rulings by CA-00, agreed with CB-00
 
-- **Account.** A principal without an account gets 403. Order of checks: 401, scope 403, account 403, 413, 422, 404. A failed database read gives 503 from the first step onward.
+- **Account.** A principal without an account gets 403. Order of checks: 401, scope 403, account 403, 413, 422, 404, then 429 or 409. POST /investigations checks portfolio:read right after 422, before the quota and any object lookup, with the same 403 (DOC-F5, code CA-01 in P2-05). A failed database read gives 503 from the first step onward.
 - **Login limit.** The backend sees only the proxy address, so attempts are counted per source and login name together. Accepted for the loopback demo only: one name can be blocked while attempts continue, and rotating names can briefly keep everyone out. Settle this before any network exposure.
 - **Deadline.** 13 seconds per request, stream bodies exempt, because the client gives up at 15. A timeout or 503 never proves that nothing was saved. The stored receipt decides.
 - **Age of data, a clarification of D-018 by CA-00, not Charlie's wording.** An investigation, F05 included, judges age at its as_of. Previews and confirmations use the current replay clock. An automatic close judges the quote at that session's close.
 - **Known at as_of.** Every record is cut at as_of once, before any other check. The state field is ignored. A trade sold out but not recorded as closed is failed work, not silently left out.
+
+#### Findings closed by W04
+
+This table decides where an older row differs. Closed on the verified commits, not in main. The first five rows hold 4 Medium and 18 Low.
+
+| Closed | By | What stays open |
+|---|---|---|
+| I-2, I-3, P105-C01R2-F1 to F3, P105-F6, P102-C05-F2, D-10, P200F-F1 and F2, RVE-F1, RVE-F3, W04D-F1 | P2-01 | Older volumes need the 02-rights.sh step |
+| W03-G2 | P2-02-DOC and P2-01 | P2-07 repeats the CORS tests on the real app |
+| P101-C01-F1, P107-T01-F1 to F3, W04D-F2 | P2-00-CI | Nothing |
+| P200A-S1, P200A-S2 | P2-02 | Nothing |
+| RVE-F5 | P2-02-DOC | Nothing |
+| GAP-H2, service part | P2-02 | **High stays open:** route, CA-00, P2-07 |
+| GAP-M8, text and function | P2-02-DOC, P2-02 | **Medium stays open:** order checks, CB-02, P2-04 |
+| GAP-M6, replay reading | P2-02 | **Medium stays open:** use, CB-02, P2-04. Columns, CA-01, before live data |
+| GAP-M7, shares of P2-01 and P2-02 | P2-01, P2-02 | **Medium stays open:** future streaming task |
+| GAP-M11, share of P2-01 | P2-01 | **Medium stays open:** future live task |
+| FRP-F14, text | P2-02-DOC | **Low stays open:** test, CB-02, P2-04 |
+| P200D-F1 with D-7 and GAP-L6 | P2-01 | **Low stays open:** streams, CA-02, P4-02 |
+| P200D-F2 with D-8 | P2-01 | **Low stays open:** real routes, CA-00, P2-07 |
 
 #### Open findings and duties from W04
 
@@ -270,26 +290,35 @@ All candidates start at main c27ad5b55a4b76499ef7e398b1bfe1114638b953. Every ver
 | P203-N4 | Low | If F02 is the only section and every trade failed, the report is neither partial nor completed | CA-02, before P2-05 |
 | P203-N5 | Low | The last sale and closed_at carry the same instant, also for an automatic close | CB-02, P2-04 or P3-04 |
 | P206-F4 with W04-CANDLE-Q1 | Low | Should candles carry the opening time of the session | CA-02, next contract revision |
-| P206-F6, F11, F12 | Low | No control for the replay clock; a kept answer can be used up by a screen open for two frames; no test that a receipt is final | CB-01, proposed P2-08 with frontend/src/paper/ added. Needs Charlie's approval. Without it F11 and F12 go to the first P2-07 commit that touches useConfirmation.ts, with that path reserved for CB-01. F6 then keeps the documented REST call and is decided again before P6 |
-| P206-F8, rest | Low | Two paper screens at once, or two React keys, can lose a kept answer | CA-00, P2-07, see the acceptance item below |
+| P206-F6, F11, F12 | Low | No control for the replay clock; a kept answer can be used up by a screen open for two frames; no test that a receipt is final | CB-01, proposed P2-08 with frontend/src/paper/ and frontend/tests/paper/ added. Needs Charlie's approval. Without it F11 and F12 go to the first P2-07 commit that touches useConfirmation.ts, with frontend/src/paper/ and frontend/tests/paper/ reserved for CB-01. F6 then keeps the documented REST call and is decided again before P6 |
+| P206-F8, rest | Low | Two paper screens open at once are not kept apart. A client replaced inside an open screen keeps the old order, unless each client has its own React key | CA-00, P2-07, see the acceptance item below |
 | W04D-F4 | Low | No login or rule-editing screen | CB-01, P2-08. Without Charlie's approval P2-07 cannot start, because it needs a login screen |
 | P200D-F3 | Low | P2-02 uses no Tenacity, so its target has passed. Text as before | Writer of the first task that uses Tenacity, at latest P3-01 |
 | W04-NOACC-F1 | Low | Exported 403 text and optional Retry-After on the 503 of login | CA-02, next contract revision |
-| W04-F03-G1, W04-F02-G1 | Low | Gaps in the F03 and F02 specification | CB-02, P3-04 |
+| W04-F03-G1, W04-F02-G1 | Low | F03: the service must supply open trades and all segments for the daily entry count and the overlap check. F02: when purchases fall on two India dates and a range ends between them, the contract judges the range by the first fill in one place and by decision_at in another | CB-02, P3-04. F02 may also be settled at the next contract revision |
 | W04-F04-G1 | Low | How a second stored provider is read | CA-01, P4-01 |
 | DD-F1 | Low | available_at of the seeded Q-001 fills is not described. created_at there would empty Q-001 | CA-02 text, CA-01 test, before P2-05 |
 | W04D-F5 | Low | Sentences outdated after the merge: API_CONTRACTS:66, DATABASE_SCHEMA:74, PROVIDER_ARCHITECTURE:117, LLD:72. DATABASE_SCHEMA:205 should also say to set JWT_SIGNING_KEY before the 02-rights.sh step. The comment in offline.yml:52 says that Compose does not read the key yet | CA-00, by P2-07. CA-03 for the workflow, with CBRCI-F3 |
-| W04D-F6 | Low | LLD:55, PRD:83 and COMMON:40 name SlowAPI. P2-01 counts in Redis itself, without that package | Charlie confirms, then CA-00 |
+| W04D-F6 | Low | LLD:55, PRD:83 and COMMON:40 name SlowAPI. P2-01 counts in Redis itself, without that package | Charlie confirms, then CA-00, before P2-05, so that no second limiter is added |
 
 **Acceptance items for later tasks**
 
 - **P2-04, CB-02:** look up a stored receipt before any 409. An automatic close itself checks that the quote belongs to that session and is at most 60 seconds old, because the freshness function answers MARKET_CLOSED at the close (P202-F8). A quote at exactly the closing instant stays usable, with a test (P202-N1, Low). Every dependency that waits or writes is async.
 - **P2-05, CA-01:** leave out a trade that has no fill by as_of. An empty list means that fills could not be read. Pass only copies known at as_of. portfolio:read is checked whenever F01, F02, F03 or F05 becomes selected, always before a portfolio read. By body: 403, no quota, no job. By clarification: 403, nothing stored. By free text: the workflow does not start and the outcome says so. The scopes in force at each read count, also on resume. CA-02 first checks whether draft.6 has a state for the free-text case.
-- **P2-07, CA-00:** one paper screen, one React key per client, and the case of an idle second screen that overwrites the kept answer of a closed first one.
+- **P2-07, CA-00:** one paper screen, one React key per client, and the case of an idle second screen that overwrites the kept answer of a closed first one. An unknown instrument becomes 404 and a future as_of 422 with the field. Today both give a safe 500 (COMB-N1, an acceptance item, not counted as a finding).
 
-**Before and after a merge.** Every docker compose command then needs JWT_SIGNING_KEY in the local .env. Every database volume made before the merge needs the documented 02-rights.sh step once, with JWT_SIGNING_KEY already set. If the seed refuses an older volume (from before P2-00-FIX), keep the volume and ask Charlie. Nobody deletes it (COMB-P2).
+**Merging and existing local databases.** main moves to 3ea9de02a404436246daf5bc8a510979ac17a9c4, or to a merge of it, in one step, never to a commit in between. After the merge `docker compose up` and `run` need JWT_SIGNING_KEY. `ps`, `exec` and `down` do not. A database volume made before the merge needs these steps once, in this order. CB-R-COMB tested them with all rows unchanged:
 
-**Open after W04, counted by CB-R-COMB:** 0 Critical, 6 High (all older, for work that does not exist yet), 16 Medium (before 20), 73 Low (before 67, 18 closed, 24 new) and 3 accepted limits. Where records grade one finding differently, the latest counts: P203-H4 and P203-M4 High, both closed, and P202-F6 Low. P203-N1 counts as open.
+1. Set JWT_SIGNING_KEY in .env to 64 new hexadecimal characters. Only CA-00 or Charlie does this. Never show or reuse the value.
+2. `docker compose up -d --wait postgres`
+3. `docker compose exec -T postgres sh /docker-entrypoint-initdb.d/02-rights.sh`. **Skipping this step gives no message, and the application role keeps its old right.** Check, with the name from POSTGRES_DB, that the answer is `f`: `docker compose exec -T postgres psql -U postgres -d <database> -Atc "SELECT has_database_privilege('quantora_app', current_database(), 'TEMP')"`
+4. `docker compose run --rm migrate`
+5. `docker compose run --rm migrate python -m app.db.seed`
+6. `docker compose run --rm migrate python -m app.modules.access.setup password demo-learner`. It shows the new password once.
+
+Never delete a volume, neither for these steps nor when the seed refuses it: keep it, change nothing and ask Charlie (COMB-P2). A volume from before P2-00-FIX stops at step 5 with "seeded datasets row differs from this seed revision". It keeps its rows, but has 6 market observations instead of 1,552, so its charts have no candles. Rollback: `alembic downgrade 0002` first, then revert the six merges, newest first.
+
+**Open after W04,** 71 Low counted by CB-R-COMB plus P201-D-F1 and P202-N1, and recounted independently in W04-REGISTER-CB-R-verdict.md: 0 Critical, 6 High (all older, for work that does not exist yet), 16 Medium (before 20), 73 Low (before 67, 18 closed, 24 new) and 3 accepted limits from before this wave (GAP-H6, GAP-M4, GAP-M15 with D-6). Two small limits accepted in this wave, CBRCI-F7 and P203-L6, are not counted. Where records grade one finding differently, the latest counts: P203-H4 and P203-M4 High, both closed, and P202-F6 Low. P203-N1 counts as open.
 
 ### W04 preparation · authorised by Charlie · 29 December 2026
 
@@ -491,7 +520,7 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 | Q-5 | Which age makes a price stale? CB-02 proposes values first (GAP-M8) | No value is assumed | P2-02 |
 | Q-6 | Should the Upstox timeout and retry settings in the owner's local file be aligned with the example? | They stay as the owner set them. Nothing reads them | Upstox activation |
 
-**W04 remains unauthorised.** The proposal above starts only on Charlie's dispatch.
+Charlie dispatched W04 on 30 December, see the top of this file.
 
 ### W02 dispatch · 26 December 2026 · historical
 
