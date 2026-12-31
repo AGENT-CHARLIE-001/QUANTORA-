@@ -127,6 +127,16 @@ def api_key(setup_rows: SetupRows, owner: Row, name: str = "k", **more: Any) -> 
     return setup_rows.add("api_keys", **(own | {"digest": digest(key)} | more)), key
 
 
+def counters(family: str) -> list[str]:
+    """The keys of one family. Each must expire, or old counters would fill Redis for good."""
+    settings = Settings.load()
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    found = {key: redis.ttl(key) for key in redis.scan_iter(f"{settings.redis_prefix}q:v1:*")}
+    lasting = [key for key, left in found.items() if left == -1 or left > limits.WINDOW]
+    assert lasting == []
+    return [key for key in found if f"q:v1:{family}" in key]
+
+
 def login(client: TestClient, name: str, password: str = PASSWORD) -> Reply:
     return client.post(f"{PREFIX}/auth/token", json={"login": name, "password": password})
 
@@ -407,8 +417,7 @@ def test_sixth_login_waits_and_nobody_else_does(
         assert len(checked) == 5  # The refused attempt cost no password hash.
         checked.clear()
     # A key holds the digest of the stored spelling and never the name.
-    redis = Redis.from_url(Settings.load().redis_url, decode_responses=True)
-    keys = " ".join(redis.scan_iter(f"{Settings.load().redis_prefix}q:v1:login:*"))
+    keys = " ".join(counters("login:"))
     assert digest(owner["login"]) in keys
     assert setup_rows.tag not in keys.lower()
     assert login(client, other["login"]).status_code == 200
@@ -454,6 +463,7 @@ def test_eleventh_investigation_waits(
         reply = client.post(path, json={"question": "Why?"}, headers=used)
         refused(reply, 429, "RATE_LIMITED")
         assert int(reply.headers["Retry-After"]) >= 1
+    assert any(owner["principal_id"] in name for name in counters("limit:"))
     headers = {"Authorization": f"Bearer {signed(other)}"}
     assert ask({"question": "Why?"}).status_code == 202
 
