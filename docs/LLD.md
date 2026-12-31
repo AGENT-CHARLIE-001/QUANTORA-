@@ -54,7 +54,7 @@ The 15 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-invent
 
 **Limits** — Cap JSON bodies at 64 KiB, including streamed bodies, and questions at 4,000 characters. Use SlowAPI with Redis for 10 investigation submissions per principal per minute. Apply a separate bounded stream connection limit. Reject unauthorised requests before starting provider work.
 
-**Errors** — Use 401 for invalid credentials, 403 for insufficient scope, 404 for absent or foreign records, 409 for a state conflict, 413 for body size, 422 for malformed fields, 429 with Retry-After for a quota and 503 for unavailable required services. A verified contradiction is a successful domain result.
+**Errors** — Use 401 for invalid credentials, 403 for insufficient scope or a principal without an account, 404 for absent or foreign records, 409 for a state conflict, 413 for body size, 422 for malformed fields, 429 with Retry-After for a quota and 503 for unavailable required services. A verified contradiction is a successful domain result.
 
 ```json
 {
@@ -114,7 +114,7 @@ Use UTC timestamptz for instants and Asia/Kolkata for session dates. Keep the si
 
 Use JSONB for versioned rule configuration, validated findings and metadata. Store report evidence snapshots only where permitted. For restricted observations preserve permitted references and explain unavailable replay. Financial records remain separate from graph checkpoints and Redis. Run schema migrations once before API workers start. Test upgrades from an empty database and the previous accepted revision.
 
-**Cache contract** — Use one key namespace for all market data: `q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest}`. Percent-encode each ID, so that a colon inside one cannot imitate another key. The digest is SHA-256 over canonical JSON of the dataset content_hash, exchange, kind, interval, adjustment basis, time range, effective as_of, source revision policy and, for data limited to one account, the account. Look up a key only after authorising the account and its dataset. Never share private keys across accounts. Offline replay needs no cache, because PostgreSQL holds the rows. No cache entry may supply future data. Cache expiry is a performance setting. A fresh cache hit still needs a source-time check. Disable caching where retention is unapproved. Use the authoritative simulated quote revision inside order transactions.
+**Cache contract** — Use one key namespace for all market data: `q:v1:market:{provider}:{mode}:{dataset_id}:{instrument_id}:{digest}`. The value of `REDIS_PREFIX` goes directly in front of `q:v1:` in every Redis key, as in [DATABASE_SCHEMA §5](DATABASE_SCHEMA.md#5-redis-and-migrations). Percent-encode each ID, so that a colon inside one cannot imitate another key. The digest is SHA-256 over canonical JSON of the dataset content_hash, exchange, kind, interval, adjustment basis, time range, effective as_of, source revision policy and, for data limited to one account, the account. Look up a key only after authorising the account and its dataset. Never share private keys across accounts. Offline replay needs no cache, because PostgreSQL holds the rows. No cache entry may supply future data. Cache expiry is a performance setting. A fresh cache hit still needs a source-time check. Disable caching where retention is unapproved. Use the authoritative simulated quote revision inside order transactions.
 
 ## 4. Paper trading transaction
 
