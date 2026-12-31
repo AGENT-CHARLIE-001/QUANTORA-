@@ -25,6 +25,8 @@ services:
     configs:
       - source: roles
         target: /docker-entrypoint-initdb.d/01-roles.sh
+      - source: rights
+        target: /docker-entrypoint-initdb.d/02-rights.sh
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks: [data]
@@ -36,7 +38,9 @@ services:
 
   redis:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # A full server refuses writes and evicts nothing. A lost quota counter would lift a limit.
+    command: ["redis-server", "--save", "", "--appendonly", "no",
+              "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
     tmpfs: [/data]
     networks: [data]
     healthcheck:
@@ -66,6 +70,10 @@ services:
       REDIS_URL: redis://redis:6379/0
       REDIS_PREFIX: ${REDIS_PREFIX:?Choose a worktree prefix}
       ALLOWED_ORIGIN: http://127.0.0.1:${UI_PORT:-5173}
+      # The backend refuses to start without it.
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Generate a local signing key}
+      # Uvicorn must not take a client address from a forwarded header.
+      FORWARDED_ALLOW_IPS: ""
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -163,4 +171,19 @@ configs:
       CREATE ROLE quantora_migrator LOGIN PASSWORD :'migrator_password';
       CREATE ROLE quantora_app LOGIN PASSWORD :'app_password';
       GRANT CREATE, USAGE ON SCHEMA public TO quantora_migrator;
+      SQL
+
+  # PostgreSQL runs this once, on a new volume. A volume made before this script was added needs it
+  # once by hand. Set JWT_SIGNING_KEY in .env first, or the first command stops. Never delete the
+  # volume for this. The step keeps all data, and repeating it changes nothing:
+  #   docker compose up -d --wait postgres
+  #   docker compose exec -T postgres sh /docker-entrypoint-initdb.d/02-rights.sh
+  # The migration role cannot do this, because it does not own the database.
+  rights:
+    content: |
+      #!/bin/sh
+      set -e
+      psql -v ON_ERROR_STOP=1 --username postgres --dbname "$$POSTGRES_DB" <<'SQL'
+      REVOKE TEMPORARY ON DATABASE :"DBNAME", postgres, template1 FROM PUBLIC;
+      GRANT TEMPORARY ON DATABASE :"DBNAME" TO quantora_migrator;
       SQL

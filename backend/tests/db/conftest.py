@@ -2,7 +2,7 @@
 
 Tests roll back, or delete only rows carrying their own random tag. Nothing is dropped unless
 QUANTORA_DISPOSABLE_DB names the connected database. An unreachable server is an error, not a skip.
-CI sets QUANTORA_DB_TESTS_STRICT, which turns any skip into a failed run.
+CI sets QUANTORA_DB_TESTS_STRICT, which turns any skip or expected failure into a failed run.
 """
 
 import os
@@ -18,6 +18,7 @@ from sqlalchemy import Connection, Engine, create_engine
 from sqlalchemy.pool import NullPool
 
 from app.db.engine import URL
+from tests.db.login import app_login
 
 
 def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
@@ -30,9 +31,12 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
 def pytest_sessionfinish(session: pytest.Session) -> None:
     reporter = session.config.pluginmanager.get_plugin("terminalreporter")
     assert isinstance(reporter, pytest.TerminalReporter)
-    incomplete = [*reporter.stats.get("skipped", []), *reporter.stats.get("xfailed", [])]
+    outcomes = ("skipped", "xfailed", "xpassed")
+    incomplete = [report for name in outcomes for report in reporter.stats.get(name, [])]
     if incomplete and os.environ.get("QUANTORA_DB_TESTS_STRICT"):
-        reporter.write_line(f"\nStrict run: {len(incomplete)} database tests did not run")
+        reporter.write_line(
+            f"\nStrict run: {len(incomplete)} database tests skipped or expected to fail"
+        )
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
@@ -63,25 +67,7 @@ def conn(engine: Engine) -> Iterator[Connection]:
 
 @pytest.fixture(scope="session")
 def app_engine(engine: Engine, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Engine]:
-    """Sign in through a private libpq service file, which outranks the PG* environment.
-
-    pytest prints the arguments and locals of failing frames, so the password must never be a
-    Python argument or variable. libpq reads the file itself.
-    """
     if not os.environ.get("QUANTORA_APP_PASSWORD"):
         pytest.skip("live denied writes need QUANTORA_APP_PASSWORD. Catalog checks still ran")
-    service = tmp_path_factory.mktemp("login") / "pg_service.conf"
-    service.touch(mode=0o600)
-    options = {"service": "quantora_app", "connect_timeout": 10}
-    app_engine = create_engine(URL, poolclass=NullPool, connect_args=options)
-    try:
-        with service.open("w") as file:
-            file.write("[quantora_app]\nuser=quantora_app\npassword=")
-            file.write(os.environ["QUANTORA_APP_PASSWORD"] + "\n")
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setenv("PGSERVICEFILE", str(service))
-            with app_engine.connect():  # Fail once here instead of inside every test.
-                pass
-            yield app_engine
-    finally:
-        service.unlink()
+    with app_login(tmp_path_factory.mktemp("login")) as app_engine:
+        yield app_engine

@@ -218,7 +218,8 @@ def test_async_session_round_trip(tag: str) -> None:
                 account = await session.get_one(Account, f"acct_{tag}")
                 owner = await session.get_one(Principal, account.principal_id)
                 assert (account.revision, owner.role) == (2, "learner")
-                assert await session.scalar(text("SELECT current_user")) == os.environ["PGUSER"]
+                expected = os.environ["PGUSER"]
+                assert await session.scalar(text("SELECT current_user")) == expected
                 account.revision += 1
                 await session.flush()
                 await session.rollback()
@@ -444,6 +445,8 @@ def test_account_lock_serialises_writers_without_losing_cash(
         "INSERT INTO datasets VALUES ('x', 'x', 'x', 'synthetic', 'x')",
         "INSERT INTO api_keys VALUES ('x', 'x', 'x', ARRAY['paper:confirm'])",
         "CREATE TABLE public.intruder (id int)",
+        "CREATE TEMPORARY TABLE intruder (id int)",
+        "SELECT 1 AS id INTO TEMPORARY intruder",
         "CREATE INDEX intruder ON ledger (cash_delta)",
         "ALTER TABLE ledger DROP CONSTRAINT uq_ledger_fill_id",
         "ALTER TABLE ledger DISABLE TRIGGER ALL",

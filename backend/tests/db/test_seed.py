@@ -205,6 +205,27 @@ b-simulator-v1-1d-20261217T1530 206.00 207.13 205.87 207.00 449900
 """
 
 
+@pytest.mark.parametrize(
+    ("table", "column", "key", "path", "value"),
+    [
+        ("rule_versions", "config", "rule_id = 'rule_acct_a_v1'", "{max_entries}", "5.0"),
+        ("rule_versions", "config", "rule_id = 'rule_acct_a_v1'", "{require_above_sma20}", "0"),
+        ("plan_snapshots", "inputs", "plan_id = 'plan_q001'", "{quantity}", "100.0"),
+    ],
+)
+def test_equal_number_of_another_json_type_is_reported(
+    seeded: Connection, table: str, column: str, key: str, path: str, value: str
+) -> None:
+    """Python compares 5 with 5.0 and False with 0 as equal. The contract does not."""
+    changed = seeded.execute(
+        text(f"""UPDATE {table} SET {column} = jsonb_set({column}, '{path}', '{value}')
+            WHERE {key}""")
+    )
+    assert changed.rowcount == 1
+    with pytest.raises(RuntimeError, match=f"{table} row differs"):
+        seed(seeded)
+
+
 def test_candles_match_the_documented_digest(seeded: Connection) -> None:
     stored = seeded.execute(
         text("""SELECT observation_id, dataset_id, interval_code, observed_at, data
@@ -292,6 +313,31 @@ def test_database_from_the_earlier_seed_is_refused_unchanged(
     with pytest.raises(RuntimeError, match="datasets row differs from this seed revision"):
         seed(conn)
     assert snapshot(conn) == before
+
+
+def test_seed_passwords_are_new_every_time(
+    conn: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Salted hashes of one fixed password differ too, so look at the passwords themselves."""
+    passwords: list[str] = []
+
+    class Recorder(PasswordHasher):
+        def hash(self, password: str | bytes, *, salt: bytes | None = None) -> str:
+            passwords.append(str(password))
+            return super().hash(password, salt=salt)
+
+    monkeypatch.setattr(module, "PasswordHasher", Recorder)
+    for _ in range(2):
+        purge_seed(conn)
+        seed(conn)
+        stored = conn.execute(
+            text("""SELECT password_hash FROM principals
+                WHERE login IN ('learner-a', 'demo-learner') ORDER BY login DESC""")
+        ).scalars()
+        for password, digest in zip(passwords[-2:], stored, strict=True):
+            assert PasswordHasher().verify(digest, password)
+    assert len(set(passwords)) == len(passwords) == 4
+    assert min(map(len, passwords)) >= 43  # 32 random bytes
 
 
 def test_seeded_credentials_are_random_and_unknown(seeded: Connection) -> None:
