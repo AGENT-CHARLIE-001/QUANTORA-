@@ -21,6 +21,12 @@ Phase = Literal["open", "closed", "unknown"]
 Kind = Literal["event"] | Interval
 
 
+def require_zone(clock: datetime) -> None:
+    """Without a zone, the host or the database would guess one and could show future rows."""
+    if clock.utcoffset() is None:
+        raise ValueError("the clock needs a time zone")
+
+
 @dataclass(frozen=True, slots=True)
 class Stamp:
     """When a row was observed and when a decision could first use it."""
@@ -44,6 +50,7 @@ class Calendar:
 
     def phase(self, now: datetime) -> Phase:
         """The opening instant is open and the closing instant is closed."""
+        require_zone(now)
         day = now.astimezone(IST).date()
         if not self.sessions or not self.sessions[0].day <= day <= self.sessions[-1].day:
             return "unknown"
@@ -52,6 +59,7 @@ class Calendar:
 
     def last_due(self, now: datetime, interval: Interval) -> datetime | None:
         """Close of the newest bar that must exist. A bar is due at its close."""
+        require_zone(now)
         due = None
         for session in self.sessions:
             if session.closes_at <= now:
@@ -82,9 +90,11 @@ def judge(
 
     The first match wins. A bar series is never MARKET_CLOSED: it is fresh at any hour while its
     last due bar is present, and the phase stands beside it.
+
+    At a session close the answer is always MARKET_CLOSED, so an automatic close cannot use this
+    state. It reads the latest quote at closes_at and checks itself that the quote was observed in
+    that session and at most STORED_QUOTE_LIMIT before its close.
     """
-    if now.tzinfo is None:
-        raise ValueError("the clock needs a time zone")
     phase = calendar.phase(now)
     if newest is None:
         return Judgement("UNAVAILABLE", "SOURCE_UNAVAILABLE", "no visible value", phase)

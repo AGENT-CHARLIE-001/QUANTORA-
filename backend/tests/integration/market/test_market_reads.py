@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.contracts import market as wire
@@ -79,9 +80,9 @@ async def symbols(
 class Market:
     """One added dataset and instrument with rows at chosen times."""
 
-    def __init__(self, setup: SetupRows) -> None:
+    def __init__(self, setup: SetupRows, **dataset: str) -> None:
         self.setup, self.tag, self.count = setup, setup.tag, 0
-        self.dataset = setup.add("datasets")["dataset_id"]
+        self.dataset = setup.add("datasets", **dataset)["dataset_id"]
         self.instrument = setup.add("instruments")["instrument_id"]
 
     def row(self, when: datetime, late: int = 0, **changes: Any) -> dict[str, Any]:
@@ -288,6 +289,8 @@ async def test_one_hundred_instruments_fit_and_one_more_is_refused(
 
 @pytest.mark.asyncio
 async def test_the_visible_revision_wins(session: AsyncSession, market: Market) -> None:
+    """The pinned image sorts like "C" by default. So neither this test nor the prefix test can
+    show that the explicit "C" ordering was lost."""
     close = at("15:30:00", "2026-12-14")
     market.add(
         # Greatest name but first available, so availability has to decide.
@@ -436,6 +439,10 @@ async def test_f04_inputs_are_completed_sessions_of_one_basis(session: AsyncSess
     # 14 December and the 20 sessions before it, which a 20-session volume average needs.
     assert (len(found), found[-1].at) == (21, "2026-12-14T15:30:00+05:30")
     assert [bar.at for bar in found] == sorted(bar.at for bar in found)
+    fewer = await service.recent_bars(
+        session, dataset_id=HISTORY, instrument_id="sim_abc", interval="1d", cutoff=NOON, count=5
+    )
+    assert fewer == found[-5:]
 
 
 @pytest.mark.asyncio
@@ -469,6 +476,65 @@ async def test_f05_price_is_the_visible_quote_with_its_state(
         quote_limit=freshness.STORED_QUOTE_LIMIT,
     )
     assert (found and found.observation_id, judged.state) == (quote, state)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("dataset", "phase"), [(HISTORY, "unknown"), (SIMULATOR, "open")])
+async def test_a_calendar_holds_only_its_own_dataset(
+    session: AsyncSession, dataset: str, phase: str
+) -> None:
+    """Only the simulator has a session on 16 December."""
+    calendar = await service.load_calendar(session, dataset_id=dataset)
+    assert calendar.phase(at("10:00:00", "2026-12-16")) == phase
+
+
+@pytest.mark.asyncio
+async def test_reads_return_only_the_instrument_asked_for(
+    session: AsyncSession, market: Market
+) -> None:
+    other = market.setup.add("instruments", instrument_id=f"x_{market.tag}", symbol=market.tag)
+    mine, newer = at("10:00:00"), at("10:01:00")
+    split = {"type": "split", "ex_date": "2026-12-14", "ratio": "2:1"}
+
+    def rows(when: datetime, **more: Any) -> list[dict[str, Any]]:
+        action = market.row(when, kind="action", interval_code="event", data=split, **more)
+        return [
+            market.row(when, interval_code="1m", **more),
+            market.quote(when, "1", **more),
+            action,
+        ]
+
+    own = rows(mine)
+    market.add(*own, *rows(newer, instrument_id=other["instrument_id"]))
+    scope = {"dataset_id": market.dataset, "instrument_id": market.instrument}
+    listed = await candles(
+        session,
+        "2026-12-15",
+        "2026-12-15",
+        interval="1m",
+        dataset=market.dataset,
+        instrument=market.instrument,
+    )
+    recent = await service.recent_bars(session, **scope, interval="1m", cutoff=NOON, count=5)
+    quote = await service.latest_quote(session, **scope, now=NOON)
+    day = date(2026, 12, 14)
+    found = await service.list_actions(session, **scope, first=day, last=day, cutoff=NOON, limit=5)
+    bar_id, quote_id, action_id = (row["observation_id"] for row in own)
+    assert [bar.id for bar in listed.bars] == [bar.id for bar in recent] == [bar_id]
+    assert quote is not None and quote.observation_id == quote_id
+    assert [action.observation_id for action in found] == [action_id]
+
+
+@pytest.mark.asyncio
+async def test_recorded_data_is_never_called_synthetic(
+    session: AsyncSession, setup_rows: SetupRows
+) -> None:
+    market = Market(setup_rows, provenance="permitted")
+    market.add(market.row(at("15:30:00", "2026-12-14")))
+    found = await candles(
+        session, "2026-12-14", "2026-12-14", dataset=market.dataset, instrument=market.instrument
+    )
+    assert found.series is not None and found.series.provenance == "permitted"
 
 
 @pytest.mark.asyncio
@@ -558,7 +624,7 @@ async def test_an_action_is_visible_from_its_announcement(actions: Actions) -> N
 @pytest.mark.asyncio
 async def test_the_window_includes_both_ex_dates(actions: Actions) -> None:
     announced = at("18:00:00", "2026-12-01")
-    days = ("2026-12-09", "2026-12-10", "2026-12-14", "2026-12-15")
+    days = ("2026-12-09", "2026-12-10", "2026-12-14", "2026-12-15", "2028-02-29")
     actions.market.add(*(actions.event(day, day, announced) for day in days))
     assert await actions.read(first=10, last=14) == ["2026-12-10", "2026-12-14"]
     assert await actions.read(first=11, last=13) == []
@@ -600,8 +666,37 @@ async def test_actions_stay_in_their_dataset_and_source(actions: Actions) -> Non
 
 
 @pytest.mark.asyncio
-async def test_an_unreadable_ex_date_is_an_error_and_not_an_empty_answer(actions: Actions) -> None:
+@pytest.mark.parametrize(
+    "ex_date",
+    ["soon", "", "infinity", 20261214, "0000-01-01"]
+    + ["2026-13-01", "2026-12-32", "2026-00-10", "2026-02-30"],
+)
+async def test_an_unreadable_ex_date_is_an_error_and_not_an_empty_answer(
+    actions: Actions, ex_date: object
+) -> None:
     announced = at("18:00:00", "2026-12-10")
-    actions.market.add(actions.event("x", "2026-12-14", announced, data={"ex_date": "soon"}))
-    with pytest.raises(service.CorruptMarketData):
-        await actions.read()
+    actions.market.add(actions.event("x", "2026-12-14", announced, data={"ex_date": ex_date}))
+    windows = {
+        date(2026, 12, 14): date(2026, 12, 14),
+        date(2026, 12, 1): date(2026, 12, 31),
+        date(2026, 1, 1): date(2026, 12, 31),
+    }
+    for first, last in windows.items():
+        with pytest.raises(service.CorruptMarketData):
+            await service.list_actions(
+                actions.session,
+                dataset_id=actions.market.dataset,
+                instrument_id=actions.market.instrument,
+                first=first,
+                last=last,
+                cutoff=NOON,
+                limit=10,
+            )
+
+
+@pytest.mark.parametrize("data", [{"type": "split", "ex_date": None}, {"type": "split"}])
+def test_an_action_without_an_ex_date_cannot_be_stored(market: Market, data: Any) -> None:
+    """So no read has to look for one."""
+    row = market.row(NOON, kind="action", interval_code="event", data=data)
+    with pytest.raises(IntegrityError, match="ck_observations_data"):
+        market.add(row)

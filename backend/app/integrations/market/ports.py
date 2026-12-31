@@ -9,7 +9,7 @@ from typing import Literal, NoReturn
 
 from app.contracts.common import IST
 from app.contracts.market import Interval
-from app.modules.market.freshness import Calendar
+from app.modules.market.freshness import Calendar, require_zone
 
 
 class SourceRefused(Exception):
@@ -49,6 +49,7 @@ def upstox_close(start: datetime, interval: Interval, calendar: Calendar) -> dat
     A daily candle, stamped 00:00, takes the close of its stored session. None refuses a daily
     candle for a date without a session. The caller drops a candle that closes after its clock.
     """
+    require_zone(start)
     if interval == "1m":
         return start + timedelta(minutes=1)
     day = start.astimezone(IST).date()

@@ -11,14 +11,14 @@ from typing import Any, NoReturn
 
 import structlog
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts import market as wire
 from app.contracts.common import EARLIEST, IST, Day, FieldIssue, Price, Text, Wire
 from app.db import models as m
 
-from .freshness import Calendar, Session, Stamp
+from .freshness import Calendar, Session, Stamp, require_zone
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +85,7 @@ async def list_instruments(
     session: AsyncSession, *, dataset_id: str, replay_at: datetime, query: wire.InstrumentsQuery
 ) -> wire.InstrumentList:
     """GET /market/instruments."""
+    require_zone(replay_at)
     statement = _visible(dataset_id, replay_at)
     if query.symbol_prefix is not None:
         # Unlike LIKE, starts_with has no wildcards.
@@ -109,6 +110,7 @@ async def list_candles(
     session: AsyncSession, *, dataset_id: str, replay_at: datetime, query: wire.CandlesQuery
 ) -> wire.Candles:
     """GET /market/candles."""
+    require_zone(replay_at)
     as_of = replay_at if query.as_of is None else datetime.fromisoformat(query.as_of)
     if as_of > replay_at:
         raise FieldRefused(FieldIssue(path="as_of", code="out_of_range"))
@@ -173,6 +175,7 @@ async def recent_bars(
 
     A caller that needs 20 bars and gets 19 has an unknown result, never an older substitute.
     """
+    require_zone(cutoff)
     if not 0 < count < wire.MAX_BARS:
         raise ValueError("count outside the series limit")
     statement = _bars(dataset_id, instrument_id, interval, cutoff)
@@ -191,6 +194,7 @@ async def latest_quote(
     session: AsyncSession, *, dataset_id: str, instrument_id: str, now: datetime
 ) -> StoredQuote | None:
     """The newest quote visible at now, however old. Judge its stamp before using the price."""
+    require_zone(now)
     o = m.Observation
     row = await session.scalar(
         select(o)
@@ -227,8 +231,10 @@ async def list_actions(
     An action may be announced before its ex-date, so only available_at decides whether it is
     visible. No document says how a corrected action is recognised, so every visible row is
     returned and none is chosen. Two rows may describe one event. An empty result means that no
-    stored action was found, never that none happened.
+    stored action was found, never that none happened. A correction may have moved the ex-date out
+    of a narrow window, so never conclude that a returned action is the current one.
     """
+    require_zone(cutoff)
     o = m.Observation
     ex_date = o.data["ex_date"].astext.collate("C")
     statement = (
@@ -241,10 +247,12 @@ async def list_actions(
             o.mode == SOURCE.mode,
             o.kind == "action",
             o.available_at <= cutoff,
-            # A malformed date must fail below instead of looking like no action.
+            # A malformed or impossible date must fail below instead of looking like no action.
+            # The table itself refuses a missing one.
             or_(
                 and_(ex_date >= first.isoformat(), ex_date <= last.isoformat()),
                 ex_date.op("!~")("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"),
+                not_(func.pg_input_is_valid(ex_date, "date")),
             ),
         )
         .order_by(

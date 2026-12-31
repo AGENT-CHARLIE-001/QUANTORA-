@@ -33,6 +33,14 @@ Q = {
     key: f.Stamp(*[datetime.fromisoformat(when).replace(tzinfo=IST)] * 2) for key, when, _ in QUOTES
 }
 LAST = "2026-12-18"
+CODES = {
+    "UNAVAILABLE": "SOURCE_UNAVAILABLE",
+    "FUTURE_DATA": "SOURCE_UNAVAILABLE",
+    "MARKET_CLOSED": "OK",
+    "STALE": "STALE_DATA",
+    "FRESH": "OK",
+}
+LATE = stamp("10:00:00", available=at("10:00:50"))
 
 
 def judge(
@@ -65,6 +73,9 @@ def judge(
         pytest.param(at("09:14:59", "2026-12-16"), Q["q9"], "MARKET_CLOSED", id="before opening"),
         pytest.param(at("09:30:00"), None, "UNAVAILABLE", id="FR-48"),
         pytest.param(at("12:00:00"), Q["q8"], "STALE", id="FR-49 never NO_RECENT_TRADE"),
+        # The age counts from the observation, however late the quote became available.
+        pytest.param(at("10:01:00"), LATE, "FRESH", id="late quote, 60 s"),
+        pytest.param(at("10:01:00.000001"), LATE, "STALE", id="late quote, over 60 s"),
         # Two states at once. The earlier one in the policy order wins.
         pytest.param(
             at("11:00:00", "2026-12-21"),
@@ -88,11 +99,15 @@ def judge(
         pytest.param(at("11:00:00", "2026-12-19"), Q["q12"], "UNAVAILABLE", id="FR-101 Saturday"),
         pytest.param(at("11:00:00", "2026-12-21"), Q["q12"], "UNAVAILABLE", id="FR-102 Monday"),
         pytest.param(at("16:00:00", LAST), Q["q12"], "MARKET_CLOSED", id="FR-104"),
+        # The date is the one in India. In UTC both instants fall on the last session's date.
+        pytest.param(at("23:59:59", LAST), Q["q12"], "MARKET_CLOSED", id="last covered second"),
+        pytest.param(at("00:00:00", "2026-12-19"), Q["q12"], "UNAVAILABLE", id="India midnight"),
         pytest.param(at("11:00:00", "2026-11-15"), Q["q7"], "UNAVAILABLE", id="before the rows"),
     ],
 )
 def test_stored_quote(now: datetime, newest: f.Stamp | None, state: str) -> None:
-    assert judge(now, newest).state == state
+    found = judge(now, newest)
+    assert (found.state, found.code) == (state, CODES[state])
     # The same instants in UTC give the same answer.
     assert judge(now.astimezone(UTC), newest).state == state
 
@@ -168,7 +183,8 @@ def test_a_missing_time_is_unknown_and_never_stale(missing: str, interval: f.Kin
     ],
 )
 def test_stored_series(interval: f.Kind, now: datetime, newest: f.Stamp | None, state: str) -> None:
-    assert judge(now, newest, interval).state == state
+    found = judge(now, newest, interval)
+    assert (found.state, found.code) == (state, CODES[state])
 
 
 def test_a_short_session_sets_its_own_due_time() -> None:
@@ -215,8 +231,15 @@ def test_the_limit_is_an_argument() -> None:
 
 
 def test_a_clock_without_a_zone_is_refused() -> None:
-    with pytest.raises(ValueError, match="time zone"):
-        judge(datetime(2026, 12, 15, 10), Q["q7"])
+    naive = datetime(2026, 12, 15, 10)
+    for refused in (
+        lambda: judge(naive, Q["q7"]),
+        lambda: judge(naive, None),
+        lambda: CALENDAR.phase(naive),
+        lambda: f.Calendar([]).last_due(naive, "1d"),
+    ):
+        with pytest.raises(ValueError, match="time zone"):
+            refused()
 
 
 def test_no_live_state_exists() -> None:

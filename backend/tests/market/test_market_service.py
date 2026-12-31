@@ -3,12 +3,14 @@
 tests/integration/market runs the same functions against PostgreSQL.
 """
 
-from collections.abc import Iterable
-from datetime import datetime, timedelta
+import inspect
+from collections.abc import Awaitable, Callable, Iterable
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 import pytest
 import structlog
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts import market as wire
@@ -28,16 +30,22 @@ GOOD = {"open": "10.00", "high": "11.00", "low": "9.00", "close": "10.50", "volu
 
 
 class Answers:
-    """Returns prepared results in order. Any further query is an error."""
+    """Returns prepared results in order. Any further query is an error. An exception is raised."""
 
     def __init__(self, *results: Any) -> None:
         self.results = list(results)
 
     async def scalar(self, _: object) -> Any:
+        self.fail()
         return self.results.pop(0)
 
     async def scalars(self, _: object) -> "Answers":
+        self.fail()
         return self
+
+    def fail(self) -> None:
+        if self.results and isinstance(self.results[0], Exception):
+            raise self.results[0]
 
     def all(self) -> Any:
         return self.results.pop(0)
@@ -181,3 +189,80 @@ async def test_recent_bars_has_a_bounded_count(count: int) -> None:
         await service.recent_bars(
             fake(), dataset_id="d", instrument_id="i", interval="1d", cutoff=NOW, count=count
         )
+
+
+READ = {"dataset_id": "d", "instrument_id": "i"}
+DAY = date(2026, 12, 14)
+CLOCKED: dict[str, Callable[[AsyncSession, datetime], Awaitable[object]]] = {
+    "list_instruments": lambda session, clock: service.list_instruments(
+        session, dataset_id="d", replay_at=clock, query=wire.InstrumentsQuery()
+    ),
+    "list_candles": lambda session, clock: service.list_candles(
+        session, dataset_id="d", replay_at=clock, query=wire.CandlesQuery.model_validate(QUERY)
+    ),
+    "recent_bars": lambda session, clock: service.recent_bars(
+        session, **READ, interval="1d", cutoff=clock, count=5
+    ),
+    "latest_quote": lambda session, clock: service.latest_quote(session, **READ, now=clock),
+    "list_actions": lambda session, clock: service.list_actions(
+        session, **READ, first=DAY, last=DAY, cutoff=clock, limit=5
+    ),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", CLOCKED)
+async def test_a_clock_without_a_zone_is_refused_before_any_query(name: str) -> None:
+    """The session has no answers, so any query would fail with another error."""
+    with pytest.raises(ValueError, match="time zone"):
+        await CLOCKED[name](fake(), NOW.replace(tzinfo=None))
+
+
+def test_every_read_with_a_clock_is_covered() -> None:
+    reads = {
+        name
+        for name, found in inspect.getmembers(service, inspect.iscoroutinefunction)
+        if not name.startswith("_")
+        and {"replay_at", "cutoff", "now"} & inspect.signature(found).parameters.keys()
+    }
+    assert reads == CLOCKED.keys()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "answers"),
+    [
+        *((name, []) for name in CLOCKED),
+        pytest.param("list_candles", [ABC], id="bars in range"),
+        pytest.param("list_candles", [ABC, []], id="any bar"),
+        pytest.param("list_candles", [ABC, [bar(FRIDAY)]], id="provenance"),
+    ],
+)
+async def test_a_database_error_is_never_an_empty_answer(name: str, answers: list[Any]) -> None:
+    """At each query of each read. The caller turns it into a 503."""
+    down = OperationalError("SELECT", {}, Exception("down"))
+    with pytest.raises(OperationalError):
+        await CLOCKED[name](fake(*answers, down), NOW)
+    with pytest.raises(OperationalError):
+        await service.load_calendar(fake(down), dataset_id="d")
+
+
+@pytest.mark.asyncio
+async def test_recent_daily_bars_are_counted_by_their_date_in_india() -> None:
+    async def recent(*rows: m.Observation) -> int:
+        found = await service.recent_bars(fake(rows), **READ, interval="1d", cutoff=NOW, count=5)
+        return len(found)
+
+    # One UTC date but two dates in India, then the reverse. Newest first, as the query returns.
+    assert await recent(bar(at("01:00:00")), bar(at("23:00:00", "2026-12-14"))) == 2
+    with pytest.raises(service.CorruptMarketData):
+        await recent(bar(at("06:00:00")), bar(at("05:00:00")))
+
+
+@pytest.mark.asyncio
+async def test_a_corrupt_instrument_is_an_error() -> None:
+    bad = m.Instrument(instrument_id="sim_abc", exchange="NSE", symbol="A B", currency="INR")
+    with pytest.raises(service.CorruptMarketData):
+        await CLOCKED["list_instruments"](fake([bad]), NOW)
+    with pytest.raises(service.CorruptMarketData):
+        await candles(fake(bad, [], []))

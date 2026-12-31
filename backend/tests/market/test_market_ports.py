@@ -73,3 +73,9 @@ def test_upstox_start_becomes_our_close(
     start: datetime, interval: Interval, close: datetime | None
 ) -> None:
     assert ports.upstox_close(start, interval, CALENDAR) == close
+
+
+@pytest.mark.parametrize("interval", ["1m", "1d"])
+def test_a_candle_start_without_a_zone_is_refused(interval: Interval) -> None:
+    with pytest.raises(ValueError, match="time zone"):
+        ports.upstox_close(datetime(2026, 12, 15), interval, CALENDAR)
