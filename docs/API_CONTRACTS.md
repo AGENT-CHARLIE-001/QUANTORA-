@@ -143,7 +143,7 @@ Each position carries trade_id, instrument_id, symbol, segment, state, open_qty,
 }
 ```
 
-**POST /rules** — A user explicitly confirms a complete typed rule set. Natural-language proposals stay drafts until this call. Require the expected active version, reject stale versions with 409 and retroactive effective times with 422. Increment account revision. Earlier plans retain their original version.
+**POST /rules** — A user explicitly confirms a complete typed rule set. Natural-language proposals stay drafts until this call. expected_version is the newest stored version of the account, also when it has not taken effect yet. Any other number is stale and returns 409. effective_at must be later than the current replay clock and later than the effective_at of the newest stored version. Otherwise return 422 on effective_at, because an earlier or equal time could change a decision already made, or let an older version take over again. The command has no idempotency key. After a timeout the version may have been saved, and sending the same command again then returns 409 and stores no second version. Increment account revision. Earlier plans retain their original version.
 
 ```json
 {
