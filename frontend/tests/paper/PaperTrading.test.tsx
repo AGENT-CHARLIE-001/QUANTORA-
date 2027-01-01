@@ -680,7 +680,7 @@ describe('an answer that arrives while no paper screen is open', () => {
     expect(result()).toHaveTextContent(NOT_PLACED)
     second.unmount()
     const third = open()
-    expect(screen.getByText('No order has been checked')).toBeVisible()
+    expect(result()).toHaveTextContent(NOT_PLACED)
     await confirmOnce()
     expect(orders()).toHaveLength(2)
     expect(orders()[1]!.key).not.toBe(orders()[0]!.key)
@@ -766,7 +766,7 @@ describe('an answer that arrives while no paper screen is open', () => {
       box.remove()
     }
     open()
-    expect(screen.getByText('No order has been checked')).toBeVisible()
+    expect(result()).toHaveTextContent(RECEIPT)
   })
 
   test('while an order is on its way, the screen says that leaving is safe and reloading is not', async () => {

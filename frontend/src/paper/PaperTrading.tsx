@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
 import type { Client } from '../api/client'
 import type { Schemas } from '../api/operations'
 import { AccountFigures, SEGMENTS } from '../dashboard/Account'
@@ -10,10 +9,12 @@ import { AccountStatus, Amount, Facts, FailureNotice, input } from '../dashboard
 import { toFailure, useRequest } from '../dashboard/useRequest'
 import type { Load } from '../dashboard/useRequest'
 import { StatePanel } from '../shell/StatePanel'
-import { Outcome } from './Outcome'
+import { paper } from './commands'
+import { ErrorText, TextField } from './Field'
+import { Outcome, Released } from './Outcome'
 import { ConfirmDialog, isExecutable, orderName, PreviewDetails, primary } from './Preview'
 import type { Command } from './Preview'
-import { useConfirmation } from './useConfirmation'
+import { ReplayClock, Waiting } from './ReplayClock'
 
 type Portfolio = Schemas['Portfolio']
 type Segment = Schemas['Entry']['segment']
@@ -53,14 +54,22 @@ export function PaperTrading({ client }: { client: Client }) {
   const pending = useRef<AbortController>(null)
   useEffect(() => () => pending.current?.abort(), [])
 
-  const { outcome, confirm, repeat, clear } = useConfirmation(client, () => {
-    setChecked(null)
-    setQuantity('')
-    setStop('')
-    setTradeId('')
+  const { outcome, released, confirm, repeat, release, clear } = paper.useConfirmation(client, (receipt) => {
+    if ('order_id' in receipt) {
+      setChecked(null)
+      setQuantity('')
+      setStop('')
+      setTradeId('')
+    }
     refresh()
   })
-  const waiting = outcome?.phase === 'sending' || outcome?.phase === 'unknown'
+  // A late receipt of a command that the reader let go of changed the account, but not this ticket.
+  useEffect(() => {
+    if (released?.phase === 'done') refresh()
+  }, [released])
+  const command = outcome?.confirmation.command ?? null
+  const waiting = outcome?.phase === 'sending' || outcome?.phase === 'unknown' ? command : null
+  const order = command?.kind === 'order' ? outcome : null
   const position = portfolio?.positions.find(({ trade_id }) => trade_id === tradeId) ?? null
 
   /** Every input goes through here, so that no change can leave a usable preview behind. */
@@ -119,6 +128,7 @@ export function PaperTrading({ client }: { client: Client }) {
   /** Why this preview can no longer be confirmed, or null. Read it again at the click. */
   function blocker(): string | null {
     if (!checked || !executable) return 'There is no preview to confirm.'
+    if (waiting) return `Waiting for: ${waiting.summary}.`
     const again = 'Check the order again.'
     if (checked.changed) return `The order was changed after this preview. ${again}`
     if (performance.now() - checked.sentAt >= LIFETIME_MS) return `This preview has expired. ${again}`
@@ -140,10 +150,12 @@ export function PaperTrading({ client }: { client: Client }) {
     <div className="@container space-y-8">
       <AccountStatus account={account} onRefresh={refresh} />
       <AccountFigures account={account} />
+      {released && <Released outcome={released} onRefresh={refresh} />}
       <div className="grid items-start gap-8 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <section aria-label="Order ticket" className="@container space-y-3">
           <h2 className="text-xl font-semibold">Order ticket</h2>
-          <fieldset disabled={waiting} className="min-w-0 space-y-4 border border-rule bg-white p-4">
+          {waiting?.kind === 'advance' && <Waiting command={waiting} blocked="Orders wait" />}
+          <fieldset disabled={waiting !== null} className="min-w-0 space-y-4 border border-rule bg-white p-4">
             <legend className="sr-only">Simulated order</legend>
             <div role="radiogroup" aria-label="Side" className="flex border border-muted">
               {([['buy', 'Buy'], ['sell', 'Sell, full exit']] as const).map(([value, name]) => (
@@ -185,15 +197,15 @@ export function PaperTrading({ client }: { client: Client }) {
 
         <section aria-label="Preview" className="min-w-0 space-y-3">
           <h2 className="text-xl font-semibold">Preview and confirmation</h2>
-          {outcome && <Outcome outcome={outcome} onRepeat={repeat} onRefresh={refresh} />}
-          {!outcome && !checked && (
+          {order && <Outcome outcome={order} onRepeat={repeat} onRelease={release} onRefresh={refresh} />}
+          {!order && !checked && (
             <StatePanel kind="empty" title="No order has been checked">The checks and the replay price appear here.</StatePanel>
           )}
-          {!outcome && checked?.answer.state === 'loading' && <StatePanel kind="loading" title="Checking the order" />}
-          {!outcome && checked?.answer.state === 'failed' && (
+          {!order && checked?.answer.state === 'loading' && <StatePanel kind="loading" title="Checking the order" />}
+          {!order && checked?.answer.state === 'failed' && (
             <FailureNotice failure={checked.answer.failure} title="The order could not be checked"><p>Nothing was placed.</p></FailureNotice>
           )}
-          {!outcome && checked && preview && (
+          {!order && checked && preview && (
             <div className="space-y-4 border border-rule bg-white p-4">
               <PreviewDetails preview={preview} command={checked.command} symbol={checked.symbol} />
               {executable ? (
@@ -210,6 +222,15 @@ export function PaperTrading({ client }: { client: Client }) {
           )}
         </section>
       </div>
+      <ReplayClock
+        portfolio={portfolio}
+        outcome={command?.kind === 'advance' ? outcome : null}
+        waiting={waiting}
+        onConfirm={confirm}
+        onRepeat={repeat}
+        onRelease={release}
+        onRefresh={refresh}
+      />
       {confirming && checked && executable && (
         <ConfirmDialog
           preview={executable}
@@ -220,7 +241,7 @@ export function PaperTrading({ client }: { client: Client }) {
           onBack={() => setConfirming(false)}
           onPlace={() => {
             setConfirming(false)
-            if (blocker() === null) confirm(executable.preview_id, orderName(checked.command, checked.symbol))
+            if (blocker() === null) confirm({ kind: 'order', previewId: executable.preview_id, summary: orderName(checked.command, checked.symbol) })
           }}
         />
       )}
@@ -238,40 +259,6 @@ function useTick(active: boolean) {
     const timer = setInterval(() => setTick((before) => before + 1), 1000)
     return () => clearInterval(timer)
   }, [active])
-}
-
-function ErrorText({ id, children }: { id: string; children: ReactNode }) {
-  return <span id={id} className="mt-1 block font-semibold">{children}</span>
-}
-
-function TextField({
-  name, label, inputMode, value, error, onChange,
-}: {
-  name: Field
-  label: string
-  inputMode: 'numeric' | 'decimal'
-  value: string
-  error: string | undefined
-  onChange: (value: string) => void
-}) {
-  const id = `ticket-${name}`
-  return (
-    <div className="text-sm">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        name={name}
-        inputMode={inputMode}
-        autoComplete="off"
-        value={value}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error && `${id}-error`}
-        className={`${input} text-right`}
-        onChange={({ target }) => onChange(target.value.trim())}
-      />
-      {error && <ErrorText id={`${id}-error`}>{error}</ErrorText>}
-    </div>
-  )
 }
 
 function ExitFields({
@@ -298,8 +285,8 @@ function ExitFields({
           onChange={({ target }) => onSelect(target.value)}
         >
           <option value="" disabled>Select a position</option>
-          {portfolio.positions.map(({ trade_id, symbol, segment, open_qty }) => (
-            <option key={trade_id} value={trade_id}>{`${symbol} · ${SEGMENTS[segment]} · ${count(open_qty)} shares · ${trade_id}`}</option>
+          {portfolio.positions.map(({ trade_id, symbol, segment, state, open_qty }) => (
+            <option key={trade_id} value={trade_id}>{`${symbol} · ${SEGMENTS[segment]} · ${count(open_qty)} shares · ${trade_id}${state === 'unresolved' ? ' · unresolved' : ''}`}</option>
           ))}
         </select>
         {error && <ErrorText id="ticket-position-error">{error}</ErrorText>}
