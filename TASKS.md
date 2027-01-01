@@ -66,13 +66,13 @@ At most two small stacks per session at once. Every handoff states the expected 
 - *Stored rules cannot be read in draft.6.* The screen says so plainly. It never guesses a version or takes it from a preview. expected_version is an empty, labelled number field that the user fills in, next to a sentence that stored rules cannot be shown yet. After a 201 the form may use the version from that answer, for the same account and in memory only. A 409 says that the number does not match and suggests no other. After an unclear answer the screen says that the version may have been saved and never sends again by itself. A read operation needs Charlie's decision and a contract revision.
 - *Evidence:* desktop and mobile browser runs and screenshots with synthetic data, of these screens and of the existing dashboard, chart, trades, drawer and paper screens, from CB-01's harness in its own test folders. CB-00 puts a sanitized folder for Charlie outside the repository.
 - *Required tests:* loading and 403 states, wrong password, 429 with the wait, 503, expiry during work, keyboard use, P206-F11 (a kept answer survives a screen that is open for two frames), P206-F12 (a shown receipt is final), rule conflict 409 and field errors 422.
-- *Negative tests:* no token in a URL, storage, console, analytics or error, hostile text shown as text, repeated clicks on every write send one command, no new package, all existing tests of P2-06 kept.
+- *Negative tests:* no token in a URL, storage, console, analytics or error, hostile text shown as text, repeated clicks on every write send one command, no new package, all existing tests of P2-06 kept, except two assertions that describe the fault P206-F11: the one after `third = open()` in "a result is shown once" and the last one in "an answer between drawing the screen and showing it is not lost". The hand-off shows the old and new text of both.
 
 **Review assignments.** Each reviewer saves hashed expectations before opening a candidate. CA-R-04 and CA-R-08 are new agents of Session A that wrote no W05 code. CB-00 names its own.
 
 **Moved due points, a CA-00 proposal for the dispatch review.** P102-C04R2-F2 and F3, P102-C04R3-F1 and F2 and P102-C02-F4 were due before P2-05. They change contract validators or contract text, which is outside the three approved tasks. All are Low. The producer rules under *Evidence* avoid each case in P2-05. New due point: the next contract revision, at latest before P3-01, owner CA-02. Only the validator part of W02-P12 moves with them. Its behaviour is tested in P2-05. P102-C05-F3 stays due before the freeze, with its P2-05 test.
 
-**Decision needed from Charlie.** draft.6 has POST /rules but no operation that returns stored rules. A viewer needs a new read, for example GET /rules, and a contract draft.7. CA-02 may write the proposal outside the repository. Nothing changes before Charlie decides.
+**Decision needed from Charlie.** draft.6 has POST /rules but no operation that returns stored rules. A viewer needs a new read, for example GET /rules, and a contract draft.7. The same proposal covers W05-RULES-R1 and W05-RULES-R2. CA-02 may write it outside the repository. Nothing changes before Charlie decides.
 
 ### W04 dispatch proposal · ON HOLD · 30 December 2026
 
@@ -371,6 +371,8 @@ This table decides where an older row differs. Closed on the verified commits, n
 | W04D-F5 | Low | Mostly closed: the outdated sentences in API_CONTRACTS, DATABASE_SCHEMA, PROVIDER_ARCHITECTURE and LLD are corrected. Left: the comment in offline.yml:52 says that Compose does not read the key yet | CA-03, with CBRCI-F3, before P2-07 |
 | W04D-F6 | Closed | The stack lists named SlowAPI. Charlie approved removing it on 1 January 2027. COMMON, PRD and LLD now say that limits are counted directly in Redis | – |
 | W05-DEP-N1 | Low | backend/pyproject.toml and uv.lock still contain the unused package slowapi. Removing it changes the lock file | CA-01, after Charlie approves the dependency change, before P6-01 |
+| W05-RULES-R1 | Medium | The rules earliest_entry_ist and require_above_sma20 are stored, but a compliant paper preview accepts exactly six other checks (ENTRY_RULES in contracts/paper.py), and F05 uses the same set. An order that breaks them still passes. They act only in the F02 review. P2-04 does not enforce them, and the P2-08 form says so at both fields | CA-02, proposal for draft.7, then Charlie |
+| W05-RULES-R2 | Low | expected_version starts at 1, so an account without any rule version can never save its first one. The seeded account is not affected | CA-02, same proposal |
 | W05-LOGIN-R1 | Accepted risk | All users share the proxy address, so repeated attempts can block one login name and a flood of changing names can briefly refuse everyone. Local use only | CA-01, before any access from outside this computer, rechecked at the latest in P5-01 |
 
 **Acceptance items for later tasks**
@@ -564,11 +566,11 @@ Also excluded for ARGUS: general-purpose subagents, model-accessible filesystem 
 
 | ID | Severity | Finding | Owner | Due |
 |---|---|---|---|---|
-| PROV-F13 | Low | TP-24 and the "Bounded return" bullet say output "reaches the parent". They must say that the typed output enters the results state and that the parent's messages get only an acknowledgement | CB-02 | Before P3-01 |
+| PROV-F13 | Corrected by CA-00, closes with its review | TP-24 and the "Bounded return" bullet say output "reaches the parent". They must say that the typed output enters the results state and that the parent's messages get only an acknowledgement | CB-02 | Before P3-01 |
 | ARCH-F9 | Low | "Saved before anything else runs" cannot be literal, because workflows run in parallel. Say "as soon as its check passes, and before any later step". TOOL_PERMISSIONS recovery item 8 has the same wording | CB-01, CB-02 | Before P3-01 |
 | ARCH-F10 | Low | The state table, which is also the checkpoint allowlist, omits the pinned F05 account revision | CB-01 | Before P3-01 |
 | ARCH-F11 | Low | CTX-12 says no question is ever stored, but F04 keeps the original claim text, which can be the whole question | CB-01 | Before P3-01 |
-| ARCH-F12 | Low | A proposal is checked against the selected workflows, but free text has none until the route step accepts it | CB-01 | Before P3-01 |
+| ARCH-F12 | Corrected by CA-00, closes with its review | A proposal is checked against the selected workflows, but free text has none until the route step accepts it | CB-01 | Before P3-01 |
 | PROV-F14 | Low | SECURITY line 47 still says orchestrator | CB-02 | Before P3-01 |
 | P200D-F1 | Low | FastAPI 0.170.1 answers HEAD on every GET route by running its dependencies and handler. It answered 405 before. A HEAD must run the same access checks and change nothing. On a stream route the handler runs but the generator does not, so anything only the generator releases would leak. Extends D-7 | CA-01. CA-02 for streams | P2-01, P4-02 |
 | P200D-F2 | Low | Single strict query parameters now accept more text forms. Current query models are unaffected. Extends D-8 | CA-01, CA-00 | P2-01, P2-07 |
