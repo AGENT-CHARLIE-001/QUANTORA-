@@ -98,8 +98,8 @@ def test_extreme_instants_reach_postgresql_as_times(desk: Desk) -> None:
 )
 def test_invalid_rules_store_nothing(desk: Desk, change: Row, path: str, code: str) -> None:
     reply = send(desk, **change)
-    assert (path, code) in [(f["path"], f["code"]) for f in reply.json()["fields"]]
     assert reply.status_code == 422
+    assert (path, code) in [(f["path"], f["code"]) for f in reply.json()["fields"]]
     assert len(desk.stored("rule_versions")) == 1
 
 
