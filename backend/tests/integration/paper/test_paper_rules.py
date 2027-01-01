@@ -77,8 +77,7 @@ def test_a_time_must_be_after_the_clock_and_the_newest_version(desk: Desk) -> No
     ok(send(desk, 3, LATER + tick), 201)
 
 
-def test_extreme_instants_reach_postgresql_as_times(desk: Desk) -> None:
-    """PostgreSQL refuses the text of an offset past 15:59."""
+def test_extreme_instants_are_stored_and_shown_in_india(desk: Desk) -> None:
     answer = ok(send(desk, 1, "2026-12-16T09:15:00+23:59"), 201)
     assert answer["effective_at"] == "2026-12-15T14:46:00+05:30"
     refused(send(desk, 2, "0001-01-01T00:00:00Z"), 422, "VALIDATION_ERROR", TIME)

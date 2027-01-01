@@ -78,9 +78,6 @@ def _status(checks: list[Check]) -> Literal["compliant", "violation", "incomplet
 async def _evaluate(session: AsyncSession, account: m.Account, order: Order) -> Evaluation:
     """The same checks for a preview and its confirmation. The account is locked."""
     at, dataset_id = account.replay_at, account.dataset_id
-    known = _visible(dataset_id, at).where(m.Instrument.instrument_id == order.instrument_id)
-    if await session.scalar(known) is None:
-        raise NotFound
     position = None
     if isinstance(order, wire.Exit):
         position = await session.scalar(
@@ -89,6 +86,11 @@ async def _evaluate(session: AsyncSession, account: m.Account, order: Order) -> 
             )
         )
         if position is None:
+            raise NotFound
+    # The instrument of an own trade is known, also while no price of it is visible.
+    if position is None or position.instrument_id != order.instrument_id:
+        known = _visible(dataset_id, at).where(m.Instrument.instrument_id == order.instrument_id)
+        if await session.scalar(known) is None:
             raise NotFound
     calendar = await load_calendar(session, dataset_id=dataset_id)
     quote = await latest_quote(

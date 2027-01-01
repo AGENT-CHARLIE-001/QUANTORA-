@@ -317,6 +317,26 @@ def test_an_exit_without_a_usable_price_is_incomplete(make_desk: MakeDesk, age: 
     assert check(body, "fill_price") == (None, None, "unknown")
 
 
+def test_a_held_instrument_without_any_price_is_not_unknown(desk: Desk) -> None:
+    """Section 4: 404 is for a missing trade or an unknown instrument, and the holder of a trade
+    knows both. An entry, or an exit that names another instrument, still gets the 404."""
+    dark = desk.listed("dark", f"D_{desk.tag}")
+    other = desk.listed("other", f"T_{desk.tag}")
+    desk.quote(TEN + SECOND, "205.00", instrument_id=dark)
+    trade = desk.trade("t", ("buy", 100, "200", EARLY), instrument=dark)
+    body = not_executable(desk, desk.exit(trade, instrument_id=dark), "incomplete")
+    assert body["quote"] is None
+    assert body["evidence"] == [desk.rule_id, f"{desk.account_id}-rev1"]
+    assert states(body) == {
+        "ownership": "pass",
+        "quantity": "pass",
+        "session": "pass",
+        "fill_price": "unknown",
+    }
+    refused(desk.preview(instrument_id=dark), 404, "NOT_FOUND")
+    refused(desk.exit(trade, instrument_id=other), 404, "NOT_FOUND")
+
+
 def test_an_exit_without_an_effective_rule_is_incomplete(make_desk: MakeDesk) -> None:
     """A stored preview must name a rule. Live commands cannot create such a trade."""
     desk = make_desk("a", ruled=False)

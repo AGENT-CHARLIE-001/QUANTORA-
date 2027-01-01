@@ -20,7 +20,7 @@ from sqlalchemy import case, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts import portfolio as wire
-from app.contracts.common import EARLIEST, IST, Id, Positive
+from app.contracts.common import IST, Id, Positive
 from app.core.clock import instant
 from app.core.errors import Conflict, Invalid
 from app.db import models as m
@@ -346,8 +346,7 @@ async def read_trades(
         page = page.where(p.segment == query.segment)
     if query.from_date is not None:
         first = datetime.combine(date.fromisoformat(query.from_date), time.min, IST)
-        # The first supported date begins before the first instant that UTC can hold.
-        page = page.where(p.opened_at >= max(first, EARLIEST))
+        page = page.where(p.opened_at >= first)
     if query.to_date is not None:
         last = datetime.combine(date.fromisoformat(query.to_date), time.max, IST)
         page = page.where(p.opened_at <= last)
