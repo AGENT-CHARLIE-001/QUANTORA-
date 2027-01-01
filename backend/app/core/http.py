@@ -16,6 +16,7 @@ from typing import Annotated, Any, Protocol
 
 import structlog
 from fastapi import APIRouter, Depends, FastAPI
+from fastapi.dependencies.models import Dependant
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ValidationError
@@ -158,7 +159,7 @@ class ContractRoute(APIRoute):
 
     The deadline can stop only async code. A plain def runs in a thread, where a write could still
     be stored after the caller got its 503. So a handler must be async, and so must every
-    dependency that waits or writes. A plain dependency may only read values already in memory.
+    dependency, also one that another dependency needs. Only MEMORY_READERS may be plain.
     """
 
     def __init__(self, path: str, endpoint: Callable[..., Any], **options: Any) -> None:
@@ -173,6 +174,9 @@ class ContractRoute(APIRoute):
         if self.contract.media_type == "application/json":
             options["response_model"] = self.contract.response
         super().__init__(path, endpoint, **options)
+        # Includes those of the router. build_app refuses a router inside another one.
+        if plain := _plain(self.dependant):
+            raise RuntimeError(f"dependency is not async: {plain} in {methods[0]} {path}")
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handle = super().get_route_handler()
@@ -196,6 +200,18 @@ class ContractRoute(APIRoute):
                 return await handle(request)
 
         return guarded
+
+
+def _plain(dependant: Dependant) -> str | None:
+    """The name of the first dependency that FastAPI would run in a thread."""
+    for needed in dependant.dependencies:
+        call = needed.call
+        is_async = inspect.iscoroutinefunction(call) or inspect.isasyncgenfunction(call)
+        if not is_async and call not in MEMORY_READERS:
+            return getattr(call, "__qualname__", type(call).__qualname__)
+        if found := _plain(needed):
+            return found
+    return None
 
 
 def _replay(request: Request, body: bytes) -> Request:
@@ -224,6 +240,8 @@ def _account(request: Request) -> Account:
 
 
 CurrentAccount = Annotated[Account, Depends(_account)]
+# Plain dependencies that only read values already in memory. They neither wait nor write.
+MEMORY_READERS: tuple[Callable[..., Any], ...] = (_account,)
 
 
 class Boundary:

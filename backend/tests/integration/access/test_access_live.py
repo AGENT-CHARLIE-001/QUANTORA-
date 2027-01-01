@@ -137,6 +137,14 @@ def counters(family: str) -> list[str]:
     return [key for key in found if f"q:v1:{family}" in key]
 
 
+def expires_in(name: str) -> float:
+    """Seconds until the login counter of this name expires."""
+    settings = Settings.load()
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    (key,) = redis.scan_iter(f"{settings.redis_prefix}q:v1:login:*:{digest(name)}:*")
+    return float(redis.pttl(key)) / 1000
+
+
 def login(client: TestClient, name: str, password: str = PASSWORD) -> Reply:
     return client.post(f"{PREFIX}/auth/token", json={"login": name, "password": password})
 
@@ -424,6 +432,18 @@ def test_sixth_login_waits_and_nobody_else_does(
     # The next minute starts at zero.
     monkeypatch.setattr(limits, "time", SimpleNamespace(time=lambda: time.time() + 60))
     assert login(client, owner["login"]).status_code == 200
+
+
+def test_a_login_counter_lasts_its_whole_window(
+    client: TestClient, setup_rows: SetupRows, early_in_a_window: None
+) -> None:
+    name = f"nobody-{setup_rows.tag}"
+    for _ in range(2):
+        before = time.monotonic()
+        refused(login(client, name, "wrong"), 401, "UNAUTHENTICATED")
+        # A counter gone before its minute ends would allow more attempts. The time that passed is
+        # measured, so a slow computer cannot fail this.
+        assert expires_in(name) + time.monotonic() - before >= limits.WINDOW
 
 
 def test_a_forwarded_address_changes_nothing(

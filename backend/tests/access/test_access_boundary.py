@@ -11,7 +11,7 @@ from functools import partial, wraps
 from typing import Annotated, Any, get_args
 
 import pytest
-from fastapi import APIRouter, FastAPI, Path, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from sqlalchemy.exc import OperationalError
@@ -549,6 +549,68 @@ def test_a_handler_the_deadline_cannot_stop_cannot_be_mounted() -> None:
     ):
         with pytest.raises(RuntimeError, match="handler is not async: GET /api/v1/portfolio"):
             contract_router().add_api_route("/portfolio", bad)
+
+
+async def waits_with_yield() -> AsyncIterator[None]:
+    yield
+
+
+def yields_in_a_thread() -> Iterator[None]:
+    yield
+
+
+async def needs_a_thread(value: Annotated[None, Depends(waits_in_a_thread)]) -> None: ...
+
+
+async def needs_it_deeper(value: Annotated[None, Depends(needs_a_thread)]) -> None: ...
+
+
+async def needs_the_account(account: CurrentAccount) -> None: ...
+
+
+class Made:
+    """FastAPI builds it in a thread."""
+
+
+@pytest.mark.parametrize(
+    "good",
+    [nothing, partial(nothing), waits_with_yield, partial(waits_with_yield), needs_the_account],
+)
+def test_an_async_dependency_can_be_mounted(good: Any) -> None:
+    contract_router().add_api_route("/portfolio", nothing, dependencies=[Depends(good)])
+
+
+@pytest.mark.parametrize(
+    ("bad", "named"),
+    [
+        (waits_in_a_thread, "waits_in_a_thread"),
+        (partial(waits_in_a_thread), "partial"),
+        (yields_in_a_thread, "yields_in_a_thread"),
+        (needs_a_thread, "waits_in_a_thread"),
+        (needs_it_deeper, "waits_in_a_thread"),
+        (Made, "Made"),
+        (AsyncByInstance(), "AsyncByInstance"),
+    ],
+)
+def test_a_dependency_the_deadline_cannot_stop_cannot_be_mounted(bad: Any, named: str) -> None:
+    async def by_parameter(value: Annotated[None, Depends(bad)]) -> None: ...
+
+    of_the_router = contract_router()
+    of_the_router.dependencies.append(Depends(bad))
+    good = contract_router()
+    good.add_api_route("/portfolio", nothing)
+    message = f"^dependency is not async: {named} in GET /api/v1/portfolio$"
+    with pytest.raises(RuntimeError, match=message):
+        contract_router().add_api_route("/portfolio", by_parameter)
+    with pytest.raises(RuntimeError, match=message):
+        contract_router().add_api_route("/portfolio", nothing, dependencies=[Depends(bad)])
+    with pytest.raises(RuntimeError, match=message):
+        of_the_router.add_api_route("/portfolio", nothing)
+    # Included routes are resolved later, so build_app refuses them whatever they need.
+    outer = contract_router()
+    outer.include_router(good, dependencies=[Depends(bad)])
+    with pytest.raises(RuntimeError, match="route without contract access"):
+        build_app(ORIGIN, [outer])
 
 
 def test_a_route_without_declared_access_cannot_be_mounted() -> None:
