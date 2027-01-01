@@ -29,10 +29,10 @@ QUANTORA helps a user investigate a simulated Indian equity trade, see the sourc
 |---|---|
 | Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
 | Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | Phase 1 closed as foundation complete under D-009. Main holds contract draft.6, not frozen. Wave 04 is implemented, verified and approved by Charlie for main on 1 January 2027 |
+| Phase | Phase 1 closed as foundation complete under D-009. Main holds contract draft.6, not frozen. Wave 04 was merged into main on 1 January 2027 |
 | Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CA-00 coordinates |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
-| Dispatch | [W04 dispatch, complete](TASKS.md#w04-dispatch-proposal--on-hold--30-december-2026) |
+| Dispatch | [W05 dispatch](TASKS.md#w05-dispatch--approved-by-charlie--1-january-2027) |
 
 ## Shared goal and constraints
 

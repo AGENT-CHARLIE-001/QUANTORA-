@@ -1,20 +1,20 @@
 # QUANTORA · Implementation register
 
-**1 January 2027 · 12 of 35 tasks done · W04 implemented and verified, merge into main approved by Charlie · contract draft.6, not frozen**
+**1 January 2027 · 12 of 35 tasks done · W04 merged into main · W05 dispatched · contract draft.6, not frozen**
 
 ## Dispatch log
 
 ### W05 dispatch · approved by Charlie · 1 January 2027
 
-**State: DRAFT until CB-00 has reviewed it and main is verified.** CA-00 then announces the start and the exact base. Charlie approved P2-04, P2-05 and P2-08 within the scope below. They run in parallel. CA-00 may build a combined review candidate from verified commits. **Merging Wave 05 into main and starting P2-07 need separate decisions.** Not authorised: live providers, model, MCP or Cohere calls, tracing, real trading, a contract freeze, dependency changes.
+**State: ACTIVE from the moment CA-00 announces START.** CB-00 accepted the dispatch at 049dbf11b357fabf26ef317cb13f05bbf640b744. START follows the Session B check of main and of this commit. Charlie approved P2-04, P2-05 and P2-08 within the scope below. They run in parallel. CA-00 may build a combined review candidate from verified commits. **Merging Wave 05 into main and starting P2-07 need separate decisions.** Not authorised: live providers, model, MCP or Cohere calls, tracing, real trading, a contract freeze, dependency changes.
 
-**Base of all three:** the main commit that contains review/w04-final-ca00 at 6ef6efde8fb33466009ef760e9495757995c9681. The rules for every row, the handoff and the review rules of the W04 dispatch below apply unchanged, with the prefix W05-.
+**Base of all three:** main 6ef6efde8fb33466009ef760e9495757995c9681, tree 3d88f28849478af77cc28f064b25ea5e164e11b6, pushed on 1 January 2027. The rules for every row, the handoff and the review rules of the W04 dispatch below apply unchanged, with the prefix W05-.
 
 | Task | Writer | Reviewer | Branch | After | State |
 |---|---|---|---|---|---|
-| P2-04 | CB-02 | CA-R-04, fresh | feature/p2-04-paper-cb02 | Dispatch. Final candidate needs the verified first commit of P2-05 | DRAFT |
-| P2-05 | CA-01 | CB-R, fresh | feature/p2-05-investigations-ca01 | Dispatch | DRAFT |
-| P2-08 | CB-01 | CA-R-08, fresh | feature/p2-08-screens-cb01 | Dispatch | DRAFT |
+| P2-04 | CB-02 | CA-R-04, fresh | feature/p2-04-paper-cb02 | Dispatch. Final candidate needs the verified first commit of P2-05 | Ready |
+| P2-05 | CA-01 | CB-R, fresh | feature/p2-05-investigations-ca01 | Dispatch | Ready |
+| P2-08 | CB-01 | CA-R-08, fresh | feature/p2-08-screens-cb01 | Dispatch | Ready |
 | P2-W05-COMB | CA-00 | CB-R with no part in these tasks | feature/p2-w05-combined | All three verified | Waits |
 
 ```yaml
@@ -213,7 +213,7 @@ Base for every row: main fe70c7f89d560b2b41dd668925e9b1150e0e521a. If Charlie me
 | P2-02 | CA-02 | CB-R, fresh | feature/p2-02-market-ca02 | Freshness and W03-G2 text of P2-02-DOC committed. The no-account answer and the new revision may follow and do not hold it. Review needs P2-00-CI | VERIFIED |
 | P2-03 | CA-03 | CB-R, fresh | feature/p2-03-analytics-ca03 | P2-00-CI submitted, same writer | VERIFIED |
 | P2-06 | CB-01 | CA-R, fresh | feature/p2-06-dashboard-cb01 | Dispatch | VERIFIED |
-| P2-W04-COMB | CA-00 | CB-R with no part in these tasks | feature/p2-w04-combined | All six verified | VERIFIED, not merged |
+| P2-W04-COMB | CA-00 | CB-R with no part in these tasks | feature/p2-w04-combined | All six verified | VERIFIED, merged on 1 January 2027 in main 6ef6efde8fb33466009ef760e9495757995c9681 |
 
 ```yaml
 - task: "P2-00-CI"
@@ -296,11 +296,11 @@ No path appears twice. These lists replace the Paths column of the P2 table for 
 - *Limits:* no new package, so a dialog uses the native element. No use of openEvents before P107-F1 is closed. The screens appear in the app only when P2-07 connects them through frontend/src/shell.
 - *Integration:* P2-07 mounts the screens and repeats Q-001 and the CORS check in a real browser.
 
-**P2-W04-COMB.** CA-00 merges only the exact verified commits: P2-00-CI, P2-02-DOC, P2-01, P2-02, P2-03, P2-06. Every gate and a fresh combined review follow. Main needs Charlie's separate approval.
+**P2-W04-COMB.** CA-00 merges only the exact verified commits: P2-00-CI, P2-02-DOC, P2-01, P2-02, P2-03, P2-06. Every gate and a fresh combined review follow. Charlie approved main on 1 January 2027.
 
 ### W04 implementation · results · 31 December 2026
 
-All candidates start at main c27ad5b55a4b76499ef7e398b1bfe1114638b953. Every verdict comes from a reviewer of the other session who wrote none of the code. Verified means verified on the exact commit. **Nothing here is in main.**
+All candidates start at main c27ad5b55a4b76499ef7e398b1bfe1114638b953. Every verdict comes from a reviewer of the other session who wrote none of the code. Verified means verified on the exact commit. **All of it is in main 6ef6efde8fb33466009ef760e9495757995c9681 since 1 January 2027.**
 
 | Task | Verified commit | CI run | Verdict record |
 |---|---|---|---|
@@ -311,7 +311,7 @@ All candidates start at main c27ad5b55a4b76499ef7e398b1bfe1114638b953. Every ver
 | P2-03 | 69ddfda2bee1519d6166826262ce6838c19f73dc | 52989567768 | W04-P2-03-CB-R-redesign-verdict.md |
 | P2-06 | d96eed7183e5e50d6ae0205072eff55f2880bd4b | 52922859261 | W04-P2-06-CA-R-delta2-verdict.md |
 
-**Combined review candidate:** feature/p2-w04-combined at 3ea9de02a404436246daf5bc8a510979ac17a9c4, tree c15a3301521757b10808f26bd98b716e263b4aa7. Six merge commits in the order of the table, no conflict, no edit, 89 files. Protected contract, client, lock and migration files 0001 and 0002 are unchanged. [CI run 53000394830](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/53000394830) succeeded with 2,239 tests: 1,208 offline, 426 database, 88 integration, 9 generator and 508 frontend. **VERIFIED, not merged:** CB-R-COMB, W04-COMBINED-CB-R-verdict.md, no Critical, High or Medium finding from the combination. Nothing is connected yet: without main.py the backend cannot start before P2-07. Merging it into main needs Charlie's separate decision.
+**Combined review candidate:** feature/p2-w04-combined at 3ea9de02a404436246daf5bc8a510979ac17a9c4, tree c15a3301521757b10808f26bd98b716e263b4aa7. Six merge commits in the order of the table, no conflict, no edit, 89 files. Protected contract, client, lock and migration files 0001 and 0002 are unchanged. [CI run 53000394830](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/53000394830) succeeded with 2,239 tests: 1,208 offline, 426 database, 88 integration, 9 generator and 508 frontend. **VERIFIED:** CB-R-COMB, W04-COMBINED-CB-R-verdict.md, no Critical, High or Medium finding from the combination. Nothing is connected yet: without main.py the backend cannot start before P2-07. Merged into main on 1 January 2027.
 
 **Serious findings, all closed on the commits above:** P203-C1 Critical (a sale after as_of could change a result). High: P201-S1-F1 (caller deadline ignored on a frozen server), CBRCI-F1 (a failing assert could print local passwords), P203-H1 to H4 and M4, P206-F1. The full history is in W04-01-dispatch.md in QUANTORA-worktrees.
 
@@ -325,7 +325,7 @@ All candidates start at main c27ad5b55a4b76499ef7e398b1bfe1114638b953. Every ver
 
 #### Findings closed by W04
 
-This table decides where an older row differs. Closed on the verified commits, not in main. The first five rows hold 4 Medium and 18 Low.
+This table decides where an older row differs. Closed on the verified commits, in main since 1 January 2027. The first five rows hold 4 Medium and 18 Low.
 
 | Closed | By | What stays open |
 |---|---|---|
@@ -381,7 +381,7 @@ This table decides where an older row differs. Closed on the verified commits, n
 - **P2-05, CA-01:** leave out a trade that has no fill by as_of. An empty list means that fills could not be read. Pass only copies known at as_of. portfolio:read is checked whenever F01, F02, F03 or F05 becomes selected, always before a portfolio read. By body: 403, no quota, no job. By clarification: 403, nothing stored. By free text: the workflow does not start and the outcome says so. The scopes in force at each read count, also on resume. CA-02 first checks whether draft.6 has a state for the free-text case.
 - **P2-07, CA-00:** one paper screen, one React key per client, and the case of an idle second screen that overwrites the kept answer of a closed first one. An unknown instrument becomes 404 and a future as_of 422 with the field. Today both give a safe 500 (COMB-N1, an acceptance item, not counted as a finding).
 
-**Merging and existing local databases.** Charlie approved the merge on 1 January 2027. main moves in one step to a merge of 3ea9de02a404436246daf5bc8a510979ac17a9c4 with the coordination candidate 1ee014e925056fa331b27137375217b52dead5af and one reviewed documentation commit, never to a commit in between. That final commit needs its own CI run and a fresh Session B verification first. After the merge `docker compose up` and `run` need JWT_SIGNING_KEY. `ps`, `exec` and `down` do not. A database volume made before the merge needs these steps once, in this order. CB-R-COMB tested them. Steps 1 to 5 leave all rows unchanged. Step 6 replaces the stored password of demo-learner on purpose:
+**Merging and existing local databases.** Charlie approved the merge on 1 January 2027. main moves in one step to a merge of 3ea9de02a404436246daf5bc8a510979ac17a9c4 with the coordination candidate 1ee014e925056fa331b27137375217b52dead5af and one reviewed documentation commit, never to a commit in between. That final commit needs its own CI run and a fresh Session B verification first. After the merge `docker compose up` and `run` need JWT_SIGNING_KEY. `ps`, `exec` and `down` do not. A database volume made before the merge needs these steps once, in this order. CB-R-COMB tested them. Steps 1 to 5 leave all data rows unchanged. Step 6 replaces the stored password of demo-learner on purpose:
 
 1. Set JWT_SIGNING_KEY in .env to 64 new hexadecimal characters. Only CA-00 or Charlie does this. Never show or reuse the value.
 2. `docker compose up -d --wait postgres`
