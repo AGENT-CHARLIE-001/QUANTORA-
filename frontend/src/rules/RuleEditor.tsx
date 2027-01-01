@@ -122,7 +122,7 @@ export function RuleEditor({ client }: { client: Client }) {
         from the time you choose. Earlier trades keep the rules that applied to them.
       </StatePanel>
       {outcome && <Result outcome={outcome} takesFocus />}
-      {released && outcome?.phase !== 'unknown' && <Result outcome={released} />}
+      <EarlierSaves outcomes={released} />
       <section aria-label="New rules" className="space-y-3">
         <h2 className="text-xl font-semibold">New rules</h2>
         <form
@@ -238,6 +238,26 @@ function ReviewDialog({ command: { config, effective_at, expected_version }, onB
         </div>
       </div>
     </Modal>
+  )
+}
+
+/** Saves without a certain answer that the reader went past: one line each, or the answer when it still arrived. */
+function EarlierSaves({ outcomes }: { outcomes: readonly Outcome<Command, Schemas['RuleVersion']>[] }) {
+  const open = outcomes.filter(({ phase }) => phase === 'unknown')
+  return (
+    <>
+      {outcomes.map((outcome) => outcome.phase !== 'unknown' && <Result key={outcome.confirmation.key} outcome={outcome} />)}
+      {open.length > 0 && (
+        <StatePanel kind="partial" title="Earlier rules may have been saved">
+          <ul aria-label="Earlier rules" className="list-disc pl-5">
+            {open.map(({ confirmation: { key, command } }) => (
+              <li key={key}>Rules that take effect at {timeText(command.effective_at)}, after version {count(command.expected_version)}</li>
+            ))}
+          </ul>
+          <p className="mt-1">This reminder is shown until your next rules are saved. That answer is about the new rules only.</p>
+        </StatePanel>
+      )}
+    </>
   )
 }
 

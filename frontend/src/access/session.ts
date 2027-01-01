@@ -12,9 +12,10 @@ export type SessionState = { signedIn: SignedIn | null; ended: Ended | null }
 /** The longest delay a browser timer takes. A longer one would fire at once. */
 const MAX_DELAY_MS = 2 ** 31 - 1
 
+/** The kinds of command that may have taken effect without an answer, each once. */
 export function unsettledFor(client: Client): Unsettled[] {
-  const command = paper.unsettled(client)
-  return [...(command ? [command.kind] : []), ...(ruleSaves.unsettled(client) ? (['rules'] as const) : [])]
+  const kinds = [...paper.unsettled(client).map(({ kind }) => kind), ...ruleSaves.unsettled(client).map(() => 'rules' as const)]
+  return [...new Set(kinds)]
 }
 
 /**
@@ -23,6 +24,7 @@ export function unsettledFor(client: Client): Unsettled[] {
  */
 export function createSession({ baseUrl, fetch: send = globalThis.fetch }: Pick<ClientOptions, 'baseUrl' | 'fetch'> = {}) {
   const known = new Map<string, SignedIn>()
+  let clients = 0
   let token: { client: Client; bearer: string; until: number; timer: ReturnType<typeof setTimeout> } | null = null
   let state: SessionState = { signedIn: null, ended: null }
   const watchers = new Set<() => void>()
@@ -69,7 +71,7 @@ export function createSession({ baseUrl, fetch: send = globalThis.fetch }: Pick<
     async signIn(login: string, password: string) {
       // The server compares login names this way too, so one person gets one client.
       const name = login.trim().toLowerCase()
-      const signedIn = known.get(name) ?? { client: newClient(), id: known.size }
+      const signedIn = known.get(name) ?? { client: newClient(), id: clients++ }
       // Counted from before the request, which is the safe side.
       const sentAt = performance.now()
       const { data } = await signedIn.client.request('createToken', { body: { login, password } })
@@ -80,7 +82,17 @@ export function createSession({ baseUrl, fetch: send = globalThis.fetch }: Pick<
       token = { client: signedIn.client, bearer: data.access_token, until, timer }
       change({ signedIn, ended: null })
     },
-    signOut: () => end('left'),
+    /**
+     * Use the SignOut button, which asks first. Unsettled commands stay under their login name unless
+     * the reader agreed to drop them. Then the name gets a new client next time.
+     */
+    signOut(drop = false) {
+      const client = token?.client
+      end('left')
+      if (!drop || !client) return
+      known.forEach((entry, name) => entry.client === client && known.delete(name))
+      change({ signedIn: null, ended: { reason: 'left', client, unsettled: [] } })
+    },
   }
 }
 

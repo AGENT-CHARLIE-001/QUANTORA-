@@ -21,16 +21,27 @@ export function Outcome(props: Props) {
 
 const CONFLICT = 'The server already knows the key of this confirmation with other contents, so the earlier command may have gone through.'
 
-/** The warning about a command that the reader let go of, or its receipt when that still arrived. */
-export function Released({ outcome, onRefresh }: { outcome: PaperOutcome; onRefresh: () => void }) {
-  if (outcome.phase === 'done') return <Receipt outcome={outcome} />
+/** The commands that the reader let go of: one line each, or the receipt when it still arrived. */
+export function Released({ outcomes, onRefresh }: { outcomes: readonly PaperOutcome[]; onRefresh: () => void }) {
+  const open = outcomes.filter(({ phase }) => phase === 'unknown')
   return (
-    <div className="space-y-3">
-      <StatePanel kind="partial" title="An earlier command may have gone through">
-        <p>{outcome.confirmation.command.summary}. {CONFLICT} Look at the account and the trades before you go on.</p>
-      </StatePanel>
-      <button type="button" className={button} onClick={onRefresh}>Refresh the account</button>
-    </div>
+    <>
+      {outcomes.map((outcome) => outcome.phase === 'done' && <Receipt key={outcome.confirmation.key} outcome={outcome} />)}
+      {open.length > 0 && (
+        <div className="space-y-3">
+          <StatePanel kind="partial" title={open.length === 1 ? 'An earlier command may have gone through' : `${open.length} earlier commands may have gone through`}>
+            <ul aria-label="Earlier commands" className="list-disc pl-5">
+              {open.map(({ confirmation: { key, command } }) => <li key={key}>{command.summary}</li>)}
+            </ul>
+            <p className="mt-1">
+              Look at the account and the trades before you go on. This reminder is shown until your next receipt. That receipt is
+              about the new command only and does not tell you what happened to {open.length === 1 ? 'this one' : 'these'}.
+            </p>
+          </StatePanel>
+          <button type="button" className={button} onClick={onRefresh}>Refresh the account</button>
+        </div>
+      )}
+    </>
   )
 }
 

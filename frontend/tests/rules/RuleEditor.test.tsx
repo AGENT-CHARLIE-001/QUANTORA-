@@ -277,14 +277,16 @@ describe('an uncertain save', () => {
     await screen.findByText('These rules may have been saved')
     await save()
     expect(await screen.findByText('The rules were not saved')).toBeVisible()
-    expect(screen.getByText('These rules may have been saved')).toBeVisible()
+    expect(within(screen.getByRole('list', { name: 'Earlier rules' })).getByRole('listitem')).toHaveTextContent(
+      'Rules that take effect at 16 Dec 2026, 09:15:00 IST, after version 3',
+    )
     expect(sent()).toHaveLength(2)
     expect(sent()[1]!.body).toEqual(sent()[0]!.body)
     await user.clear(field('expected_version'))
     await user.type(field('expected_version'), '4')
     await save()
     await screen.findByRole('region', { name: 'Saved rules' })
-    expect(screen.queryByText('These rules may have been saved')).toBeNull()
+    expect(document.body).not.toHaveTextContent('may have been saved')
   })
 
   test('a remembered number is forgotten', async () => {
@@ -299,6 +301,21 @@ describe('an uncertain save', () => {
     first.unmount()
     open()
     expect(field('expected_version')).toHaveValue('')
+  })
+
+  test('two uncertain saves are both remembered', async () => {
+    const { open } = setup(() => refuse(500, 'INTERNAL'), () => refuse(500, 'INTERNAL'), () => refuse(403, 'FORBIDDEN'))
+    open()
+    await fill()
+    await save()
+    await screen.findByText('These rules may have been saved')
+    await fill({ effective_at: '2026-12-17T09:15:00' })
+    await save()
+    await screen.findByText('Earlier rules may have been saved')
+    await waitFor(() => expect(screen.getByText('These rules may have been saved')).toBeVisible())
+    await save()
+    await screen.findByText('The rules were not saved')
+    expect(within(screen.getByRole('list', { name: 'Earlier rules' })).getAllByRole('listitem')).toHaveLength(2)
   })
 
   test('an answer that arrives while the page is closed is shown on return', async () => {

@@ -22,7 +22,7 @@ async function confirmed(send: () => Promise<never>, repeatable?: boolean) {
   const { result } = renderHook(() => commands.useConfirmation(client, () => {}))
   await act(async () => result.current.confirm('first'))
   expect(result.current.outcome?.phase).toBe('unknown')
-  expect(commands.unsettled(client)).toBe('first')
+  expect(commands.unsettled(client)).toEqual(['first'])
   return { result, client, commands, count: () => sent }
 }
 
@@ -36,7 +36,7 @@ test('a command that can be repeated is not let go of', async () => {
   const { result } = await confirmed(failWith(500, 'INTERNAL'))
   act(() => result.current.release())
   expect(result.current.outcome?.phase).toBe('unknown')
-  expect(result.current.released).toBeNull()
+  expect(result.current.released).toHaveLength(0)
 })
 
 test('a command without a key is never repeated, and can be let go of with its warning', async () => {
@@ -45,8 +45,7 @@ test('a command without a key is never repeated, and can be let go of with its w
   expect(count()).toBe(1)
   act(() => result.current.release())
   expect(result.current.outcome).toBeNull()
-  expect(result.current.released?.confirmation.command).toBe('first')
-  expect(commands.unsettled(client)).toBe('first')
   act(() => result.current.clear())
-  expect(result.current.released?.confirmation.command).toBe('first')
+  expect(result.current.released.map(({ confirmation }) => confirmation.command)).toEqual(['first'])
+  expect(commands.unsettled(client)).toEqual(['first'])
 })

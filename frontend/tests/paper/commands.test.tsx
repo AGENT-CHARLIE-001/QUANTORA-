@@ -302,8 +302,9 @@ describe('a key that the server knows with other contents', () => {
     await user.click(button(CONTINUE))
     const warned = () => {
       const panel = screen.getByText('An earlier command may have gone through').closest('[role]')!
-      expect(panel).toHaveTextContent(name)
-      expect(panel).toHaveTextContent('may have gone through')
+      expect(within(panel as HTMLElement).getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([name])
+      // The reminder ends with a receipt, and it says itself that this settles nothing.
+      expect(panel).toHaveTextContent('That receipt is about the new command only and does not tell you what happened to this one')
     }
     warned()
     expect(sent(kind)).toHaveLength(1)
@@ -322,7 +323,35 @@ describe('a key that the server knows with other contents', () => {
     expect(new Set([...sent(kind), ...last].map(({ key }) => key)).size).toBe(2)
   })
 
-  test('the warning goes with the receipt of a later command', async () => {
+  test('two commands that the reader went past keep one line each, and a late receipt takes only its own', async () => {
+    const { open, answer, sent } = setup()
+    const first = open()
+    await placeOrder()
+    first.unmount()
+    const second = open()
+    await screen.findByText('acct_demo, revision 7')
+    await user.click(button(REPEAT))
+    await answer('orders', 1, conflict())
+    await user.click(button(CONTINUE))
+    await moveClock()
+    await answer('advance', 0, conflict())
+    await user.click(button(CONTINUE))
+    const lines = () => within(screen.getByRole('list', { name: 'Earlier commands' })).getAllByRole('listitem').map(({ textContent }) => textContent)
+    const MOVE = 'Move the replay clock to 15 Dec 2026, 15:30:00 IST'
+    expect(screen.getByText('2 earlier commands may have gone through')).toBeVisible()
+    expect(lines()).toEqual([expect.stringContaining('Buy 100 ABC'), MOVE])
+    second.unmount()
+    open()
+    expect(lines()).toHaveLength(2)
+    await answer('orders', 0, filled())
+    expect(lines()).toEqual([MOVE])
+    expect(screen.getByText('An earlier command may have gone through')).toBeVisible()
+    expect(region('Receipt')).toHaveTextContent('ord_008')
+    expect(sent('orders')).toHaveLength(2)
+    expect(sent('advance')).toHaveLength(1)
+  })
+
+  test('the reminder goes with the receipt of a later command, and nothing says that the earlier one is settled', async () => {
     const { open, answer } = setup()
     open()
     await moveClock()
@@ -332,6 +361,7 @@ describe('a key that the server knows with other contents', () => {
     await answer('orders', 0, filled())
     expect(region('Receipt')).toHaveTextContent('ord_008')
     expect(screen.queryByText('An earlier command may have gone through')).toBeNull()
+    expect(document.body).not.toHaveTextContent(/settled|earlier command|resolved/i)
   })
 
   test.each(kinds)('$kind: a late receipt replaces the warning, and neither a newer command nor the ticket', async ({ kind, start, done, shown }) => {

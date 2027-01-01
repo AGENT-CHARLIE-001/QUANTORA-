@@ -35,8 +35,9 @@ export function createConfirmations<Command, Receipt>(
 
   /** The unsettled confirmation of a client, as unknown, or its answer until the reader's next command. */
   const kept = new WeakMap<Client, State>()
-  /** An unsettled confirmation that the reader has let go of. It blocks nothing, and its warning stays. */
-  const released = new WeakMap<Client, State>()
+  /** Unsettled confirmations that the reader has let go of, oldest first. They block nothing, and every warning stays. */
+  const released = new WeakMap<Client, readonly State[]>()
+  const NONE: readonly State[] = []
 
   /** The mounted screens. The answer to a confirmation can arrive after the screen that sent it is gone. */
   const screens = new Set<(from: Client, next: State) => void>()
@@ -45,15 +46,21 @@ export function createConfirmations<Command, Receipt>(
     watchers.add(watcher)
     return () => void watchers.delete(watcher)
   }
-  const store = (map: WeakMap<Client, State>, client: Client, next: State | null) => {
-    if (next) map.set(client, next)
-    else map.delete(client)
-    watchers.forEach((watcher) => watcher())
+  const changed = () => watchers.forEach((watcher) => watcher())
+  const keep = (client: Client, next: State | null) => {
+    if (next) kept.set(client, next)
+    else kept.delete(client)
+    changed()
+  }
+  const earlier = (client: Client) => released.get(client) ?? NONE
+  const keepEarlier = (client: Client, next: readonly State[]) => {
+    released.set(client, next.length ? next : NONE)
+    changed()
   }
 
-  /** What may have taken effect without the reader knowing, or null. */
-  const unsettled = (client: Client): Command | null =>
-    [kept.get(client), released.get(client)].find((entry) => entry?.phase === 'unknown')?.confirmation.command ?? null
+  /** Everything that may have taken effect without the reader knowing, oldest first. */
+  const unsettled = (client: Client): Command[] =>
+    [...earlier(client), kept.get(client)].flatMap((entry) => (entry?.phase === 'unknown' ? [entry.confirmation.command] : []))
 
   function useConfirmation(client: Client, onReceipt: (receipt: Receipt) => void) {
     const [outcome, setOutcome] = useState<State | null>(() => kept.get(client) ?? null)
@@ -82,23 +89,25 @@ export function createConfirmations<Command, Receipt>(
     })
 
     async function attempt(confirmation: Confirmation<Command>) {
-      store(kept, client, { phase: 'unknown', confirmation })
+      keep(client, { phase: 'unknown', confirmation })
       show({ phase: 'sending', confirmation })
-      /** Where this confirmation is now, or null when it was settled and forgotten. */
-      const place = () => [kept, released].find((map) => map.get(client)?.confirmation === confirmation)
+      const own = (entry: State | undefined) => entry?.confirmation === confirmation
       const publish = (next: State) => {
         // A late answer to an older confirmation must not settle a newer one.
-        const map = place()
-        if (map) store(map, client, next)
-        // A receipt shows the state of the account after it, so an older warning has done its work.
-        if (map === kept && next.phase === 'done') store(released, client, null)
+        if (own(kept.get(client))) {
+          keep(client, next)
+          // The reminders end here. That does not settle the earlier commands, and no text may say so.
+          if (next.phase === 'done') keepEarlier(client, NONE)
+        } else if (earlier(client).some(own)) {
+          keepEarlier(client, earlier(client).map((entry) => (own(entry) ? next : entry)))
+        }
         screens.forEach((listen) => listen(client, next))
       }
       try {
         publish({ phase: 'done', confirmation, receipt: await send(client, confirmation.command, confirmation.key) })
       } catch (error) {
         // Another attempt with the same key already settled it.
-        if (place()?.get(client)?.phase !== 'unknown') return
+        if ([kept.get(client), ...earlier(client)].find(own)?.phase !== 'unknown') return
         const failure = toFailure(error)
         const answered409 = failure.kind === 'api' && failure.status === 409
         if (answered409 && failure.code === 'IDEMPOTENCY_CONFLICT') confirmation.conflict = true
@@ -116,7 +125,7 @@ export function createConfirmations<Command, Receipt>(
 
     return {
       outcome,
-      released: useSyncExternalStore(subscribe, () => released.get(client) ?? null),
+      released: useSyncExternalStore(subscribe, () => earlier(client)),
       /** Call it from an explicit click only. */
       confirm: (command: Command) => {
         const phase = current.current?.phase
@@ -137,16 +146,16 @@ export function createConfirmations<Command, Receipt>(
       release: () => {
         const open = current.current
         if (open?.phase !== 'unknown' || (repeatable && !open.confirmation.conflict)) return
-        store(released, client, open)
-        store(kept, client, null)
+        keepEarlier(client, [...earlier(client), open])
+        keep(client, null)
         show(null)
       },
       /** The reader moves on. Never forgets a command that may have taken effect. */
       clear: () => {
         const phase = current.current?.phase
         if (phase === 'sending' || phase === 'unknown') return
-        if (kept.get(client)?.phase !== 'unknown') store(kept, client, null)
-        if (released.get(client)?.phase !== 'unknown') store(released, client, null)
+        if (kept.get(client)?.phase !== 'unknown') keep(client, null)
+        keepEarlier(client, earlier(client).filter((entry) => entry.phase === 'unknown'))
         show(null)
       },
     }

@@ -10,7 +10,8 @@ export const savedVersion = new WeakMap<Client, number>()
 export const ruleSaves = createConfirmations<Schemas['RuleCommand'], Schemas['RuleVersion']>(async (client, body) => {
   try {
     const { data } = await client.request('createRuleVersion', { body })
-    savedVersion.set(client, data.version)
+    // The answer to an older save can arrive late.
+    savedVersion.set(client, Math.max(data.version, savedVersion.get(client) ?? 0))
     return data
   } catch (error) {
     const failure = toFailure(error)

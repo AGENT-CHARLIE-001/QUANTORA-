@@ -65,7 +65,7 @@ export function PaperTrading({ client }: { client: Client }) {
   })
   // A late receipt of a command that the reader let go of changed the account, but not this ticket.
   useEffect(() => {
-    if (released?.phase === 'done') refresh()
+    if (released.some(({ phase }) => phase === 'done')) refresh()
   }, [released])
   const command = outcome?.confirmation.command ?? null
   const waiting = outcome?.phase === 'sending' || outcome?.phase === 'unknown' ? command : null
@@ -150,7 +150,7 @@ export function PaperTrading({ client }: { client: Client }) {
     <div className="@container space-y-8">
       <AccountStatus account={account} onRefresh={refresh} />
       <AccountFigures account={account} />
-      {released && <Released outcome={released} onRefresh={refresh} />}
+      <Released outcomes={released} onRefresh={refresh} />
       <div className="grid items-start gap-8 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <section aria-label="Order ticket" className="@container space-y-3">
           <h2 className="text-xl font-semibold">Order ticket</h2>

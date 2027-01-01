@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Access } from '../../src/access/Access'
 import { createSession } from '../../src/access/session'
+import { SignOut } from '../../src/access/SignOut'
 import type { Client } from '../../src/api/client'
 import type { Schemas } from '../../src/api/operations'
 import { Dashboard } from '../../src/dashboard/Dashboard'
@@ -11,7 +12,7 @@ import { PaperTrading } from '../../src/paper/PaperTrading'
 import { RuleEditor } from '../../src/rules/RuleEditor'
 import { ORIGIN } from '../api/support'
 import { example, json, later, refuse } from '../dashboard/support'
-import { account, advanced, button, compliant, moveClock, placeOrder, receipt, settle } from '../paper/support'
+import { account, advanced, button, compliant, conflict, moveClock, placeOrder, receipt, settle } from '../paper/support'
 
 vi.mock('echarts/core', async (original) => ({
   ...(await original<object>()),
@@ -49,13 +50,13 @@ function setup(routes: Record<string, Reply> = {}) {
     },
   })
   const clients: Client[] = []
-  const show = (screenFor: (client: Client, signOut: () => void) => React.ReactNode = () => <p>Inside</p>) =>
+  const show = (screenFor: (client: Client) => React.ReactNode = () => <p>Inside</p>) =>
     render(
       <StrictMode>
         <Access session={session}>
-          {(client, signOut) => {
+          {(client) => {
             if (!clients.includes(client)) clients.push(client)
-            return <><button type="button" onClick={signOut}>Sign out</button>{screenFor(client, signOut)}</>
+            return <><SignOut session={session} />{screenFor(client)}</>
           }}
         </Access>
       </StrictMode>,
@@ -70,6 +71,14 @@ async function signIn(name = 'demo-learner', password = PASSWORD) {
   await user.type(screen.getByLabelText('Password'), password)
   await user.click(button('Sign in'))
 }
+/** Lets the time run out and makes the client notice, as a late browser timer would. */
+async function expire(client: Client) {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 900_000)
+  await act(async () => void (await client.request('getPortfolio').catch(() => {})))
+  clock.mockRestore()
+  await loginShown()
+}
+const signOutDialog = () => within(screen.getByRole('dialog', { name: 'Sign out without an answer' }))
 const loginShown = () => screen.findByRole('heading', { name: 'Sign in', level: 1 })
 
 describe('signing in', () => {
@@ -285,7 +294,7 @@ describe('a command on its way when the sign-in ends', () => {
   const ARRIVED = 'The answer to an order you confirmed has arrived.'
   const screenFor = (client: Client) => <PaperTrading client={client} />
 
-  async function endDuring(kind: 'orders' | 'advance' = 'orders') {
+  async function endDuring(kind: 'orders' | 'advance' = 'orders', end = true) {
     const answers: ReturnType<typeof later>[] = []
     const hold = () => {
       answers.push(later())
@@ -295,8 +304,7 @@ describe('a command on its way when the sign-in ends', () => {
     app.show(screenFor)
     await signIn()
     await (kind === 'orders' ? placeOrder() : moveClock())
-    await user.click(button('Sign out'))
-    await loginShown()
+    if (end) await expire(app.clients[0]!)
     const answer = async (attempt: number, response: Response) => {
       answers[attempt]!.release(response)
       await settle()
@@ -312,7 +320,8 @@ describe('a command on its way when the sign-in ends', () => {
   ])('warns at the login, and shows %s after signing in again under the same name', async (_, reply, text, certain) => {
     const { answer, sent } = await endDuring()
     expect(screen.getByText(MAY)).toBeVisible()
-    expect(screen.getByRole('main')).not.toHaveTextContent(/ABC|100|ord_|pv_/)
+    // No user, instrument or amount, because anybody may be looking at the login.
+    expect(screen.getByRole('main')).not.toHaveTextContent(/demo-learner|ABC|100|₹|ord_|pv_/i)
     expect(sent()[0]!.aborted()).toBe(false)
     await answer(0, reply())
     expect(screen.getByText(certain ? ARRIVED : MAY)).toBeVisible()
@@ -362,6 +371,124 @@ describe('a command on its way when the sign-in ends', () => {
     expect(await screen.findByRole('region', { name: 'Receipt' })).toHaveTextContent('ord_008')
   })
 
+  const kinds = [
+    { kind: 'orders', summary: /Buy 100 ABC/, done: () => json(receipt, 201), result: 'Receipt', shown: 'ord_008', may: MAY },
+    { kind: 'advance', summary: /Move the replay clock/, done: () => json(advanced), result: 'Clock result', shown: 'trd_011', may: 'The replay clock may have been moved.' },
+  ] as const
+  const AGAIN = 'Send the same confirmation again'
+
+  test.each(kinds)('$kind: after expiry the same user, another user, then the first user again', async ({ kind, done, result, shown, may }) => {
+    const { answer, sent, clients } = await endDuring(kind)
+    expect(screen.getByText(may)).toBeVisible()
+    await signIn(' Demo-Learner')
+    expect(await screen.findByText('The outcome is unknown')).toBeVisible()
+    await expire(clients[0]!)
+    await signIn('someone-else')
+    await screen.findByText('acct_demo, revision 7')
+    expect(screen.queryByText('The outcome is unknown')).toBeNull()
+    expect(document.body).not.toHaveTextContent(/Buy 100 ABC|Move the replay clock to/)
+    await user.click(button('Sign out'))
+    await loginShown()
+    await signIn()
+    await user.click(await screen.findByRole('button', { name: AGAIN }))
+    await answer(1, done())
+    expect(screen.getByRole('region', { name: result })).toHaveTextContent(shown)
+    const [first, second] = sent()
+    expect([second!.key, second!.body]).toEqual([first!.key, first!.body])
+    expect(clients).toHaveLength(2)
+  })
+
+  test.each(kinds)('$kind: signing out asks first, and going back keeps everything', async ({ kind, summary, done, result, shown }) => {
+    const { answer, sent } = await endDuring(kind, false)
+    await user.click(button('Sign out'))
+    const dialog = signOutDialog()
+    expect(dialog.getByText('This command may have been carried out:')).toBeVisible()
+    expect(dialog.getByRole('listitem')).toHaveTextContent(summary)
+    expect(dialog.getByText(/its answer will no longer be available here/)).toBeVisible()
+    await user.click(dialog.getByRole('button', { name: 'Go back' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await answer(0, refuse(500, 'INTERNAL'))
+    await user.click(button(AGAIN))
+    await answer(1, done())
+    expect(screen.getByRole('region', { name: result })).toHaveTextContent(shown)
+    expect(new Set(sent().map(({ key }) => key)).size).toBe(1)
+  })
+
+  test.each(kinds)('$kind: after the reader agreed, the command is gone and its late answer is shown to nobody', async ({ kind, done, shown }) => {
+    const { answer, sent, clients } = await endDuring(kind, false)
+    await user.click(button('Sign out'))
+    await user.click(signOutDialog().getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByText('You are signed out')).toBeVisible()
+    expect(document.body).not.toHaveTextContent(/may have been|same login name/)
+    await signIn()
+    await screen.findByText('acct_demo, revision 7')
+    expect(clients).toHaveLength(2)
+    expect(screen.queryByText('The outcome is unknown')).toBeNull()
+    await answer(0, done())
+    expect(document.body).not.toHaveTextContent(shown)
+    expect(sent()).toHaveLength(1)
+  })
+
+  test('an answer that arrives during the question is not dropped', async () => {
+    const { answer } = await endDuring('orders', false)
+    await user.click(button('Sign out'))
+    await answer(0, json(receipt, 201))
+    expect(signOutDialog().getByText('The answer has arrived. Go back to see it.')).toBeVisible()
+    await user.click(signOutDialog().getByRole('button', { name: 'Sign out' }))
+    await loginShown()
+    await signIn()
+    expect(await screen.findByRole('region', { name: 'Receipt' })).toHaveTextContent('ord_008')
+  })
+
+  test('signing out without an open command asks nothing', async () => {
+    const { show } = setup()
+    show()
+    await signIn()
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await loginShown()
+  })
+
+  test('two commands that the reader went past: the same user sees both, another none, and signing out counts them', async () => {
+    const { show, clients } = setup({ 'POST /paper/orders': conflict, 'POST /paper/advance': conflict })
+    const CONTINUE = 'I have checked the account, continue'
+    show(screenFor)
+    await signIn()
+    await placeOrder()
+    await user.click(await screen.findByRole('button', { name: CONTINUE }))
+    await moveClock()
+    await user.click(await screen.findByRole('button', { name: CONTINUE }))
+    await expire(clients[0]!)
+    expect(screen.getByText(MAY)).toBeVisible()
+    expect(screen.getByText('The replay clock may have been moved.')).toBeVisible()
+    await signIn('someone-else')
+    await screen.findByText('acct_demo, revision 7')
+    expect(screen.queryByText(/earlier command/i)).toBeNull()
+    await user.click(button('Sign out'))
+    await loginShown()
+    await signIn()
+    expect(await screen.findByText('2 earlier commands may have gone through')).toBeVisible()
+    await user.click(button('Sign out'))
+    expect(signOutDialog().getByText('These 2 commands may have been carried out:')).toBeVisible()
+    expect(signOutDialog().getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  test('an old screen of the first user can neither use the token of the second nor end their sign-in', async () => {
+    const { answer, sent, clients, calls } = await endDuring()
+    await answer(0, refuse(500, 'INTERNAL'))
+    await signIn('someone-else')
+    await screen.findByText('acct_demo, revision 7')
+    const old = render(<PaperTrading client={clients[0]!} />)
+    const before = calls.length
+    await user.click(within(old.container).getByRole('button', { name: AGAIN }))
+    await settle()
+    expect(calls).toHaveLength(before)
+    expect(sent()).toHaveLength(1)
+    expect(calls.filter(({ bearer }) => bearer === 'Bearer synthetic-token-canary-2').every(({ route }) => route.startsWith('GET /'))).toBe(true)
+    expect(within(old.container).getByText('The outcome is unknown')).toBeVisible()
+    expect(screen.queryByLabelText('Password')).toBeNull()
+  })
+
   test('a clock move is announced in its own words', async () => {
     const { answer } = await endDuring('advance')
     expect(screen.getByText('The replay clock may have been moved.')).toBeVisible()
@@ -385,6 +512,9 @@ describe('a command on its way when the sign-in ends', () => {
     await user.click(button('Review the rules'))
     await user.click(button('Save the rules'))
     await user.click(button('Sign out'))
+    expect(signOutDialog().getByRole('listitem')).toHaveTextContent('Save rules that take effect at 16 Dec 2026, 09:15:00 IST')
+    await user.click(signOutDialog().getByRole('button', { name: 'Go back' }))
+    await expire(clients[0]!)
     expect(await screen.findByText('The rules you confirmed may have been saved.')).toBeVisible()
     expect(clients).toHaveLength(1)
     await signIn()

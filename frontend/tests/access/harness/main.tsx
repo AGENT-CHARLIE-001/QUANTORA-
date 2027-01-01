@@ -1,6 +1,7 @@
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Access } from '../../../src/access/Access'
+import { SignOut } from '../../../src/access/SignOut'
 import { createSession } from '../../../src/access/session'
 import type { Client } from '../../../src/api/client'
 import { Dashboard } from '../../../src/dashboard/Dashboard'
@@ -30,7 +31,7 @@ const session = createSession({
 Object.assign(window, { harness: { requests, revoke: server.revoke } })
 
 // The same frame as the application shell, so widths match.
-function Frame({ client, signOut }: { client: Client; signOut: () => void }) {
+function Frame({ client }: { client: Client }) {
   const [area, setArea] = useState<Area>(first)
   return (
     <>
@@ -42,7 +43,7 @@ function Frame({ client, signOut }: { client: Client; signOut: () => void }) {
               {areas[id]}
             </button>
           ))}
-          <button type="button" className="min-h-11 px-4 text-left md:block md:w-full md:px-6" onClick={signOut}>Sign out</button>
+          <SignOut session={session} className="min-h-11 px-4 text-left md:block md:w-full md:px-6" />
         </nav>
         <main id="main" className="min-w-0 px-4 py-8 md:px-10 md:py-10">
           <div className="max-w-5xl">
@@ -60,6 +61,6 @@ function Frame({ client, signOut }: { client: Client; signOut: () => void }) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Access session={session}>{(client, signOut) => <Frame client={client} signOut={signOut} />}</Access>
+    <Access session={session}>{(client) => <Frame client={client} />}</Access>
   </StrictMode>,
 )
