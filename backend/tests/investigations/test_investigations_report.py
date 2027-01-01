@@ -93,6 +93,7 @@ def test_the_instrument_filters_only_when_it_belongs_to_f02() -> None:
         (command("F02", inputs={"F02": {"rule_id": "r"}}), None, "WORKFLOW_UNAVAILABLE"),
         (command("F01", question="Why?"), None, "SELECTION_REQUIRED"),
         (command("F01", trade_ids=["T", "U"]), known(trade("T"), trade("U")), "SELECTION_REQUIRED"),
+        (command("F01", thread_id="th_1"), None, "SELECTION_REQUIRED"),
         (command("F01", trade_ids=["T"]), known(later=("T",)), "SELECTION_REQUIRED"),
         (command("F01", "F03", question="Why?"), None, "NO_VERIFIED_RESULT"),
         (command("F01", trade_ids=["T"]), known(trade(problem="Broken.")), "NO_VERIFIED_RESULT"),
@@ -114,6 +115,19 @@ def test_one_ambiguous_review_does_not_spoil_the_check() -> None:
     assert len(checked(found).assessments) == 2
     assert found.findings == ()
     assert any("exactly one trade" in line for line in found.limitations)
+
+
+def test_a_chosen_rule_fails_the_check_and_says_so() -> None:
+    asked = command("F01", "F02", trade_ids=["T"], inputs={"F02": {"rule_id": "r"}})
+    found = built(asked, known(trade()))
+    assert found.status == "partial"
+    assert found.model_dump(mode="json")["workflow_results"]["F02"]["status"] == "failed"
+    assert any("not against a chosen rule" in line for line in found.limitations)
+    assert [finding.kind for finding in found.findings] == [
+        "gross_pnl",
+        "planned_risk",
+        "loss_beyond_plan",
+    ]
 
 
 def test_too_many_trades_leave_the_rest_of_the_job() -> None:
