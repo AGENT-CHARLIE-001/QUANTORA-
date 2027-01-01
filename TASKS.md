@@ -1,6 +1,6 @@
 # QUANTORA · Implementation register
 
-**31 December 2026 · 8 of 35 tasks done · W04 preparation merged to main · contract draft.6, not frozen · W04 implemented, verified per task, not merged**
+**1 January 2027 · 12 of 35 tasks done · W04 implemented and verified, merge into main approved by Charlie · contract draft.6, not frozen**
 
 ## Dispatch log
 
@@ -307,7 +307,7 @@ This table decides where an older row differs. Closed on the verified commits, n
 - **P2-05, CA-01:** leave out a trade that has no fill by as_of. An empty list means that fills could not be read. Pass only copies known at as_of. portfolio:read is checked whenever F01, F02, F03 or F05 becomes selected, always before a portfolio read. By body: 403, no quota, no job. By clarification: 403, nothing stored. By free text: the workflow does not start and the outcome says so. The scopes in force at each read count, also on resume. CA-02 first checks whether draft.6 has a state for the free-text case.
 - **P2-07, CA-00:** one paper screen, one React key per client, and the case of an idle second screen that overwrites the kept answer of a closed first one. An unknown instrument becomes 404 and a future as_of 422 with the field. Today both give a safe 500 (COMB-N1, an acceptance item, not counted as a finding).
 
-**Merging and existing local databases.** main moves to 3ea9de02a404436246daf5bc8a510979ac17a9c4, or to a merge of it, in one step, never to a commit in between. After the merge `docker compose up` and `run` need JWT_SIGNING_KEY. `ps`, `exec` and `down` do not. A database volume made before the merge needs these steps once, in this order. CB-R-COMB tested them with all rows unchanged:
+**Merging and existing local databases.** Charlie approved the merge on 1 January 2027. main moves in one step to a merge of 3ea9de02a404436246daf5bc8a510979ac17a9c4 with the coordination candidate 1ee014e925056fa331b27137375217b52dead5af and one reviewed documentation commit, never to a commit in between. That final commit needs its own CI run and a fresh Session B verification first. After the merge `docker compose up` and `run` need JWT_SIGNING_KEY. `ps`, `exec` and `down` do not. A database volume made before the merge needs these steps once, in this order. CB-R-COMB tested them. Steps 1 to 5 leave all rows unchanged. Step 6 replaces the stored password of demo-learner on purpose:
 
 1. Set JWT_SIGNING_KEY in .env to 64 new hexadecimal characters. Only CA-00 or Charlie does this. Never show or reuse the value.
 2. `docker compose up -d --wait postgres`

@@ -1,6 +1,6 @@
 # QUANTORA · Shared engineering context
 
-**30 December 2026 · Wave 04 preparation merged · contract draft.6, not frozen · Wave 04 active**
+**1 January 2027 · Wave 04 implemented and verified · contract draft.6, not frozen**
 
 ## Start here
 
@@ -10,7 +10,8 @@ QUANTORA helps a user investigate a simulated Indian equity trade, see the sourc
 
 | Reference | What to use it for |
 |---|---|
-| [Current main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/c27ad5b55a4b76499ef7e398b1bfe1114638b953) | Base for Wave 04 `c27ad5b55a4b76499ef7e398b1bfe1114638b953`. Contract draft.6 with 15 operations, client and types, seeded candles, revised architecture and provider documents. No handler, login, agent or live connection exists |
+| [W04 implementation](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/3ea9de02a404436246daf5bc8a510979ac17a9c4) | Baseline after Wave 04 `3ea9de02a404436246daf5bc8a510979ac17a9c4`, part of main. Adds access and login, market reads, analytics and rule calculations, dashboard and paper screens. They are tested but not connected: no main.py, no mounted route or screen before P2-07. No agent or live connection exists |
+| [W04 base](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/c27ad5b55a4b76499ef7e398b1bfe1114638b953) | Earlier base `c27ad5b55a4b76499ef7e398b1bfe1114638b953`. Contract draft.6 with 15 operations, client and types, seeded candles, revised architecture and provider documents. No handler, login, agent or live connection exists |
 | [W03 main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/11a630daf425059f0e0e05c556aec6dbdf6bfd47) | Earlier preparation base `11a630daf425059f0e0e05c556aec6dbdf6bfd47` |
 | [W02 main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/7b2cb68d83008ce3fe7e484d84f293a6429190a4) | Earlier W03 implementation base `7b2cb68d83008ce3fe7e484d84f293a6429190a4` |
 | [W01 main](https://github.com/AGENT-CHARLIE-001/QUANTORA-/commit/0c60ce1a538f184bdd03b663e65d67829a104cfa) | Earlier W02 implementation base `0c60ce1a538f184bdd03b663e65d67829a104cfa`. W01 delivered infrastructure, typed contracts, the UI shell and 100 labelled cases. Runtime services and evaluation scores are still pending |
@@ -28,10 +29,10 @@ QUANTORA helps a user investigate a simulated Indian equity trade, see the sourc
 |---|---|
 | Product | Local-first investigation and paper trading for NSE cash equities, intraday and delivery. Fourteen-day target, ₹0 incremental development target |
 | Design snapshot | Eleven design documents at [8831bcb](https://github.com/AGENT-CHARLIE-001/QUANTORA-/tree/8831bcbecf5efefd06e17c7e82e917b02b7b1da4/docs). Historical reference only. Use the task's accepted base SHA for work |
-| Phase | Phase 1 closed as foundation complete under D-009. Wave 04 preparation is merged. Main holds contract draft.6, not frozen. Charlie dispatched Wave 04 on 30 December 2026 |
+| Phase | Phase 1 closed as foundation complete under D-009. Main holds contract draft.6, not frozen. Wave 04 is implemented, verified and approved by Charlie for main on 1 January 2027 |
 | Implementation handoff | [Fourteen-day plan](docs/DEVELOPMENT_PLAN.md) and [task register](TASKS.md). CA-00 coordinates |
 | First integration target | Q-001 through a seeded API, typed client, ECharts trade view and evidence drawer |
-| Dispatch | [W04 dispatch, active](TASKS.md#w04-dispatch-proposal--on-hold--30-december-2026) |
+| Dispatch | [W04 dispatch, complete](TASKS.md#w04-dispatch-proposal--on-hold--30-december-2026) |
 
 ## Shared goal and constraints
 
