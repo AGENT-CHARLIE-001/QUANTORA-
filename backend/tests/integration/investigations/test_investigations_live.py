@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from redis import Redis
 from sqlalchemy import Engine, delete, event, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.orm import Session
@@ -616,6 +617,20 @@ def test_an_extreme_offset_reaches_the_database_as_an_instant(
     )
     assert (found["status"], found["as_of"]) == ("completed", NOON.isoformat())
     assert stored(setup_engine, desk)[0]["as_of"] == NOON
+
+
+def test_an_investigation_counter_lasts_its_whole_window(client: TestClient, desk: Desk) -> None:
+    """P205A-F2. A counter gone before its minute ends would allow more investigations."""
+    if (left := 60 - time.time() % 60) < 20:
+        time.sleep(left)
+    settings = Settings.load()
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    for _ in range(2):
+        before = time.monotonic()
+        assert ask(client, desk, question="Why?").status_code == 202
+        (key,) = redis.scan_iter(f"{settings.redis_prefix}q:v1:limit:{desk.principal_id}:*")
+        # The time that passed is measured, so a slow computer cannot fail this.
+        assert redis.pttl(key) / 1000 + time.monotonic() - before >= limits.WINDOW
 
 
 def test_the_eleventh_investigation_is_refused_and_not_stored(
