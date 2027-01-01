@@ -48,7 +48,7 @@ The ARGUS parent holds none of the 11 aliases. It has one control action, `task`
 
 | Caller | `task` may start | Everything else |
 |---|---|---|
-| ARGUS parent | F01, F02, F03, F04 and F05 only, and only those selected for this job | Denied, including the built-in `read_file` |
+| ARGUS parent | F01, F02, F03, F04 and F05 only, and only those selected for this job, by the request or by an accepted proposal | Denied, including the built-in `read_file` |
 | F01–F05 subgraphs | Nothing. No nested delegation | Only the aliases in their matrix column |
 
 - **Control action.** `task` reads no data, so it is not a logical tool call. The model attempt that proposes it still counts. An explicit workflow selection needs no model proposal. F04 still needs one model attempt for claim extraction, even with a ready-made list of claims.
@@ -209,7 +209,7 @@ flowchart TD
 | TP-09 | Two transient failures then success | One logical call, three attempt records if deadline permits |
 | TP-10 | Offline run with network blocked | Complete scripted checks with zero external attempts |
 | TP-11 | One extra, missing or renamed tool or subagent, any built-in other than `read_file`, or `read_file` offered to the model. One extra, missing or reordered middleware, including default summarisation and a missing dispatcher middleware. Repeat for each configured model including fallbacks. Then submit an investigation | The investigation worker refuses to start and claims no job. The API still starts. The submission gets 503 and creates no job. `/health` does not report ready |
-| TP-12 | `task` names an unknown, general-purpose, forked or unselected subagent, or a subgraph calls `task` | Denied, no subgraph starts |
+| TP-12 | `task` names an unknown, general-purpose or forked subagent, one that is unselected once a selection exists, or one that is not allowed for this job, or a subgraph calls `task` | Denied, no subgraph starts |
 | TP-13 | `task` text carries a foreign account or dataset reference, a trade handle for F04, or different inputs. Separately, the typed input itself holds a foreign reference | The text never reaches the subgraph, whose input matches the validated job state. A foreign typed reference is rejected before the subgraph starts. Never echo the value |
 | TP-14 | Parallel subgraphs, then restart and resume, with retries, repair, fallback and summary | At most 3 model attempts and 8 logical tool calls in total |
 | TP-15 | Reservation store unavailable or frozen | No model or tool request is sent |
