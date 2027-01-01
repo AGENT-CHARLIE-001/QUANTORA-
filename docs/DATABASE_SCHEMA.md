@@ -71,7 +71,7 @@ erDiagram
 
 For each bar, filter by dataset, source, basis and interval, then require both observed_at and available_at ≤ the requested cut-off. Take the latest visible revision per bar before selecting the last 20. Tie-break deterministically by source_revision. An SMA history request cannot include the current unfinished candle.
 
-**Dashboard reads** — `GET /market/instruments` and `GET /market/candles` are designed, not implemented. `ix_observations_as_of` serves both, so they need no new index or migration. Any query that wants a price must filter on `kind = 'quote'`. Once bars are stored, the newest observation is often a bar.
+**Dashboard reads** — The queries of `GET /market/instruments` and `GET /market/candles` are in P2-02. Their handlers follow in P2-07. `ix_observations_as_of` serves both, so they need no new index or migration. Any query that wants a price must filter on `kind = 'quote'`. Once bars are stored, the newest observation is often a bar.
 
 **Daily bars** — A series has at most one 1d bar per Asia/Kolkata date, apart from later revisions of that bar. The table does not enforce this, because its unique key uses the exact close time. P2-02 must detect two different closes on one date, return 500 and never choose one.
 
@@ -202,7 +202,7 @@ None may run past the remaining request or job deadline. The shared request boun
 
 **Default rights, P2-01** — Revision 0003, `0003_private_functions.py`, follows 0002. PostgreSQL lets every role execute a new function. After 0003, a function that quantora_migrator creates is not executable by PUBLIC, so a later migration must grant what the application needs. It changes no table, column or data. The downgrade restores the PostgreSQL default for functions created afterwards.
 
-The right to create temporary tables is not part of the migration, because the migration role does not own the database. The Compose script `02-rights.sh` removes it when a volume is created. A volume that existed before the script needs it once. This keeps all data, and repeating it changes nothing: run `docker compose up -d --wait postgres`, then `docker compose exec -T postgres sh /docker-entrypoint-initdb.d/02-rights.sh`.
+The right to create temporary tables is not part of the migration, because the migration role does not own the database. The Compose script `02-rights.sh` removes it when a volume is created. A volume that existed before the script needs it once. This keeps all data, and repeating it changes nothing. Set JWT_SIGNING_KEY in .env first, then run `docker compose up -d --wait postgres`, then `docker compose exec -T postgres sh /docker-entrypoint-initdb.d/02-rights.sh`.
 
 Use one Alembic migration owner. Create identity and market tables before paper tables, then jobs and evidence. Run checkpointer setup separately. Test empty upgrade and upgrade from the last accepted revision. Apply additive changes, backfill and validate before tightening constraints. Never run destructive rollback on a populated volume without a tested restore. Reset only the explicitly selected synthetic dataset and account.
 

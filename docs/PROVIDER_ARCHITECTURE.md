@@ -114,7 +114,7 @@ Build REST first, for history and quotes. Adapters are read-only and return type
 
 ### Freshness policy
 
-**D-018, accepted by Charlie on 30 December 2026 for offline development only.** This section decides every freshness limit. Other documents link here. No code applies it yet: P2-02 builds one function with an injected clock, and P2-04 applies the order rules.
+**D-018, accepted by Charlie on 30 December 2026 for offline development only.** This section decides every freshness limit. Other documents link here. P2-02 built one function with an injected clock. P2-04 applies the order rules.
 
 | Part | Status |
 |---|---|

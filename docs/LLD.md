@@ -52,7 +52,7 @@ The 15 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-invent
 
 **Proposed scopes** — investigations:read, investigations:run, portfolio:read, rules:write, paper:preview, paper:confirm, paper:advance and diagnostics:read. No graph tool receives write scope. API keys cannot elevate themselves. Bind the CLI to the same principal as its key.
 
-**Limits** — Cap JSON bodies at 64 KiB, including streamed bodies, and questions at 4,000 characters. Use SlowAPI with Redis for 10 investigation submissions per principal per minute. Apply a separate bounded stream connection limit. Reject unauthorised requests before starting provider work.
+**Limits** — Cap JSON bodies at 64 KiB, including streamed bodies, and questions at 4,000 characters. Count 10 investigation submissions per principal per minute directly in Redis, in backend/app/core/limits.py. Add no other limiter. Apply a separate bounded stream connection limit. Reject unauthorised requests before starting provider work.
 
 **Errors** — Use 401 for invalid credentials, 403 for insufficient scope or a principal without an account, 404 for absent or foreign records, 409 for a state conflict, 413 for body size, 422 for malformed fields, 429 with Retry-After for a quota and 503 for unavailable required services. A verified contradiction is a successful domain result.
 
@@ -69,7 +69,7 @@ The 15 routes below match [API contracts §2](API_CONTRACTS.md#2-endpoint-invent
 
 ### Dashboard market reads
 
-[API contracts §8](API_CONTRACTS.md#8-market-data-for-the-dashboard) decides the wire format. No handler or query exists yet. The [seed for these reads](#synthetic-candles-for-the-dashboard--p2-00-fix) is below.
+[API contracts §8](API_CONTRACTS.md#8-market-data-for-the-dashboard) decides the wire format. P2-02 built the queries. No handler exists before P2-07. The [seed for these reads](#synthetic-candles-for-the-dashboard--p2-00-fix) is below.
 
 - **Ownership.** P2-02 implements both queries in modules/market. P2-07 registers the handlers. The handler passes the authorised account, never an ID from the request. These functions return stored rows only and call no adapter, so a dashboard request cannot reach a provider.
 - **Source policy.** One constant in modules/market names the source: provider fixture-a, mode offline_replay, basis comparable. Both queries filter on all three. When a second source is approved, map each dataset to one source there. Never choose by whichever rows exist.

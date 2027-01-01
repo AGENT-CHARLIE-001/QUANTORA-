@@ -297,9 +297,11 @@ This table decides where an older row differs. Closed on the verified commits, n
 | W04-NOACC-F1 | Low | Exported 403 text and optional Retry-After on the 503 of login | CA-02, next contract revision |
 | W04-F03-G1, W04-F02-G1 | Low | F03: the service must supply open trades and all segments for the daily entry count and the overlap check. F02: when purchases fall on two India dates and a range ends between them, the contract judges the range by the first fill in one place and by decision_at in another | CB-02, P3-04. F02 may also be settled at the next contract revision |
 | W04-F04-G1 | Low | How a second stored provider is read | CA-01, P4-01 |
-| DD-F1 | Low | available_at of the seeded Q-001 fills is not described. created_at there would empty Q-001 | CA-02 text, CA-01 test, before P2-05 |
-| W04D-F5 | Low | Sentences outdated after the merge: API_CONTRACTS:66, DATABASE_SCHEMA:74, PROVIDER_ARCHITECTURE:117, LLD:72. DATABASE_SCHEMA:205 should also say to set JWT_SIGNING_KEY before the 02-rights.sh step. The comment in offline.yml:52 says that Compose does not read the key yet | CA-00, by P2-07. CA-03 for the workflow, with CBRCI-F3 |
-| W04D-F6 | Low | LLD:55, PRD:83 and COMMON:40 name SlowAPI. P2-01 counts in Redis itself, without that package | Charlie confirms, then CA-00, before P2-05, so that no second limiter is added |
+| DD-F1 | Low | Text done: seeded fills use executed_at as available_at. Left: the Q-001 test | CA-01, P2-05 |
+| W04D-F5 | Low | Mostly closed: the outdated sentences in API_CONTRACTS, DATABASE_SCHEMA, PROVIDER_ARCHITECTURE and LLD are corrected. Left: the comment in offline.yml:52 says that Compose does not read the key yet | CA-03, with CBRCI-F3, before P2-07 |
+| W04D-F6 | Closed | The stack lists named SlowAPI. Charlie approved removing it on 1 January 2027. COMMON, PRD and LLD now say that limits are counted directly in Redis | – |
+| W05-DEP-N1 | Low | backend/pyproject.toml and uv.lock still contain the unused package slowapi. Removing it changes the lock file | CA-01, after Charlie approves the dependency change, before P6-01 |
+| W05-LOGIN-R1 | Accepted risk | All users share the proxy address, so repeated attempts can block one login name and a flood of changing names can briefly refuse everyone. Local use only | CA-01, before any access from outside this computer, rechecked at the latest in P5-01 |
 
 **Acceptance items for later tasks**
 

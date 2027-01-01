@@ -80,7 +80,7 @@ For the two-week build, target one validated market adapter and one read-only MC
 
 | Area | Agreed design |
 |---|---|
-| Backend | Python 3.12, FastAPI 0.170.1 modular monolith, Pydantic v2, Asyncio, HTTPX, Tenacity, SlowAPI, SSE |
+| Backend | Python 3.12, FastAPI 0.170.1 modular monolith, Pydantic v2, Asyncio, HTTPX, Tenacity, SSE. Rate limits counted directly in Redis |
 | Persistence | PostgreSQL with JSONB, SQLAlchemy 2.0, Alembic and LangGraph PostgreSQL checkpoints. Redis for permitted temporary data and rate counters |
 | Intelligence | One Deep Agents 0.7.58 parent agent on the LangGraph runtime. F01–F05 are deterministic compiled LangGraph subgraphs. LangChain and the official MCP Python SDK with typed wrappers. One model gateway. See [agent workflows](AGENT_WORKFLOWS.md#1-execution-model). Evaluate each [model role](PROVIDER_ARCHITECTURE.md#2-model-roles) before relying on it |
 | Agent limits | 3 model attempts, 8 logical tool calls and 60 seconds of execution per investigation. See the [budget rules](AGENT_WORKFLOWS.md#lifecycle-and-budgets) |
