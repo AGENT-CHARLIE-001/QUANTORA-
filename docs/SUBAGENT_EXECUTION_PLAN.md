@@ -30,7 +30,7 @@ Tasks in one row can run concurrently after their own prerequisites are accepted
 | W03 | 2 | CA-01, CA-02 and CA-03 corrections and generator | CB-01 → P1-07<br>CB-02 → P1-08-C02 | Merged at 11a630d. G1 closed under D-009, contract not frozen |
 | W04 preparation | — | CA-00 → P2-00-COORD, P2-00-TYPES<br>CA-01 → P2-00-DEPS, P2-00-ENV<br>CA-02 → P2-00-API<br>CA-03 → P2-00-EVAL, P2-00-FIX | CB-02 → P2-00-PROV<br>CB-01 → P2-00-ARCH, P2-00-CLIENT | Merged at fe70c7f. No remaining reservations |
 | W04 | 3–4 | CA-03 → P2-00-CI, then P2-03<br>CA-02 → P2-02-DOC, then P2-02<br>CA-01 → P2-01 | CB-01 → P2-06 | Dispatched on 30 December 2026. Verified per task, not merged. Agree on market and risk inputs. Dashboard can continue during W05. |
-| W05 | 4 | CA-01 → P2-05 | CB-02 → P2-04<br>CB-01 → P2-08 | Verify owned retrieval and one financial effect per confirmation. |
+| W05 | 4 | CA-01 → P2-05 | CB-02 → P2-04<br>CB-01 → P2-08 | Approved by Charlie on 1 January 2027, see TASKS. Verify owned retrieval and one financial effect per confirmation. |
 | W06 | 5 | CA-00 → P2-07 | — | G2 · Combine simulator and seeded Q-001. |
 | W07 | 6–7 | CA-01 → P3-01<br>CA-02 → P3-02<br>CA-03 → P3-06 | CB-01 → P3-05 | Publish graph interfaces. CLI and reports may continue during W08. |
 | W08 | 7 | CA-01 → P3-03 | CB-02 → P3-04 | Review both workflow pairs against independent labels. |

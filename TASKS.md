@@ -4,6 +4,74 @@
 
 ## Dispatch log
 
+### W05 dispatch · approved by Charlie · 1 January 2027
+
+**State: DRAFT until CB-00 has reviewed it and main is verified.** CA-00 then announces the start and the exact base. Charlie approved P2-04, P2-05 and P2-08 within the scope below. They run in parallel. CA-00 may build a combined review candidate from verified commits. **Merging Wave 05 into main and starting P2-07 need separate decisions.** Not authorised: live providers, model, MCP or Cohere calls, tracing, real trading, a contract freeze, dependency changes.
+
+**Base of all three:** the main commit that contains review/w04-final-ca00 at 6ef6efde8fb33466009ef760e9495757995c9681. The rules for every row, the handoff and the review rules of the W04 dispatch below apply unchanged, with the prefix W05-.
+
+| Task | Writer | Reviewer | Branch | After | State |
+|---|---|---|---|---|---|
+| P2-04 | CB-02 | CA-R-04, fresh | feature/p2-04-paper-cb02 | Dispatch. Final candidate needs the verified first commit of P2-05 | DRAFT |
+| P2-05 | CA-01 | CB-R, fresh | feature/p2-05-investigations-ca01 | Dispatch | DRAFT |
+| P2-08 | CB-01 | CA-R-08, fresh | feature/p2-08-screens-cb01 | Dispatch | DRAFT |
+| P2-W05-COMB | CA-00 | CB-R with no part in these tasks | feature/p2-w05-combined | All three verified | Waits |
+
+```yaml
+- task: "P2-04"
+  write_paths: ["backend/app/modules/paper/","backend/app/modules/rules/service.py","backend/tests/paper/","backend/tests/integration/paper/"]
+- task: "P2-05"
+  write_paths: ["backend/app/modules/investigations/","backend/tests/investigations/","backend/tests/integration/investigations/"]
+  first_commit_only: ["backend/app/core/http.py","backend/tests/access/","backend/tests/integration/access/"]
+- task: "P2-08"
+  write_paths: ["frontend/src/access/","frontend/src/rules/","frontend/src/paper/","frontend/tests/access/","frontend/tests/rules/","frontend/tests/paper/"]
+- task: "P2-W05-COMB"
+  write_paths: []
+```
+
+No path appears twice. Everything else is read-only, in particular contracts, backend/app/contracts/, backend/app/db/, migrations, frontend/src/api/, src/dashboard/, src/shell/, main.tsx and all package and lock files. Test files are named test_paper_… and test_investigations_…, because test folders have no \_\_init\_\_.py. A needed migration, contract change or package stops that part and goes to CA-00.
+
+| Task | Compose project | Database | Redis prefix | API / UI port |
+|---|---|---|---|---|
+| P2-05 | quantora-w05-ca01 | quantora_w05_ca01 | w05:ca01: | 18021 / 15181 |
+| P2-04 | quantora-w05-cb02 | quantora_w05_cb02 | w05:cb02: | 18022 / 15182 |
+| P2-08 | None needed | None | None | UI 15184 |
+| Reviewers, Session B | quantora-w05-cbr | quantora_w05_cbr | w05:cbr: | 18023 |
+| Reviewers, Session A | quantora-w05-car | quantora_w05_car | w05:car: | 18024 / 15183 |
+| P2-W05-COMB | quantora-w05-comb | quantora_w05_comb | w05:comb: | 18029 / 15189 |
+
+At most two small stacks per session at once. Every handoff states the expected integration count.
+
+**P2-04 · Paper trading and rule service.** W04D-F3, I-6, FRP-F14, P202-F8, P202-N1, P203-L5, P203-N3, P203-N5, P2-04 shares of GAP-M6 and GAP-M8, service tests of W02-COMB-F1, W02-COMB-F4 and P105-F1.
+- *Accept:* GET /portfolio, GET /trades, POST /rules, POST /paper/previews, /paper/orders and /paper/advance as API_CONTRACTS sections 3 and 4 describe, as unmounted async handlers in paper/router.py on contract_router(). Cash and ledger are reconciled in one transaction. Cash goes 100000, 80000, 100500 in the documented example.
+- *Order of work in a confirmation:* look up a stored receipt before any 409. A 503 or timeout never proves that nothing was saved.
+- *Market data:* only a FRESH quote permits an order, at 60 s and refused at 61 s. The automatic close reads the latest quote at closes_at and checks itself that it belongs to that session and is at most 60 s old. A quote at exactly the closing instant stays usable. The last sale and closed_at carry the same instant.
+- *Required tests:* S09, racing keys on one preview give one effect, rollback, expiry, intraday close and delivery carry, crossed sessions in order, strictly forward clock, stale revision 409, amounts beyond Money give 422 on a preview and the generic 500 with rollback on a mark (W03-D10), every ledger violation that the schema accepts.
+- *Negative tests:* foreign account and dataset, missing scope, future quote, missing calendar date, unread position never sent as "none", RecordError caught and the entry refused, a retroactive rule 422 and a stale rule version 409.
+
+**P2-05 · Seeded investigation service.** P201-S3-F1 and P201-D-F1 first, then DD-F1, DOC-F5, P203-L13 and L14 duties, P203-N3, W02-COMB-F3, P102-C05-F1, P105-C02-F1, service tests of W02-COMB-F1 and F4.
+- *First commit, reviewed on its own:* start-up refuses a synchronous dependency, also a nested one and one with yield, except named ones that only read memory, such as _account. A test notices a login counter that expires too early. P2-04 merges this verified commit unedited.
+- *Scope:* POST /investigations and GET /investigations/{id} as unmounted async handlers in investigations/router.py, for explicit F01 and F02, from stored rows and with the functions of P2-03. It has its own rule queries and does not depend on P2-04. No model, graph, MCP or provider. This is the seeded path that P3-07 removes.
+- *Not in scope, and never silent:* F03, F04, F05 and a free-text question without workflows. Next to F01 or F02 they give a partial report that names them as failed work. Alone they give a failed job with a stored safe error. Never an empty or "no trades" answer. Clarify, cancel, events, leases, resume and the worker stay with P3-02 and P4-02, including the scope rules 2 to 4 below.
+- *Lifecycle:* store the job and answer 202 with queued, then run it. Transitions are conditional and atomic. Report or error, status and finished_at go in one transaction (W03-D2). Terminal rows never change. No job stays queued or running for ever: after its deadline the next read turns it into a failed job with a safe error, also after a restart. CA-01 proposes the smallest design to CA-00 before coding it.
+- *Access:* portfolio:read is checked right after 422, before the quota and any object lookup, with the same 403. The investigation quota comes after validation and before a job is stored. Every query filters by account and dataset. Foreign and unknown IDs give the same 404.
+- *Evidence:* every amount cites stored sources that exist in the report and were known at as_of. Send each plan with its details and its trade_id, and never cite the plan of another trade. Leave out a trade without a fill by as_of. An empty fills list means that they could not be read. decision_at of an F02 assessment is the entry time. F02 tests its outcomes against its own selection. If F02 is the only section and every trade failed, the job is failed, as API_CONTRACTS says for "nothing survives" (answers P203-N4).
+- *Required tests:* Q-001 gives −4500.00, 2000.00, 1000.00 and 2500.00 from the database to the response and matches the canonical example where fields are defined, missing stop keeps gross and gives coverage 0/1, seeded fills use executed_at, a later fill or plan changes nothing, two racing transitions, a canary in a database error that reaches no log or answer, only constraint and SQLSTATE logged.
+- *Negative tests:* second account, second dataset, future as_of, missing scope, no account, a plan named for the wrong trade, near-identical trade IDs, an unnamed second plan, an F05 amount beyond Money gives 422.
+
+**P2-08 · Login, rules and paper corrections.** W04D-F4, P206-F6, F11, F12.
+- *Accept:* login and rule-editing screens, and a control that moves the replay clock through POST /paper/advance, in frontend/src/paper/. The token stays in memory only. Expiry or a 401 returns to login. The server validates every rule, and its field errors are shown at the field. The screens are not mounted: that is P2-07.
+- *Replay clock:* an idempotency key and expected_revision, explicit confirmation, and the same care as an order when the answer is uncertain. Retry only by the user and with the same key.
+- *Stored rules cannot be read in draft.6.* The screen says so plainly. It never guesses a version or takes it from a preview. How the user supplies expected_version without a read is proposed by CB-01 to CB-00 and CA-00 before coding. A read operation needs Charlie's decision and a contract revision.
+- *Required tests:* wrong password, 429 with the wait, 503, expiry during work, keyboard use, P206-F11 (a kept answer survives a screen that is open for two frames), P206-F12 (a shown receipt is final), rule conflict 409 and field errors 422.
+- *Negative tests:* no token in a URL, storage, log or error, hostile text shown as text, a double click sends one key, no new package, all existing tests of P2-06 kept.
+
+**Review assignments.** Each reviewer saves hashed expectations before opening a candidate. CA-R-04 and CA-R-08 are new agents of Session A that wrote no W05 code. CB-00 names its own.
+
+**Moved due points, a CA-00 proposal for the dispatch review.** P102-C04R2-F2 and F3, P102-C04R3-F1 and F2 and P102-C02-F4 were due before P2-05. They change contract validators or contract text, which is outside the three approved tasks. All are Low. The producer rules under *Evidence* avoid each case in P2-05. New due point: the next contract revision, at latest before P3-01, owner CA-02. W02-P12 moves with them. P102-C05-F3 stays due before the freeze.
+
+**Decision needed from Charlie.** draft.6 has POST /rules but no operation that returns stored rules. A viewer needs a new read, for example GET /rules, and a contract draft.7. CA-02 may write the proposal outside the repository. Nothing changes before Charlie decides.
+
 ### W04 dispatch proposal · ON HOLD · 30 December 2026
 
 **DISPATCHED on 30 December 2026. The heading keeps its old text so that links stay valid.** Charlie gave two separate approvals: merge c27ad5b55a4b76499ef7e398b1bfe1114638b953, then start Wave 04 after independent verification of main. CA-00 fast-forwarded main from fe70c7f to c27ad5b55a4b76499ef7e398b1bfe1114638b953, tree 9d4c3d92ae2a42c6ccffd30c8200381475d32b87. [Main CI run 52783661568](https://github.com/AGENT-CHARLIE-001/QUANTORA-/actions/runs/52783661568) succeeded with 1,447 tests. CB-00 verified it in W04-MERGE-CB-verdict.md, and the dispatch took effect at 21:16 IST.
@@ -287,12 +355,12 @@ This table decides where an older row differs. Closed on the verified commits, n
 | P203-N1 | Low | The published example shows one F02 rule, Q-001 has two | CA-02, next contract revision |
 | P203-N2 | Low | F02 label fixtures 01 to 11 and 13 to 15 carry only some rule fields, F02-07 is labelled pass at risk 1100.00 | CA-03, own task before the P3 evaluation |
 | P203-N3 | Low | "No active position" may be sent only when it was read. Callers catch RecordError | CB-02 P2-04, CA-01 P2-05 |
-| P203-N4 | Low | If F02 is the only section and every trade failed, the report is neither partial nor completed | CA-02, before P2-05 |
+| P203-N4 | Low | If F02 is the only section and every trade failed, the report is neither partial nor completed. Answer: the job is failed, as API_CONTRACTS says | CA-01, test in P2-05 |
 | P203-N5 | Low | The last sale and closed_at carry the same instant, also for an automatic close | CB-02, P2-04 or P3-04 |
 | P206-F4 with W04-CANDLE-Q1 | Low | Should candles carry the opening time of the session | CA-02, next contract revision |
-| P206-F6, F11, F12 | Low | No control for the replay clock; a kept answer can be used up by a screen open for two frames; no test that a receipt is final | CB-01, proposed P2-08 with frontend/src/paper/ and frontend/tests/paper/ added. Needs Charlie's approval. Without it F11 and F12 go to the first P2-07 commit that touches useConfirmation.ts, with frontend/src/paper/ and frontend/tests/paper/ reserved for CB-01. F6 then keeps the documented REST call and is decided again before P6 |
+| P206-F6, F11, F12 | Low | No control for the replay clock; a kept answer can be used up by a screen open for two frames; no test that a receipt is final | CB-01, P2-08, approved by Charlie on 1 January 2027 with both paper folders |
 | P206-F8, rest | Low | Two paper screens open at once are not kept apart. A client replaced inside an open screen keeps the old order, unless each client has its own React key | CA-00, P2-07, see the acceptance item below |
-| W04D-F4 | Low | No login or rule-editing screen | CB-01, P2-08. Without Charlie's approval P2-07 cannot start, because it needs a login screen |
+| W04D-F4 | Low | No login or rule-editing screen | CB-01, P2-08, approved by Charlie on 1 January 2027 |
 | P200D-F3 | Low | P2-02 uses no Tenacity, so its target has passed. Text as before | Writer of the first task that uses Tenacity, at latest P3-01 |
 | W04-NOACC-F1 | Low | Exported 403 text and optional Retry-After on the 503 of login | CA-02, next contract revision |
 | W04-F03-G1, W04-F02-G1 | Low | F03: the service must supply open trades and all segments for the daily entry count and the overlap check. F02: when purchases fall on two India dates and a range ends between them, the contract judges the range by the first fill in one place and by decision_at in another | CB-02, P3-04. F02 may also be settled at the next contract revision |
