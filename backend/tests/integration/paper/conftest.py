@@ -1,7 +1,8 @@
 """One added simulation account per desk, driven through the real HTTP stack as quantora_app."""
 
+import time
 from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta
 from decimal import Decimal
 from secrets import token_hex
@@ -10,7 +11,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, text
 
 from app.contracts.common import Error
 from app.contracts.routes import PREFIX
@@ -292,6 +293,14 @@ class Desk:
         ]
         return {name: self.stored(name) for name in names}
 
+    def sql(self, *statements: str, **values: Any) -> None:
+        """Change stored rows behind the service, as the setup role. One transaction."""
+        names = {"account": self.account_id, "tag": self.tag} | values
+        with self.engine.begin() as connection:
+            for statement in statements:
+                used = {k: v for k, v in names.items() if f":{k}" in statement}
+                assert connection.execute(text(statement), used).rowcount == 1, statement
+
     def unreconciled(self) -> list[tuple[str, str]]:
         """Judged by the database tests' own query, not by the service."""
         mine = {self.account_id}
@@ -320,6 +329,28 @@ def desk(make_desk: MakeDesk) -> Desk:
     desk.quote(at("10:00:00"), "200.00")
     desk.quote(at("10:30:00"), "205.00")
     return desk
+
+
+@contextmanager
+def overlapping(desk: Desk, waiting: int) -> Iterator[None]:
+    """Hold the account until this many commands wait for a lock, so that they really overlap.
+
+    Use inside a thread pool: submit the commands in the block and read their answers after it.
+    """
+    lock = text("SELECT 1 FROM accounts WHERE account_id = :id FOR NO KEY UPDATE")
+    count = text(
+        "SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted"
+        " AND pid IN (SELECT pid FROM pg_stat_activity WHERE datname = current_database())"
+    )
+    with desk.engine.connect() as holder, desk.engine.connect() as watcher:
+        holder.execute(lock, {"id": desk.account_id})
+        yield
+        end = time.monotonic() + 2.5  # Below the 3 s lock timeout of the application.
+        while (found := watcher.scalar(count)) != waiting:
+            assert time.monotonic() < end, f"{found} of {waiting} commands wait"
+            watcher.rollback()
+            time.sleep(0.02)
+        holder.rollback()
 
 
 def fresh_key() -> str:
