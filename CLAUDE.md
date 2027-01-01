@@ -1,11 +1,11 @@
 # QUANTORA · Claude Code session entry point
 
-**30 December 2026 · W04 preparation merged. W04 proposed and on hold.** Verify your role from Charlie’s prompt. Read the current [dispatch](TASKS.md#dispatch-log), [shared context](COMMON.md), [review protocol](docs/REVIEW_PROTOCOL.md) and [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) on `docs/claude-w04-dispatch`. Read relevant design and feature sections at the pinned base. The archive preserves history. Earlier staffing instructions and holds have been replaced.
+**30 December 2026 · W04 dispatched and active.** Verify your role from Charlie’s prompt. Read the current [dispatch](TASKS.md#dispatch-log), [shared context](COMMON.md), [review protocol](docs/REVIEW_PROTOCOL.md) and [execution plan](docs/SUBAGENT_EXECUTION_PLAN.md) on `docs/claude-w04-dispatch`. Read relevant design and feature sections at the pinned base. The archive preserves history. Earlier staffing instructions and holds have been replaced.
 
 ## Bootstrap in either checkout
 
 1. Check the remote points to AGENT-CHARLIE-001/QUANTORA-. Run `git status --short --branch`, `git worktree list` and `git fetch origin`. Preserve existing changes. Use `git rev-parse origin/docs/claude-w04-dispatch` to identify the coordination revision. Check intervening commits for later assignments.
-2. The code baseline is main `fe70c7f89d560b2b41dd668925e9b1150e0e521a`, unless the dispatch names a later one. Documentation branches start at the coordination commit named in the dispatch. If an assigned tip has advanced, inspect its history and confirm continuity with CA-00 before writing. Never reset or force-push.
+2. The code baseline is main `c27ad5b55a4b76499ef7e398b1bfe1114638b953`, unless the dispatch names a later one. Documentation branches start at the coordination commit named in the dispatch. If an assigned tip has advanced, inspect its history and confirm continuity with CA-00 before writing. Never reset or force-push.
 3. Keep coordination in its own checkout. Read instructions with `git show <coordination-sha>:TASKS.md` and the same syntax for other documents. Old instructions on feature snapshots cannot assign new work.
 4. Create a distinct worktree per writer under the shared QUANTORA-worktrees folder. Isolate Compose projects, ports, credentials, volumes, PostgreSQL databases and Redis prefixes. Never use the owner's real `.env` for a test.
 
